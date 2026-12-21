@@ -919,3 +919,7 @@ unset	nie ustawiono
 unsigned name change refused - remove the node to accept it	niepodpisana zmiana nazwy odrzucona - usuń węzeł, aby ją przyjąć
 until read	do odczytu
 vague	przybliżona
+Repeats heard	Usłyszane powtórzenia
+No repeater has been heard passing this on yet.	Nie usłyszano jeszcze żadnego przekaźnika przekazującego to dalej.
+Repeaters heard: %u	Usłyszane przekaźniki: %u
+and %u more	i %u więcej

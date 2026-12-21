@@ -888,3 +888,7 @@ unset	nicht gesetzt
 unsigned name change refused - remove the node to accept it	unsignierte Namensänderung abgelehnt - Knoten entfernen, um sie anzunehmen
 until read	bis gelesen
 vague	ungefähr
+Repeats heard	Gehörte Wiederholungen
+No repeater has been heard passing this on yet.	Noch kein Repeater wurde beim Weiterleiten gehört.
+Repeaters heard: %u	Gehörte Repeater: %u
+and %u more	und %u weitere

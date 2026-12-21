@@ -11,7 +11,8 @@
 namespace {
 
 constexpr size_t kMaxText = 160;
-constexpr uint8_t kMagic[4] = {'C', 'M', 'S', '1'};
+constexpr uint8_t kMagic[4] = {'C', 'M', 'S', '2'};
+constexpr uint8_t kMagicV1[4] = {'C', 'M', 'S', '1'};  // no repeat fields
 
 bool keyEq(const McThreadKey& a, const McThreadKey& b) {
   if (a.is_channel != b.is_channel) return false;
@@ -233,6 +234,26 @@ bool McStore::onAck(uint32_t expected_ack, McThreadKey* key_out, uint32_t* seq_o
   return false;
 }
 
+bool McStore::addRepeater(uint32_t seq, const uint8_t* hop, uint8_t sz) {
+  Slot* s = findSeq(seq);
+  if (!s || !hop || sz < 1 || sz > 3 || !s->m.outgoing) return false;
+  McMsg& m = s->m;
+  if (m.rpt_n > 0 && m.rpt_sz != sz) return false;
+  int kept = m.rpt_n < kMaxRepeaterIds ? m.rpt_n : kMaxRepeaterIds;
+  for (int i = 0; i < kept; i++) {
+    if (memcmp(m.rpt[i], hop, sz) == 0) return false;
+  }
+  if (m.rpt_n == 255) return false;
+  if (m.rpt_n < kMaxRepeaterIds) {
+    memset(m.rpt[m.rpt_n], 0, sizeof m.rpt[0]);
+    memcpy(m.rpt[m.rpt_n], hop, sz);
+  }
+  m.rpt_sz = sz;
+  m.rpt_n++;
+  dirty_ = true;
+  return true;
+}
+
 void McStore::setDeadline(uint32_t seq, uint32_t deadline_ms) {
   if (Slot* s = findSeq(seq)) {
     s->deadline = deadline_ms;
@@ -346,9 +367,10 @@ void McStore::forgetContact(const uint8_t pub_prefix[6]) {
   forgetThread(k);
 }
 
-// Layout (little-endian): "CMS1", next_seq u32, threads u16, then per thread
+// Layout (little-endian): "CMS2", next_seq u32, threads u16, then per thread
 // key (8 bytes), count u16, unread u16, last_seq u32 and its messages oldest
-// first; FNV-1a u32 of everything before it at the end.
+// first, each ending in rpt_n u8, rpt_sz u8, rpt 8x3 bytes; FNV-1a u32 of
+// everything before it at the end. "CMS1" is the same without the rpt fields.
 size_t McStore::serialize(uint8_t* out, size_t cap) {
   if (!threads_) return 0;
   Writer w(out, cap);
@@ -377,6 +399,9 @@ size_t McStore::serialize(uint8_t* out, size_t cap) {
       w.u8(m.hops);
       w.bytes(m.sender, sizeof m.sender);
       w.bytes(m.text, sizeof m.text);
+      w.u8(m.rpt_n);
+      w.u8(m.rpt_sz);
+      w.bytes(m.rpt, sizeof m.rpt);
     }
   }
   if (!w.ok()) return 0;
@@ -393,7 +418,9 @@ bool McStore::deserialize(const uint8_t* in, size_t len) {
   size_t body = len - 4;
   uint32_t sum = (uint32_t)in[body] | ((uint32_t)in[body + 1] << 8) |
                  ((uint32_t)in[body + 2] << 16) | ((uint32_t)in[body + 3] << 24);
-  if (fnv1a(in, body) != sum || memcmp(in, kMagic, sizeof kMagic) != 0) return false;
+  if (fnv1a(in, body) != sum) return false;
+  bool v2 = memcmp(in, kMagic, sizeof kMagic) == 0;
+  if (!v2 && memcmp(in, kMagicV1, sizeof kMagicV1) != 0) return false;
 
   Reader r(in + sizeof kMagic, body - sizeof kMagic);
   uint32_t next_seq;
@@ -417,6 +444,9 @@ bool McStore::deserialize(const uint8_t* in, size_t len) {
            r.u32(m.expected_ack) && r.u8(m.attempt) && r.u8(m.hops) &&
            r.bytes(m.sender, sizeof m.sender) && r.bytes(m.text, sizeof m.text) &&
            outgoing <= 1 && ack <= (uint8_t)McAck::Failed && m.seq < next_seq;
+      if (ok && v2) {
+        ok = r.u8(m.rpt_n) && r.u8(m.rpt_sz) && r.bytes(m.rpt, sizeof m.rpt) && m.rpt_sz <= 3;
+      }
       m.outgoing = outgoing == 1;
       m.ack = (McAck)ack;
       // A Pending message's retries did not survive the reboot.

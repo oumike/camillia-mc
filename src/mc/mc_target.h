@@ -9,7 +9,7 @@
 #include <helpers/radiolib/RadioLibWrappers.h>
 #include <helpers/radiolib/CustomSX1262Wrapper.h>
 #include <helpers/ESP32Board.h>
-#include <helpers/SimpleMeshTables.h>
+#include "mc/mc_tables.h"
 #include <helpers/StaticPoolPacketManager.h>
 #include <helpers/ArduinoHelpers.h>
 #include <helpers/SensorManager.h>
@@ -27,7 +27,7 @@ extern RADIO_CLASS radio;
 extern WRAPPER_CLASS radio_driver;
 extern ESP32RTCClock rtc_clock;
 extern StdRNG fast_rng;
-extern SimpleMeshTables tables;
+extern McTables tables;
 // No sensors yet; meshcomod's ESP32Board asks it for a GPS to stop before sleep.
 extern SensorManager sensors;
 

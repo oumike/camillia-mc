@@ -921,3 +921,7 @@ unset	nav iestatīts
 unsigned name change refused - remove the node to accept it	neparakstīta vārda maiņa noraidīta - noņemiet mezglu, lai to pieņemtu
 until read	līdz izlasīšanai
 vague	aptuvena
+Repeats heard	Dzirdētie atkārtojumi
+No repeater has been heard passing this on yet.	Vēl nav dzirdēts neviens retranslators, kas to pārsūta.
+Repeaters heard: %u	Dzirdētie retranslatori: %u
+and %u more	un vēl %u

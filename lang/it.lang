@@ -913,3 +913,7 @@ unset	non impostato
 unsigned name change refused - remove the node to accept it	cambio di nome non firmato rifiutato - rimuovi il nodo per accettarlo
 until read	fino alla lettura
 vague	vaga
+Repeats heard	Ripetizioni udite
+No repeater has been heard passing this on yet.	Nessun ripetitore è stato ancora udito inoltrare questo.
+Repeaters heard: %u	Ripetitori uditi: %u
+and %u more	e altri %u

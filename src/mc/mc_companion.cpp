@@ -94,6 +94,7 @@ class Companion : public McCompanionSink {
   void onPathUpdated(const ContactInfo& c) override;
   void onContactDeleted(const uint8_t* pub_key) override;
   void onLoginResult(const uint8_t* pub_key, bool ok, const uint8_t* resp, uint8_t len) override;
+  void onRxRaw(float snr, float rssi, const uint8_t* raw, int len) override;
 
  private:
   bool startBle();
@@ -295,6 +296,18 @@ void Companion::onAdvert(const ContactInfo& c, bool, bool stored) {
   toMcc(c, m);
   uint8_t b[MCC_MAX_FRAME];
   pushAll(b, mccEncodeContact(MCC_PUSH_NEW_ADVERT, m, b));
+}
+
+// As stock: pushed live to connected apps only (they count repeats from it),
+// never queued, so it cannot push messages out of the sync queue.
+void Companion::onRxRaw(float snr, float rssi, const uint8_t* raw, int len) {
+  if (len <= 0 || (size_t)len + 3 > MCC_MAX_FRAME || !(bleConnected() || usbConnected())) return;
+  uint8_t b[MCC_MAX_FRAME];
+  b[0] = MCC_PUSH_LOG_RX_DATA;
+  b[1] = (uint8_t)(int8_t)(snr * 4);
+  b[2] = (uint8_t)(int8_t)rssi;
+  memcpy(b + 3, raw, (size_t)len);
+  pushAll(b, (size_t)len + 3);
 }
 
 void Companion::onPathUpdated(const ContactInfo& c) { pushKey(MCC_PUSH_PATH_UPDATED, c.id.pub_key); }

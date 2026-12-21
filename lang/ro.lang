@@ -916,3 +916,7 @@ unset	nesetat
 unsigned name change refused - remove the node to accept it	schimbare de nume nesemnată refuzată - eliminați nodul pentru a o accepta
 until read	până la citire
 vague	aproximativă
+Repeats heard	Repetări auzite
+No repeater has been heard passing this on yet.	Încă nu s-a auzit niciun repetor care să transmită asta mai departe.
+Repeaters heard: %u	Repetoare auzite: %u
+and %u more	și încă %u

@@ -908,3 +908,7 @@ unset	ikke satt
 unsigned name change refused - remove the node to accept it	usignert navneendring avvist - fjern noden for å godta den
 until read	til lest
 vague	omtrentlig
+Repeats heard	Repetisjoner hørt
+No repeater has been heard passing this on yet.	Ingen repeater er hørt sende dette videre ennå.
+Repeaters heard: %u	Repeatere hørt: %u
+and %u more	og %u til

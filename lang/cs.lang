@@ -918,3 +918,7 @@ unset	nenastaveno
 unsigned name change refused - remove the node to accept it	nepodepsaná změna jména odmítnuta - pro přijetí uzel odeberte
 until read	do přečtení
 vague	přibližná
+Repeats heard	Slyšené opakování
+No repeater has been heard passing this on yet.	Zatím nebyl slyšet žádný opakovač, který by to předal dál.
+Repeaters heard: %u	Slyšené opakovače: %u
+and %u more	a %u dalších

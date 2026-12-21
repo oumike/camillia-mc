@@ -921,3 +921,7 @@ unset	nenustatyta
 unsigned name change refused - remove the node to accept it	nepasirašytas vardo pakeitimas atmestas - pašalinkite mazgą, kad jį priimtumėte
 until read	kol perskaitoma
 vague	apytikslė
+Repeats heard	Girdėti pakartojimai
+No repeater has been heard passing this on yet.	Dar negirdėtas joks kartotuvas, perduodantis tai toliau.
+Repeaters heard: %u	Girdėti kartotuvai: %u
+and %u more	ir dar %u

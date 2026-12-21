@@ -921,3 +921,7 @@ unset	nije postavljeno
 unsigned name change refused - remove the node to accept it	nepotpisana promjena imena odbijena - uklonite čvor da je prihvatite
 until read	do čitanja
 vague	približno
+Repeats heard	Čuta ponavljanja
+No repeater has been heard passing this on yet.	Još nije čut nijedan repetitor koji ovo prosljeđuje.
+Repeaters heard: %u	Čuti repetitori: %u
+and %u more	i još %u

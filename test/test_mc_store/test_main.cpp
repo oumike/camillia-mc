@@ -241,6 +241,87 @@ static void test_dm_threads_and_unread_total() {
   TEST_ASSERT_EQUAL_INT(1, s->unreadDmTotal());
 }
 
+static void test_repeaters_counted_once() {
+  McThreadKey k = chanKey(0);
+  uint32_t mine = s->add(k, msg("hi", true));
+  uint32_t theirs = s->add(k, msg("yo"));
+  const uint8_t a[] = {0xAA}, b[] = {0xBB};
+  TEST_ASSERT_TRUE(s->addRepeater(mine, a, 1));
+  TEST_ASSERT_FALSE(s->addRepeater(mine, a, 1));
+  TEST_ASSERT_TRUE(s->addRepeater(mine, b, 1));
+  TEST_ASSERT_FALSE(s->addRepeater(theirs, a, 1));
+  TEST_ASSERT_FALSE(s->addRepeater(mine + 99, a, 1));
+  TEST_ASSERT_FALSE(s->addRepeater(mine, a, 4));
+  const McMsg* m = s->at(k, 0);
+  TEST_ASSERT_EQUAL_UINT8(2, m->rpt_n);
+  TEST_ASSERT_EQUAL_UINT8(1, m->rpt_sz);
+  TEST_ASSERT_EQUAL_HEX8(0xAA, m->rpt[0][0]);
+  TEST_ASSERT_EQUAL_HEX8(0xBB, m->rpt[1][0]);
+}
+
+static void test_repeaters_past_kept_ids_still_count() {
+  McThreadKey k = chanKey(0);
+  uint32_t seq = s->add(k, msg("hi", true));
+  for (uint8_t i = 0; i < McStore::kMaxRepeaterIds + 2; i++) {
+    uint8_t h[2] = {i, 0x01};
+    TEST_ASSERT_TRUE(s->addRepeater(seq, h, 2));
+  }
+  const McMsg* m = s->at(k, 0);
+  TEST_ASSERT_EQUAL_UINT8(McStore::kMaxRepeaterIds + 2, m->rpt_n);
+  TEST_ASSERT_EQUAL_HEX8(7, m->rpt[7][0]);
+}
+
+static void test_repeaters_survive_round_trip() {
+  McThreadKey k = dmKey(3);
+  uint32_t seq = s->add(k, pending("hi", 1));
+  const uint8_t h[] = {0x12, 0x34, 0x56};
+  s->addRepeater(seq, h, 3);
+  static uint8_t buf[4096];
+  size_t n = s->serialize(buf, sizeof buf);
+  TEST_ASSERT_TRUE(n > 0);
+  TEST_ASSERT_EQUAL_MEMORY("CMS2", buf, 4);
+  McStore u;
+  TEST_ASSERT_TRUE(u.deserialize(buf, n));
+  const McMsg* m = u.at(k, 0);
+  TEST_ASSERT_EQUAL_UINT8(1, m->rpt_n);
+  TEST_ASSERT_EQUAL_UINT8(3, m->rpt_sz);
+  TEST_ASSERT_EQUAL_MEMORY(h, m->rpt[0], 3);
+}
+
+static uint32_t testFnv(const uint8_t* p, size_t n) {
+  uint32_t h = 2166136261u;
+  for (size_t i = 0; i < n; i++) {
+    h ^= p[i];
+    h *= 16777619u;
+  }
+  return h;
+}
+
+static void test_cms1_history_loads_without_repeats() {
+  // A "CMS1" blob (before repeats): one channel thread with one message.
+  std::string b = "CMS1";
+  auto u8 = [&](uint8_t v) { b.push_back((char)v); };
+  auto u16 = [&](uint16_t v) { u8((uint8_t)v); u8((uint8_t)(v >> 8)); };
+  auto u32 = [&](uint32_t v) { u16((uint16_t)v); u16((uint16_t)(v >> 16)); };
+  u32(2);                       // next_seq
+  u16(1);                       // threads
+  u8(1); u8(4); b.append(6, '\0');
+  u16(1); u16(0); u32(1);       // count, unread, last_seq
+  u32(100); u32(1); u8(1); u8((uint8_t)McAck::Acked); u32(0); u8(0); u8(2);
+  std::string sender("me"), text("old");
+  sender.resize(32, '\0');
+  text.resize(161, '\0');
+  b += sender + text;
+  u32(testFnv((const uint8_t*)b.data(), b.size()));
+  TEST_ASSERT_TRUE(s->deserialize((const uint8_t*)b.data(), b.size()));
+  const McMsg* m = s->at(chanKey(4), 0);
+  TEST_ASSERT_NOT_NULL(m);
+  TEST_ASSERT_EQUAL_STRING("old", m->text);
+  TEST_ASSERT_EQUAL_UINT8(0, m->rpt_n);
+  const uint8_t h[] = {0x09};
+  TEST_ASSERT_TRUE(s->addRepeater(m->seq, h, 1));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_add_and_order);
@@ -256,5 +337,9 @@ int main() {
   RUN_TEST(test_thread_survives_contact_eviction);
   RUN_TEST(test_order_without_clock);
   RUN_TEST(test_dm_threads_and_unread_total);
+  RUN_TEST(test_repeaters_counted_once);
+  RUN_TEST(test_repeaters_past_kept_ids_still_count);
+  RUN_TEST(test_repeaters_survive_round_trip);
+  RUN_TEST(test_cms1_history_loads_without_repeats);
   return UNITY_END();
 }

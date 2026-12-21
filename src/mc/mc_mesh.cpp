@@ -68,9 +68,85 @@ static uint32_t serverReplyWaitMs(uint32_t est_timeout) {
 }
 
 McMesh::McMesh(mesh::Radio& radio, mesh::MillisecondClock& ms, mesh::RNG& rng,
-               mesh::RTCClock& rtc, mesh::PacketManager& mgr, mesh::MeshTables& tables)
+               mesh::RTCClock& rtc, mesh::PacketManager& mgr, McTables& tables)
     : BaseChatMesh(radio, ms, rng, rtc, mgr, tables) {
   mu_ = xSemaphoreCreateRecursiveMutex();
+  tables.setHook(&McMesh::onMarkSeen, this);
+}
+
+// --- Repeats heard (see mc_echo.h) ------------------------------------------
+
+static bool isTextPayload(uint8_t type) {
+  return type == PAYLOAD_TYPE_TXT_MSG || type == PAYLOAD_TYPE_GRP_TXT;
+}
+
+static uint32_t packetFingerprint(const mesh::Packet* pkt) {
+  uint8_t h[MAX_HASH_SIZE];
+  pkt->calculatePacketHash(h);
+  uint32_t fp = (uint32_t)h[0] | ((uint32_t)h[1] << 8) | ((uint32_t)h[2] << 16) | ((uint32_t)h[3] << 24);
+  return fp ? fp : 1;
+}
+
+void McMesh::onMarkSeen(void* ctx, const mesh::Packet* pkt) {
+  McMesh* self = static_cast<McMesh*>(ctx);
+  if (!self->capturing_ || self->captured_ || !isTextPayload(pkt->getPayloadType())) return;
+  self->captured_ = true;
+  self->cap_fp_ = packetFingerprint(pkt);
+  self->cap_flood_ = pkt->isRouteFlood();
+  self->cap_count_ = pkt->getPathHashCount();
+  self->cap_size_ = pkt->getPathHashSize();
+  memcpy(self->cap_path_, pkt->path, pkt->getPathByteLen());
+}
+
+void McMesh::trackCapture(const McThreadKey& key, uint32_t seq) {
+  capturing_ = false;
+  if (!captured_ || seq == 0) return;
+  captured_ = false;
+  echo_.track(cap_fp_, key, seq, cap_flood_, cap_path_, cap_count_, cap_size_);
+}
+
+void McMesh::logRx(mesh::Packet* pkt, int, float) {
+  if (!isTextPayload(pkt->getPayloadType())) return;
+  McEchoHit hit;
+  if (!echo_.match(packetFingerprint(pkt), pkt->isRouteFlood(), pkt->path, pkt->getPathHashCount(),
+                   pkt->getPathHashSize(), hit)) {
+    return;
+  }
+  if (store_.addRepeater(hit.seq, hit.hop, hit.hop_sz)) post(McEvt::AckChanged, hit.key, hit.seq, 0);
+}
+
+void McMesh::logRxRaw(float snr, float rssi, const uint8_t raw[], int len) {
+  if (sink_ && len > 0) sink_->onRxRaw(snr, rssi, raw, len);
+}
+
+void McMesh::hopName(const uint8_t* hop, uint8_t sz, char* out, size_t cap) {
+  Lock lock(mu_);
+  if (!out || cap == 0) return;
+  if (sz > 3) sz = 3;
+  bool named = false;
+  ContactInfo c;
+  const int n = getNumContacts();
+  for (int i = 0; i < n && getContactByIdx((uint32_t)i, c); i++) {
+    if (memcmp(c.id.pub_key, hop, sz) != 0) continue;
+    if (c.type == ADV_TYPE_REPEATER || c.type == ADV_TYPE_ROOM) {
+      snprintf(out, cap, "%s", c.name);
+      return;
+    }
+    if (!named) {
+      snprintf(out, cap, "%s", c.name);
+      named = true;
+    }
+  }
+  if (named) return;
+  for (int i = 0; heard_ && i < heard_count_; i++) {
+    if (memcmp(heard_[i].id.pub_key, hop, sz) == 0) {
+      snprintf(out, cap, "%s", heard_[i].name);
+      return;
+    }
+  }
+  char hex[7] = {};
+  for (uint8_t i = 0; i < sz; i++) snprintf(hex + i * 2, 3, "%02X", hop[i]);
+  snprintf(out, cap, "%s", hex);
 }
 
 void McMesh::begin() {
@@ -184,7 +260,9 @@ void McMesh::resendDue() {
       post(McEvt::PathChanged, key);
     }
     uint32_t ack = 0, timeout = 0;
+    beginCapture();
     int r = sendMessage(*c, m.ts, next, m.text, ack, timeout);
+    trackCapture(key, r == MSG_SEND_FAILED ? 0 : m.seq);
     if (r == MSG_SEND_FAILED) {
       store_.rearm(m.seq, next, m.expected_ack, nowMs() + kResendAfterFailMs);
     } else {
@@ -213,7 +291,11 @@ bool McMesh::sendChannelText(uint8_t ch_idx, const char* text) {
   if (!channelAt(ch_idx, ch) || !text || !*text) return false;
   size_t len = mcUtf8Cap(text, mcChannelTextCap(strlen(prefs_.node_name)));
   uint32_t ts = getRTCClock()->getCurrentTimeUnique();
-  if (!sendGroupMessage(ts, ch.channel, prefs_.node_name, text, (int)len)) return false;
+  beginCapture();
+  if (!sendGroupMessage(ts, ch.channel, prefs_.node_name, text, (int)len)) {
+    capturing_ = false;
+    return false;
+  }
 
   McMsg m{};
   m.ts = ts;
@@ -224,6 +306,7 @@ bool McMesh::sendChannelText(uint8_t ch_idx, const char* text) {
   m.text[len] = '\0';
   McThreadKey key = channelKey(ch_idx);
   uint32_t seq = store_.add(key, m);
+  trackCapture(key, seq);
   store_.markRead(key);
   post(McEvt::MsgAdded, key, seq);
   return true;
@@ -243,12 +326,17 @@ bool McMesh::sendDirectText(const uint8_t pub_prefix[6], const char* text, McSen
   m.text[len] = '\0';
 
   uint32_t ack = 0, timeout = 0;
+  beginCapture();
   const int r = sendMessage(*c, m.ts, 0, m.text, ack, timeout);
-  if (r == MSG_SEND_FAILED) return false;
+  if (r == MSG_SEND_FAILED) {
+    capturing_ = false;
+    return false;
+  }
   m.ack = McAck::Pending;
   m.expected_ack = ack;
   McThreadKey key = dmKey(c->id.pub_key);
   uint32_t seq = store_.add(key, m);
+  trackCapture(key, seq);
   store_.setDeadline(seq, nowMs() + timeout);
   store_.markRead(key);
   post(McEvt::MsgAdded, key, seq);

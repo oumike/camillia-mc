@@ -919,3 +919,7 @@ unset	ni nastavljeno
 unsigned name change refused - remove the node to accept it	nepodpisana sprememba imena zavrnjena - za sprejem odstranite vozlišče
 until read	do branja
 vague	približno
+Repeats heard	Slišane ponovitve
+No repeater has been heard passing this on yet.	Še noben repetitor ni bil slišan, da bi to posredoval.
+Repeaters heard: %u	Slišani repetitorji: %u
+and %u more	in še %u

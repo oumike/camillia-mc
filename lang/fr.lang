@@ -962,3 +962,7 @@ Off while licensed	Désactivé en mode licencié
 Chat server is off while licensed	Le serveur de chat est désactivé en mode licencié
 Channels: Left or C, Up/Down to move,\nEnter picks. Right twice hides it.	Canaux : Gauche ou C, Haut/Bas pour choisir,\nEntrée valide. Droite deux fois le masque.
 Channels: Left opens the list, Left\nagain docks it beside the chat.	Canaux : Gauche ouvre la liste, Gauche\nencore l'ancre à côté du chat.
+Repeats heard	Répétitions entendues
+No repeater has been heard passing this on yet.	Aucun répéteur n'a encore été entendu relayer ce message.
+Repeaters heard: %u	Répéteurs entendus : %u
+and %u more	et %u de plus

@@ -919,3 +919,7 @@ unset	määramata
 unsigned name change refused - remove the node to accept it	allkirjata nimemuutus keelduti - nõustumiseks eemalda sõlm
 until read	kuni lugemiseni
 vague	ligikaudne
+Repeats heard	Kuuldud kordused
+No repeater has been heard passing this on yet.	Ühtegi kordajat pole veel kuuldud seda edasi saatmas.
+Repeaters heard: %u	Kuuldud kordajad: %u
+and %u more	ja veel %u

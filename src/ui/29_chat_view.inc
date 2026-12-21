@@ -163,6 +163,16 @@ static const char *chatAckMarkerText(McAck ack) {
     }
 }
 
+// The ACK marker plus "<refresh icon>N" once N repeaters were heard passing
+// the message on (see mc_echo.h); null when there is neither.
+static const char *chatMarkerText(const McMsg &m, char *buf, size_t cap) {
+    const char *ack = chatAckMarkerText(m.ack);
+    if (m.rpt_n == 0) return ack;
+    snprintf(buf, cap, "%s%s" LV_SYMBOL_REFRESH "%u", ack ? ack : "", ack ? " " : "",
+             (unsigned)m.rpt_n);
+    return buf;
+}
+
 static uint16_t chatAckColor565(McAck ack, uint16_t fallback) {
     const bool light = (s_cfg.uiMode == UI_MODE_LIGHT);
     switch (ack) {
@@ -310,7 +320,8 @@ static lv_obj_t *chatMakeBubble(lv_obj_t *list, const McMsg &m, int msgIdx,
     }
 
     const char *who = isMe ? "ME" : (m.sender[0] ? m.sender : nullptr);
-    const char *ackMark = isMe ? chatAckMarkerText(m.ack) : nullptr;
+    char markBuf[24];
+    const char *ackMark = isMe ? chatMarkerText(m, markBuf, sizeof(markBuf)) : nullptr;
     if (who || (clock && clock[0])) {
         char header[96];
         char whoSafe[64] = "";
@@ -384,9 +395,10 @@ static lv_obj_t *chatMakeIrcRow(lv_obj_t *list, const lv_font_t *font, const McM
         name565 = isMe ? userMessageAccentColor565() : senderBubbleColor565(m.sender);
     }
     const char *ackMarker = nullptr;
+    char markBuf[24];
     if (isMe) {
         name565 = chatAckColor565(m.ack, name565);
-        ackMarker = chatAckMarkerText(m.ack);
+        ackMarker = chatMarkerText(m, markBuf, sizeof(markBuf));
     }
     const lv_color_t nameColor = tftColorToLv(name565);
 
@@ -447,7 +459,7 @@ static lv_obj_t *chatMakeIrcRow(lv_obj_t *list, const lv_font_t *font, const McM
         lv_span_t *sp = lv_spangroup_add_span(sg);
         lv_style_set_text_color(lv_span_get_style(sp), nameColor);
         lv_style_set_text_font(lv_span_get_style(sp), chatAckMarkerFont(font));
-        char markText[8];
+        char markText[32];
         snprintf(markText, sizeof(markText), " %s", ackMarker);
         lv_spangroup_set_span_text(sg, sp, markText);
     }
@@ -465,7 +477,8 @@ static lv_obj_t *chatMakeIrcRow(lv_obj_t *list, const lv_font_t *font, const McM
 static lv_obj_t *chatMakeClassicRow(lv_obj_t *list, const lv_font_t *font, const McMsg &m,
                                     int msgIdx, const char *clock, bool isSelected) {
     const bool isMe = m.outgoing;
-    const char *ackMark = isMe ? chatAckMarkerText(m.ack) : nullptr;
+    char markBuf[24];
+    const char *ackMark = isMe ? chatMarkerText(m, markBuf, sizeof(markBuf)) : nullptr;
 
     uint16_t textColor565 = (s_cfg.uiMode == UI_MODE_LIGHT) ? TFT_BLACK : TFT_WHITE;
     if (s_cfg.chatColorsEnabled) {
@@ -502,7 +515,7 @@ static lv_obj_t *chatMakeClassicRow(lv_obj_t *list, const lv_font_t *font, const
     if (ackMark) {
         lv_span_t *sp = lv_spangroup_add_span(sg);
         lv_style_set_text_font(lv_span_get_style(sp), chatAckMarkerFont(font));
-        char markText[8];
+        char markText[32];
         snprintf(markText, sizeof(markText), " %s", ackMark);
         lv_spangroup_set_span_text(sg, sp, markText);
     }
@@ -548,6 +561,7 @@ static uint32_t chatThreadRevision(const McThreadKey &key, int count) {
     if (count > 0 && the_mesh.msgAt(key, count - 1, last)) {
         mix(last.seq);
         mix((uint32_t)last.ack);
+        mix((uint32_t)last.rpt_n);
     }
     return h;
 }
@@ -765,11 +779,52 @@ static void refreshChatView(bool force) {
 
 // A tap selects the message; a tap on the selected message (someone else's)
 // opens a reply that mentions its sender.
+// The repeaters heard passing on one of our messages (McMsg::rpt), by name
+// where a contact or heard node matches. False for someone else's message.
+static bool openRepeatersModal(const McMsg &m) {
+    if (!m.outgoing) return false;
+    char text[400];
+    if (m.rpt_n == 0) {
+        snprintf(text, sizeof(text), "%s", TR("No repeater has been heard passing this on yet."));
+    } else {
+        size_t n = (size_t)snprintf(text, sizeof(text), TR("Repeaters heard: %u"), (unsigned)m.rpt_n);
+        const int kept = m.rpt_n < McStore::kMaxRepeaterIds ? m.rpt_n : McStore::kMaxRepeaterIds;
+        for (int i = 0; i < kept && n < sizeof(text); i++) {
+            char name[40];
+            the_mesh.hopName(m.rpt[i], m.rpt_sz, name, sizeof(name));
+            char safe[64];
+            renderEmojiSafeText(name, safe, sizeof(safe));
+            n += (size_t)snprintf(text + n, sizeof(text) - n, "\n%s", safe);
+        }
+        if (m.rpt_n > kept && n < sizeof(text)) {
+            n += (size_t)snprintf(text + n, sizeof(text) - n, "\n");
+            if (n < sizeof(text)) {
+                snprintf(text + n, sizeof(text) - n, TR("and %u more"), (unsigned)(m.rpt_n - kept));
+            }
+        }
+    }
+    openCfgActionMessageModal(text, TR("Repeats heard"));
+    return true;
+}
+
+// The selected channel message, when it is one of ours: its repeaters.
+static bool openSelectedRepeatersModal() {
+    if (!isChatTab(s_activeChannel) || s_pagerChatCursorDisplayIndex < 0) return false;
+    McMsg m;
+    if (!the_mesh.msgAt(McMesh::channelKey((uint8_t)s_activeChannel),
+                        s_pagerChatCursorDisplayIndex, m)) {
+        return false;
+    }
+    return openRepeatersModal(m);
+}
+
 static void onChatMessagePressed(lv_event_t *e) {
     const int idx = (int)(intptr_t)lv_event_get_user_data(e);
     if (s_pagerChatCursorMode && idx == s_pagerChatCursorDisplayIndex) {
         if (s_selectedMsgSenderNodeId != 0) {
             openComposePrompt(1, s_selectedMsgText);
+        } else {
+            openSelectedRepeatersModal();
         }
         return;
     }

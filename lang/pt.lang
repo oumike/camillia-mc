@@ -914,3 +914,7 @@ unset	não definido
 unsigned name change refused - remove the node to accept it	alteração de nome sem assinatura recusada - remova o nó para aceitá-la
 until read	até ler
 vague	aproximada
+Repeats heard	Repetições ouvidas
+No repeater has been heard passing this on yet.	Ainda nenhum repetidor foi ouvido a retransmitir isto.
+Repeaters heard: %u	Repetidores ouvidos: %u
+and %u more	e mais %u

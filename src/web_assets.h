@@ -263,7 +263,7 @@ border:1px solid var(--line);border-radius:8px;background:var(--panel-2);color:v
 .chat-top select{flex:1;margin:0}
 .chat-who{font-size:.78em;color:var(--dim);margin-bottom:.1em}
 .chat-who b{color:var(--accent);font-weight:600}
-.ack{margin-left:.4em}.ack-ok{color:var(--good)}.ack-bad{color:var(--bad)}
+.ack{margin-left:.4em}.rpt{margin-left:.4em;color:var(--dim);cursor:help}.ack-ok{color:var(--good)}.ack-bad{color:var(--bad)}
 .tool-card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:14px 16px;margin:0 0 14px}
 .tool-card h3{margin:0 0 .2em}
 .note{font-size:.85em;color:var(--dim)}
@@ -490,7 +490,7 @@ var feed=byId('chat-feed'),k=chat.k;
 api('/api/msgs?k='+encodeURIComponent(k)).then(function(j){
 if(k!==chat.k)return;
 byId('chat-cap').setAttribute('data-cap',j.cap);byId('chat-text').maxLength=j.cap;chatCount();
-var sig=k+':'+j.m.length+':'+(j.m.length?j.m[j.m.length-1].q+'/'+j.m[j.m.length-1].a:'');
+var sig=k+':'+j.m.map(function(m){return m.q+'/'+m.a+'/'+(m.r||0);}).join(',');
 if(sig===chat.sig)return;chat.sig=sig;
 var atEnd=feed.scrollTop+feed.clientHeight>=feed.scrollHeight-30;feed.textContent='';
 if(!j.m.length)feed.appendChild(el('div','chat-sys','No messages yet.'));
@@ -498,6 +498,7 @@ j.m.forEach(function(m){var c=el('div','chat-msg'+(m.o?' mine':''));
 var who=el('div','chat-who');var b=el('b','',m.o?'me':(m.s||'?'));who.appendChild(b);
 who.appendChild(D.createTextNode(' '+(m.ts?new Date(m.ts*1000).toLocaleString():'')));
 if(m.o){var a=el('span','ack'+(m.a===2?' ack-ok':m.a===3?' ack-bad':''),m.a===2?'✓':m.a===3?'✗':m.a===1?'…':'');who.appendChild(a);}
+if(m.o&&m.r){var rp=el('span','rpt',' ↻'+m.r);var more=m.r-(m.rn||[]).length;rp.title='Repeaters heard: '+(m.rn||[]).join(', ')+(more>0?' and '+more+' more':'');who.appendChild(rp);}
 if(m.h>0&&!m.o)who.appendChild(D.createTextNode(' · '+hopsText(m.h)));
 c.appendChild(who);c.appendChild(el('div','chat-body',m.t));feed.appendChild(c);});
 if(atEnd||chat.shown!==k)feed.scrollTop=feed.scrollHeight;chat.shown=k;

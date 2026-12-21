@@ -1252,6 +1252,19 @@ static void handleApiMsgs() {
         appendJsonStr(js.out(), m.sender);
         js.out() += ",\"t\":";
         appendJsonStr(js.out(), m.text);
+        if (m.outgoing && m.rpt_n > 0) {
+            // Repeaters heard passing it on, and the names of those kept.
+            snprintf(b, sizeof b, ",\"r\":%u,\"rn\":[", (unsigned)m.rpt_n);
+            js.out() += b;
+            const int kept = m.rpt_n < McStore::kMaxRepeaterIds ? m.rpt_n : McStore::kMaxRepeaterIds;
+            for (int r = 0; r < kept; r++) {
+                char name[40];
+                the_mesh.hopName(m.rpt[r], m.rpt_sz, name, sizeof name);
+                if (r) js.out() += ',';
+                appendJsonStr(js.out(), name);
+            }
+            js.out() += ']';
+        }
         js.out() += '}';
         first = false;
         js.maybeFlush();

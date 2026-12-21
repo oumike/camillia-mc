@@ -109,8 +109,12 @@ static void dmBuildConversationRows(const lv_font_t *font) {
     if (selRow) lv_obj_scroll_to_view(selRow, LV_ANIM_OFF);
 }
 
+// The thread dmBuildMessages() last drew, for a tap on one of its messages.
+static McThreadKey s_dmMsgKey = {};
+
 static void dmBuildMessages(const McThreadKey *key) {
     lv_obj_clean(s_dmMsgList);
+    s_dmMsgKey = key ? *key : McThreadKey{};
     const int count = key ? the_mesh.msgCount(*key) : 0;
     if (count == 0) {
         lv_obj_t *empty = lv_label_create(s_dmMsgList);
@@ -236,12 +240,17 @@ static void onDmConversationPressed(lv_event_t *e) {
     dmSelect(idx);
 }
 
+// First tap focuses the thread; a tap on one of our messages after that
+// lists the repeaters heard passing it on.
 static void onDmMessagePressed(lv_event_t *e) {
-    (void)e;
     if (!s_dmMsgPanelFocused) {
         s_dmMsgPanelFocused = true;
         refreshDmModal(true);
+        return;
     }
+    const int idx = (int)(intptr_t)lv_event_get_user_data(e);
+    McMsg m;
+    if (the_mesh.msgAt(s_dmMsgKey, idx, m)) openRepeatersModal(m);
 }
 
 static lv_obj_t *dmBuildPane(lv_obj_t *parent, int width, const char *titleText,

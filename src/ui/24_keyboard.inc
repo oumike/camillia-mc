@@ -512,6 +512,8 @@ static void pumpKeyboardInput() {
                 if (!pagerSelectChatCursorIndex(-1)) s_pagerChatCursorMode = false;
             } else if (s_selectedMsgSenderNodeId != 0 && s_selectedMsgText[0]) {
                 openComposePrompt(s_selectedMsgReplyPacketId, s_selectedMsgText);
+            } else {
+                openSelectedRepeatersModal();
             }
             continue;
         }

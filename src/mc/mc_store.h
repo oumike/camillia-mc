@@ -27,6 +27,12 @@ struct McMsg {
   uint8_t hops;
   char sender[32];
   char text[161];
+  // Repeaters heard re-broadcasting a message we sent (see mc_echo.h).
+  // rpt_n counts each one once; the first kMaxRepeaterIds IDs are kept, each
+  // rpt_sz bytes of the repeater's path hash.
+  uint8_t rpt_n;
+  uint8_t rpt_sz;
+  uint8_t rpt[8][3];
 };
 
 // A sent DM whose ACK deadline passed with attempts left: resend it.
@@ -44,7 +50,8 @@ class McStore {
   // with the oldest last message.
   static constexpr int kMaxThreads = 48;
   // Bytes serialize() writes for a full store (see the layout in mc_store.cpp).
-  static constexpr size_t kMsgBlob = 4 + 4 + 1 + 1 + 4 + 1 + 1 + 32 + 161;
+  static constexpr int kMaxRepeaterIds = 8;
+  static constexpr size_t kMsgBlob = 4 + 4 + 1 + 1 + 4 + 1 + 1 + 32 + 161 + 1 + 1 + 8 * 3;
   static constexpr size_t kThreadBlob = 1 + 1 + 6 + 2 + 2 + 4;
   static constexpr size_t kMaxBlob =
       4 + 4 + 2 + kMaxThreads * (kThreadBlob + kMaxPerThread * kMsgBlob) + 4;
@@ -59,6 +66,9 @@ class McStore {
   // thread and seq.
   bool onAck(uint32_t expected_ack, McThreadKey* key_out = nullptr, uint32_t* seq_out = nullptr);
   void setDeadline(uint32_t seq, uint32_t deadline_ms);
+  // A repeater (hop: sz bytes of its path hash, sz 1..3) was heard passing on
+  // our message seq. False when seq is gone, not ours, or hop already counted.
+  bool addRepeater(uint32_t seq, const uint8_t* hop, uint8_t sz);
   // The ACK state of message seq; false when it is no longer stored.
   bool ackOf(uint32_t seq, McAck& out) const;
   // Pending past its deadline: attempts left -> written to out for a resend

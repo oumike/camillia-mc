@@ -13,7 +13,7 @@ RADIO_CLASS radio = new Module(P_LORA_NSS, P_LORA_DIO_1, P_LORA_RESET, P_LORA_BU
 WRAPPER_CLASS radio_driver(radio, board);
 ESP32RTCClock rtc_clock;
 StdRNG fast_rng;
-SimpleMeshTables tables;
+McTables tables;
 SensorManager sensors;
 
 SPIClass* mcRadioSPI() { return &SPI; }

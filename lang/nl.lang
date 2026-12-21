@@ -895,3 +895,7 @@ unset	niet ingesteld
 unsigned name change refused - remove the node to accept it	niet-ondertekende naamwijziging geweigerd - verwijder de node om die te accepteren
 until read	tot gelezen
 vague	vaag
+Repeats heard	Gehoorde herhalingen
+No repeater has been heard passing this on yet.	Nog geen repeater gehoord die dit doorstuurt.
+Repeaters heard: %u	Gehoorde repeaters: %u
+and %u more	en nog %u

@@ -906,3 +906,7 @@ unset	ej angivet
 unsigned name change refused - remove the node to accept it	osignerad namnändring avvisad - ta bort noden för att godta den
 until read	tills läst
 vague	ungefärlig
+Repeats heard	Hörda repetitioner
+No repeater has been heard passing this on yet.	Ingen repeater har hörts skicka vidare detta ännu.
+Repeaters heard: %u	Hörda repeatrar: %u
+and %u more	och %u till

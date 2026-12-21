@@ -922,3 +922,7 @@ unset	nincs beállítva
 unsigned name change refused - remove the node to accept it	aláíratlan névváltozás elutasítva - az elfogadáshoz távolítsa el a csomópontot
 until read	olvasásig
 vague	hozzávetőleges
+Repeats heard	Hallott ismétlések
+No repeater has been heard passing this on yet.	Még egy átjátszót sem hallottunk továbbítani ezt.
+Repeaters heard: %u	Hallott átjátszók: %u
+and %u more	és még %u

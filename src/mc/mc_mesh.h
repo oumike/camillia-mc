@@ -16,9 +16,11 @@
 #include "mc/mc_admin_proto.h"
 #include "mc/mc_contact_util.h"
 #include "mc/mc_datastore.h"
+#include "mc/mc_echo.h"
 #include "mc/mc_prefs.h"
 #include "mc/mc_radio.h"
 #include "mc/mc_store.h"
+#include "mc/mc_tables.h"
 #include "mc/mc_tools_util.h"
 
 // The companion link's feed (mc_companion). Every call runs on loopTask under
@@ -41,6 +43,8 @@ class McCompanionSink {
   virtual void onContactDeleted(const uint8_t* pub_key) = 0;
   // resp is the server's answer (null when the login timed out).
   virtual void onLoginResult(const uint8_t* pub_key, bool ok, const uint8_t* resp, uint8_t len) = 0;
+  // Every packet the radio received, as received (the app's RX log).
+  virtual void onRxRaw(float snr, float rssi, const uint8_t* raw, int len) = 0;
 };
 
 // The radio's counters, for the Tools screens. Airtime is cumulative ms.
@@ -63,7 +67,7 @@ struct McSendInfo {
 class McMesh : public BaseChatMesh {
  public:
   McMesh(mesh::Radio& radio, mesh::MillisecondClock& ms, mesh::RNG& rng,
-         mesh::RTCClock& rtc, mesh::PacketManager& mgr, mesh::MeshTables& tables);
+         mesh::RTCClock& rtc, mesh::PacketManager& mgr, McTables& tables);
 
   void begin();
   void loop();
@@ -83,6 +87,9 @@ class McMesh : public BaseChatMesh {
   bool setFavourite(const uint8_t pub_prefix[6], bool fav);
   // Removes the contact and its DM thread.
   bool deleteContact(const uint8_t pub_prefix[6]);
+  // A name for a repeater ID (McMsg::rpt): a contact (repeaters first), then
+  // a heard node, whose key starts with those bytes; else the ID in hex.
+  void hopName(const uint8_t* hop, uint8_t sz, char* out, size_t cap);
   // DM threads with messages, newest first, and their unread total.
   int dmThreads(McThreadKey* out, int max_out);
   int dmUnreadTotal();
@@ -243,6 +250,8 @@ class McMesh : public BaseChatMesh {
   int getBlobByKey(const uint8_t key[], int key_len, uint8_t dest_buf[]) override;
   void onControlDataRecv(mesh::Packet* packet) override;
   bool putBlobByKey(const uint8_t key[], int key_len, const uint8_t src_buf[], int len) override;
+  void logRx(mesh::Packet* pkt, int len, float score) override;
+  void logRxRaw(float snr, float rssi, const uint8_t raw[], int len) override;
 
  private:
   class Lock {
@@ -264,6 +273,11 @@ class McMesh : public BaseChatMesh {
   int configuredChannelIdx(const mesh::GroupChannel& ch);
   bool startServerRequest(const uint8_t pub_prefix[6], McReq kind, const uint8_t* data, uint8_t len);
   void expireServerWaits();
+  static void onMarkSeen(void* ctx, const mesh::Packet* pkt);
+  // Fingerprints the text packet sent between beginCapture() and
+  // trackCapture() as message seq of key (see mc_echo.h).
+  void beginCapture() { capturing_ = true; captured_ = false; }
+  void trackCapture(const McThreadKey& key, uint32_t seq);
 
   SemaphoreHandle_t mu_;
   McStore store_;
@@ -307,6 +321,14 @@ class McMesh : public BaseChatMesh {
   int discovered_count_ = 0;
   uint32_t discover_tag_ = 0;
   uint32_t discover_seq_ = 0;
+  McEchoTracker echo_;
+  bool capturing_ = false;
+  bool captured_ = false;
+  uint32_t cap_fp_ = 0;
+  bool cap_flood_ = false;
+  uint8_t cap_count_ = 0;
+  uint8_t cap_size_ = 0;
+  uint8_t cap_path_[MAX_PATH_SIZE] = {};
 };
 
 extern McMesh& the_mesh;

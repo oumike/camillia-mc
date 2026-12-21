@@ -921,3 +921,7 @@ unset	ei asetettu
 unsigned name change refused - remove the node to accept it	allekirjoittamaton nimenmuutos hylätty - poista solmu hyväksyäksesi sen
 until read	luettuun asti
 vague	likimääräinen
+Repeats heard	Kuullut toistot
+No repeater has been heard passing this on yet.	Yhtään toistinta ei ole vielä kuultu välittävän tätä.
+Repeaters heard: %u	Kuullut toistimet: %u
+and %u more	ja %u muuta
