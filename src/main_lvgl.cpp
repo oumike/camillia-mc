@@ -345,6 +345,10 @@ void setup() {
     // radio there are no prefs, and the GPS still gives the clock and the map.
     gpsSetEnabled(s_radioReady ? the_mesh.gpsEnabled() : true);
 
+    // Before anything can take a NodesMapFsGuard: with no mutex the guard fails,
+    // and config export/import report that as "No SD card".
+    if (!s_nodesMapFsMutex) s_nodesMapFsMutex = xSemaphoreCreateRecursiveMutex();
+
     bootSplashStatus("Starting interface");
     buildUi();
     // The UI owns the panel from here; a later progress call must not paint a
