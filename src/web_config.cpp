@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Web config for Camillia for MeshCore. Adapted from camillia-mt's web_config
-// (same author, GPL-3.0): the same idea -- a password-protected settings page
-// served by the device, on its station address or its own SoftAP -- reduced
-// to the fields the Settings screen has. See web_config.h.
+// (same author, GPL-3.0): the same idea -- a settings page served by the
+// device, on its station address or its own SoftAP -- reduced to the fields
+// the Settings screen has. There is no password: a new browser is let in only
+// once someone allows it on the device. See web_config.h.
 #include "web_config.h"
 
 #include <Arduino.h>
+#include <Preferences.h>
 #include <WebServer.h>
 #include <WiFi.h>
 #include <esp_random.h>
@@ -19,11 +21,126 @@ static WebServer sServer(80);
 static WebCfgHooks sHooks;
 static bool sRunning = false;
 static bool sApMode = false;
-static char sPin[9] = "";
 static char sApSsid[20] = "";
-// Sent with the form and checked on save, so another site cannot post to the
-// page with the browser's cached password.
+// Sent with the form and checked on save, so another site cannot make the
+// browser post to the page with its approval cookie.
 static char sFormToken[17] = "";
+
+// ── Approval ─────────────────────────────────────────────────────────────────
+// A browser is let in by a cookie holding a random token. It gets one only by
+// asking: GET / without a valid cookie opens a prompt on the device, and the
+// waiting page polls /approve with a nonce until the device answers. "Allow"
+// tokens live in RAM until web config stops; "Always allow" tokens are kept in
+// NVS (namespace cmc) until the user forgets them all.
+static constexpr const char *kCookieName = "cmcweb";
+static constexpr size_t kTokenHex = 32;
+static constexpr int kSessionTokens = 4;
+static constexpr int kAlwaysTokens = 8;
+static constexpr uint32_t kApprovalTimeoutMs = 30000;   // unanswered: denied
+static constexpr uint32_t kPickupTimeoutMs = 30000;     // answered, never collected
+static constexpr uint32_t kDenyHoldMs = 60000;          // no new prompt from a denied IP
+static constexpr const char *kNvsNs = "cmc";
+static constexpr const char *kNvsAlwaysKey = "webTok";
+
+static char sSessionTok[kSessionTokens][kTokenHex + 1] = {};
+static int sSessionNext = 0;
+static char sAlwaysTok[kAlwaysTokens][kTokenHex + 1] = {};
+
+struct PendingApproval {
+    bool active = false;
+    IPAddress ip;
+    char nonce[17] = "";
+    WebCfgDecision decision = WEBCFG_PENDING;
+    uint32_t sinceMs = 0;
+    uint32_t decidedMs = 0;
+};
+static PendingApproval sPending;
+static IPAddress sDeniedIp;
+static uint32_t sDeniedUntilMs = 0;
+
+static void makeToken(char *out) {
+    for (size_t i = 0; i < kTokenHex; i += 8) {
+        snprintf(out + i, 9, "%08lx", (unsigned long)esp_random());
+    }
+    out[kTokenHex] = '\0';
+}
+
+static void loadAlwaysTokens() {
+    memset(sAlwaysTok, 0, sizeof sAlwaysTok);
+    Preferences p;
+    if (!p.begin(kNvsNs, true)) return;
+    if (p.isKey(kNvsAlwaysKey)) {
+        const size_t len = p.getBytesLength(kNvsAlwaysKey);
+        if (len == sizeof sAlwaysTok) p.getBytes(kNvsAlwaysKey, sAlwaysTok, sizeof sAlwaysTok);
+    }
+    p.end();
+    for (int i = 0; i < kAlwaysTokens; i++) {
+        sAlwaysTok[i][kTokenHex] = '\0';
+        if (strlen(sAlwaysTok[i]) != kTokenHex) sAlwaysTok[i][0] = '\0';
+    }
+}
+
+static bool saveAlwaysTokens() {
+    Preferences p;
+    if (!p.begin(kNvsNs, false)) return false;
+    bool any = false;
+    for (int i = 0; i < kAlwaysTokens; i++) any = any || sAlwaysTok[i][0];
+    const bool ok = any ? p.putBytes(kNvsAlwaysKey, sAlwaysTok, sizeof sAlwaysTok) == sizeof sAlwaysTok
+                        : (!p.isKey(kNvsAlwaysKey) || p.remove(kNvsAlwaysKey));
+    p.end();
+    return ok;
+}
+
+static void addAlwaysToken(const char *tok) {
+    // Newest first; the oldest falls off the end when all slots are taken.
+    memmove(sAlwaysTok[1], sAlwaysTok[0], sizeof(sAlwaysTok[0]) * (kAlwaysTokens - 1));
+    snprintf(sAlwaysTok[0], sizeof sAlwaysTok[0], "%s", tok);
+    if (!saveAlwaysTokens()) Serial.println("[webcfg] could not save the allowed browser");
+}
+
+static void addSessionToken(const char *tok) {
+    snprintf(sSessionTok[sSessionNext], sizeof sSessionTok[0], "%s", tok);
+    sSessionNext = (sSessionNext + 1) % kSessionTokens;
+}
+
+// The token from the request's cookie, or "" when there is none of the right shape.
+static void requestToken(char *out) {
+    out[0] = '\0';
+    const String cookie = sServer.header("Cookie");
+    const int at = cookie.indexOf(String(kCookieName) + "=");
+    if (at < 0) return;
+    const char *v = cookie.c_str() + at + strlen(kCookieName) + 1;
+    size_t n = 0;
+    while (n < kTokenHex && isxdigit((unsigned char)v[n])) n++;
+    if (n != kTokenHex || (v[n] && v[n] != ';' && v[n] != ' ')) return;
+    memcpy(out, v, kTokenHex);
+    out[kTokenHex] = '\0';
+}
+
+static bool tokenKnown(const char *tok) {
+    if (!tok[0]) return false;
+    for (int i = 0; i < kSessionTokens; i++) {
+        if (sSessionTok[i][0] && strcmp(sSessionTok[i], tok) == 0) return true;
+    }
+    for (int i = 0; i < kAlwaysTokens; i++) {
+        if (sAlwaysTok[i][0] && strcmp(sAlwaysTok[i], tok) == 0) return true;
+    }
+    return false;
+}
+
+static void endPending() {
+    const bool wasAsking = sPending.active && sPending.decision == WEBCFG_PENDING;
+    sPending = PendingApproval{};
+    if (wasAsking && sHooks.approvalEnded) sHooks.approvalEnded();
+}
+
+static void denyPending() {
+    sDeniedIp = sPending.ip;
+    sDeniedUntilMs = millis() + kDenyHoldMs;
+    sPending.decision = WEBCFG_DENY;
+    sPending.decidedMs = millis();
+    Serial.printf("[webcfg] denied %s\n", sDeniedIp.toString().c_str());
+}
 
 void cfgScreenTimeoutLabel(uint32_t secs, char *out, size_t cap) {
     if (!out || !cap) return;
@@ -35,7 +152,26 @@ void cfgScreenTimeoutLabel(uint32_t secs, char *out, size_t cap) {
 void webCfgSetHooks(const WebCfgHooks &hooks) { sHooks = hooks; }
 bool webCfgRunning() { return sRunning; }
 bool webCfgApMode() { return sRunning && sApMode; }
-const char *webCfgPin() { return sPin; }
+bool webCfgApprovalPending() { return sPending.active && sPending.decision == WEBCFG_PENDING; }
+
+void webCfgDecide(WebCfgDecision d) {
+    if (!webCfgApprovalPending() || d == WEBCFG_PENDING) return;
+    if (d == WEBCFG_DENY) {
+        denyPending();
+    } else {
+        sPending.decision = d;
+        sPending.decidedMs = millis();
+        Serial.printf("[webcfg] %s %s\n", d == WEBCFG_ALWAYS ? "always allowed" : "allowed",
+                      sPending.ip.toString().c_str());
+    }
+}
+
+void webCfgForgetBrowsers() {
+    memset(sSessionTok, 0, sizeof sSessionTok);
+    memset(sAlwaysTok, 0, sizeof sAlwaysTok);
+    saveAlwaysTokens();
+    Serial.println("[webcfg] forgot every allowed browser");
+}
 const char *webCfgApSsid() { return (sRunning && sApMode) ? sApSsid : ""; }
 
 void webCfgUrl(char *out, size_t cap) {
@@ -212,15 +348,101 @@ static void sendPage(const char *message, bool isError) {
     sServer.send(200, "text/html", page);
 }
 
-static bool authorised() {
-    if (sServer.authenticate("admin", sPin)) return true;
-    sServer.requestAuthentication(BASIC_AUTH, "Camillia");
+static void sendNotice(int code, const char *text) {
+    String page;
+    page += FPSTR(kPageHead);
+    page += "<p class='msg err'>";
+    appendEscaped(page, text);
+    page += "</p></main></body></html>";
+    sServer.sendHeader("Cache-Control", "no-store");
+    sServer.send(code, "text/html", page);
+}
+
+static void sendWaitingPage() {
+    String page;
+    page += FPSTR(kPageHead);
+    page += "<p class=msg id=m>Waiting for approval on the device...</p><script>"
+            "const n='";
+    page += sPending.nonce;
+    page += "',m=document.getElementById('m');"
+            "function poll(){fetch('/approve?n='+n,{cache:'no-store'}).then(r=>r.text()).then(t=>{"
+            "if(t=='ok')location.reload();"
+            "else if(t=='wait')setTimeout(poll,1500);"
+            "else{m.className='msg err';m.textContent=t=='denied'?'Denied on the device.'"
+            ":'The request expired. Reload the page to ask again.';}"
+            "}).catch(()=>setTimeout(poll,3000));}poll();</script></main></body></html>";
+    sServer.sendHeader("Cache-Control", "no-store");
+    sServer.send(200, "text/html", page);
+}
+
+// True when the browser holds a valid token. Otherwise answers the request:
+// for a page load, by asking the device; for anything else, with a refusal.
+static bool authorised(bool mayAsk) {
+    char tok[kTokenHex + 1];
+    requestToken(tok);
+    if (tokenKnown(tok)) return true;
+    if (!mayAsk) {
+        sendNotice(403, "Not allowed. Reload the page to ask the device.");
+        return false;
+    }
+
+    const IPAddress ip = sServer.client().remoteIP();
+    if (sDeniedUntilMs && ip == sDeniedIp && (int32_t)(millis() - sDeniedUntilMs) < 0) {
+        sendNotice(403, "Denied on the device.");
+        return false;
+    }
+    if (sPending.active && sPending.ip != ip) {
+        sendNotice(503, "Another device is waiting for approval. Try again in a moment.");
+        return false;
+    }
+    if (!sPending.active) {
+        sPending = PendingApproval{};
+        sPending.active = true;
+        sPending.ip = ip;
+        sPending.sinceMs = millis();
+        snprintf(sPending.nonce, sizeof sPending.nonce, "%08lx%08lx",
+                 (unsigned long)esp_random(), (unsigned long)esp_random());
+        Serial.printf("[webcfg] %s asks to connect\n", ip.toString().c_str());
+        if (sHooks.approvalRequested) sHooks.approvalRequested(ip.toString().c_str());
+    }
+    sendWaitingPage();
     return false;
 }
 
 static void handleRoot() {
-    if (!authorised()) return;
+    if (!authorised(/*mayAsk=*/true)) return;
     sendPage(nullptr, false);
+}
+
+// Polled by the waiting page. Answers "wait", "ok" (with the cookie),
+// "denied" or "gone".
+static void handleApprove() {
+    sServer.sendHeader("Cache-Control", "no-store");
+    const IPAddress ip = sServer.client().remoteIP();
+    if (!sPending.active || ip != sPending.ip || sServer.arg("n") != sPending.nonce) {
+        sServer.send(200, "text/plain", "gone");
+        return;
+    }
+    switch (sPending.decision) {
+        case WEBCFG_PENDING:
+            sServer.send(200, "text/plain", "wait");
+            return;
+        case WEBCFG_DENY:
+            endPending();
+            sServer.send(200, "text/plain", "denied");
+            return;
+        default: break;
+    }
+    char tok[kTokenHex + 1];
+    makeToken(tok);
+    const bool always = sPending.decision == WEBCFG_ALWAYS;
+    if (always) addAlwaysToken(tok);
+    else        addSessionToken(tok);
+    String cookie = String(kCookieName) + "=" + tok + "; Path=/; HttpOnly; SameSite=Strict";
+    if (always) cookie += "; Max-Age=31536000";
+    sServer.sendHeader("Set-Cookie", cookie);
+    endPending();
+    sServer.send(200, "text/plain", "ok");
 }
 
 static bool argInt(const char *name, long &out) {
@@ -232,7 +454,7 @@ static bool argInt(const char *name, long &out) {
 }
 
 static void handleSave() {
-    if (!authorised()) return;
+    if (!authorised(/*mayAsk=*/false)) return;
     if (sServer.arg("tok") != sFormToken) {
         sendPage("The form had expired; nothing was saved. Try again.", true);
         return;
@@ -339,7 +561,6 @@ static void handleNotFound() {
 bool webCfgStart(bool apMode) {
     if (sRunning) webCfgStop();
 
-    snprintf(sPin, sizeof sPin, "%08lu", (unsigned long)(esp_random() % 100000000UL));
     snprintf(sFormToken, sizeof sFormToken, "%08lx%08lx", (unsigned long)esp_random(),
              (unsigned long)esp_random());
 
@@ -350,7 +571,8 @@ bool webCfgStart(bool apMode) {
         snprintf(sApSsid, sizeof sApSsid, "Camillia-%02X%02X", mac[4], mac[5]);
         const wifi_mode_t mode = WiFi.getMode();
         WiFi.mode((mode == WIFI_STA || mode == WIFI_AP_STA) ? WIFI_AP_STA : WIFI_AP);
-        if (!WiFi.softAP(sApSsid, sPin)) {
+        // Open: a browser still has to be allowed on the device.
+        if (!WiFi.softAP(sApSsid)) {
             Serial.println("[webcfg] SoftAP failed");
             if (mode == WIFI_OFF) WiFi.mode(WIFI_OFF);
             return false;
@@ -365,7 +587,14 @@ bool webCfgStart(bool apMode) {
 
     sServer.on("/", HTTP_GET, handleRoot);
     sServer.on("/save", HTTP_POST, handleSave);
+    sServer.on("/approve", HTTP_GET, handleApprove);
     sServer.onNotFound(handleNotFound);
+    static const char *kHeaders[] = {"Cookie"};
+    sServer.collectHeaders(kHeaders, 1);
+    memset(sSessionTok, 0, sizeof sSessionTok);
+    loadAlwaysTokens();
+    sPending = PendingApproval{};
+    sDeniedUntilMs = 0;
     sServer.begin();
     sRunning = true;
     Serial.printf("[webcfg] started (%s)\n", apMode ? sApSsid : "station");
@@ -385,10 +614,23 @@ void webCfgStop() {
     WiFi.setSleep(true);
     sApMode = false;
     sApSsid[0] = '\0';
-    sPin[0] = '\0';
+    endPending();
+    memset(sSessionTok, 0, sizeof sSessionTok);
     Serial.println("[webcfg] stopped");
 }
 
 void webCfgLoop() {
-    if (sRunning) sServer.handleClient();
+    if (!sRunning) return;
+    sServer.handleClient();
+    if (sPending.active) {
+        const uint32_t now = millis();
+        if (sPending.decision == WEBCFG_PENDING) {
+            if (now - sPending.sinceMs >= kApprovalTimeoutMs) {
+                denyPending();
+                if (sHooks.approvalEnded) sHooks.approvalEnded();
+            }
+        } else if (now - sPending.decidedMs >= kPickupTimeoutMs) {
+            endPending();
+        }
+    }
 }

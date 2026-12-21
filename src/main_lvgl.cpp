@@ -611,7 +611,7 @@ void loop() {
     // time the screen is off.
     if (s_sysStatsModal) LOOP_PHASE("sysstats", refreshSysStatsModal(false));
     LOOP_PHASE("wifi", serviceWifiStation(now));
-    LOOP_PHASE("webcfg", webCfgLoop());
+    LOOP_PHASE("webcfg", { webCfgLoop(); serviceWebApprovalPrompt(); });
     LOOP_PHASE("settings", serviceSettings(now));
     LOOP_PHASE("power", powerMgrService(now));
     LOOP_PHASE("cfgflush", serviceConfigFlush(now));

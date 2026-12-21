@@ -6,6 +6,11 @@
 //
 // Runs on loopTask: webCfgLoop() is pumped from loop(), so every handler runs
 // there, beside the UI and the mesh, and may call them directly.
+//
+// There is no password. A browser without a valid cookie triggers
+// approvalRequested(); the device answers with webCfgDecide(). "Allow" lasts
+// until web config stops; "Always allow" is remembered (NVS namespace cmc)
+// until webCfgForgetBrowsers(). Unanswered requests are denied after 30 s.
 #pragma once
 
 #include <stddef.h>
@@ -22,6 +27,17 @@ struct WebCfgHooks {
     void (*wifiEnabledChanged)() = nullptr;
     // McMesh's GPS switch changed: start or stop the receiver.
     void (*gpsChanged)(bool on) = nullptr;
+    // A browser at ip asks to connect: show the prompt.
+    void (*approvalRequested)(const char *ip) = nullptr;
+    // The request was dropped (timed out, or web config stopped): close it.
+    void (*approvalEnded)() = nullptr;
+};
+
+enum WebCfgDecision : uint8_t {
+    WEBCFG_PENDING = 0,
+    WEBCFG_ALLOW,
+    WEBCFG_ALWAYS,
+    WEBCFG_DENY,
 };
 
 void webCfgSetHooks(const WebCfgHooks &hooks);
@@ -33,18 +49,20 @@ static constexpr int kCfgScreenTimeoutCount =
 // "Never", "30 s", "5 min"; any other value as seconds.
 void cfgScreenTimeoutLabel(uint32_t secs, char *out, size_t cap);
 
-// apMode hosts the device's own network ("Camillia-XXXX", WPA2 with the PIN);
-// otherwise the page is served on the station address once Wi-Fi is up.
-// A new random PIN is drawn on every start.
+// apMode hosts the device's own open network ("Camillia-XXXX"); otherwise the
+// page is served on the station address once Wi-Fi is up.
 bool webCfgStart(bool apMode);
 void webCfgStop();
 void webCfgLoop();
 bool webCfgRunning();
 bool webCfgApMode();
 
-// The 8-digit PIN: the page's password (user "admin") and, in AP mode, the
-// Wi-Fi password too.
-const char *webCfgPin();
+// A browser is waiting for the device's answer.
+bool webCfgApprovalPending();
+// Answers the waiting browser; ignored when none is waiting.
+void webCfgDecide(WebCfgDecision d);
+// Drops every allowed browser, remembered or not.
+void webCfgForgetBrowsers();
 // "http://192.168.4.1", or "" while the station has no address.
 void webCfgUrl(char *out, size_t cap);
 // The SoftAP's SSID; "" when not in AP mode.

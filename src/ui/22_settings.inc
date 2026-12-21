@@ -387,7 +387,7 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             break;
         case SET_WEBCFG:
             if (!webCfgRunning()) snprintf(out, cap, "%s", TR("Off"));
-            else snprintf(out, cap, "%s %s", TR("PIN"), webCfgPin());
+            else snprintf(out, cap, "%s", TR("On"));
             break;
         case SET_BLE:
             snprintf(out, cap, "%s%s", onOff(mcCompanionBleOn()),
@@ -988,17 +988,51 @@ static void showWebCfgInfo() {
     char msg[224];
     if (webCfgApMode()) {
         snprintf(msg, sizeof msg,
-                 TR("Join Wi-Fi \"%s\" (password %s), then open %s\nUser: admin  Password: %s"),
-                 webCfgApSsid(), webCfgPin(), url, webCfgPin());
+                 TR("Join Wi-Fi \"%s\", then open %s\nAllow the browser here when asked."),
+                 webCfgApSsid(), url);
     } else if (url[0]) {
-        snprintf(msg, sizeof msg, TR("Open %s\nUser: admin  Password: %s"), url, webCfgPin());
+        snprintf(msg, sizeof msg, TR("Open %s\nAllow the browser here when asked."), url);
     } else {
         snprintf(msg, sizeof msg,
-                 TR("Waiting for Wi-Fi \"%s\". The address shows here once it joins.\n"
-                    "User: admin  Password: %s"),
-                 wifiActiveSsid(), webCfgPin());
+                 TR("Waiting for Wi-Fi \"%s\". The address shows here once it joins."),
+                 wifiActiveSsid());
     }
     openCfgActionMessageModal(msg, TR("Web config"));
+}
+
+// ── Web config approval ──────────────────────────────────────────────────────
+// A browser asking to connect gets a pick menu, wherever the user is. Backing
+// out of it denies, the same as letting it time out.
+static bool s_webApprovalShown = false;
+
+static void onWebApprovalPicked(int idx) {
+    s_webApprovalShown = false;
+    webCfgDecide(idx == 0 ? WEBCFG_ALLOW : idx == 1 ? WEBCFG_ALWAYS : WEBCFG_DENY);
+}
+
+static void webHookApprovalRequested(const char *ip) {
+    wakeScreen();
+    if (s_lockScreenActive) exitLockScreen();
+    static char title[48];
+    snprintf(title, sizeof title, TR("%s wants to connect"), ip);
+    static const char *labels[3];
+    labels[0] = TR("(A)llow");
+    labels[1] = TR("Al(w)ays allow");
+    labels[2] = TR("(D)eny");
+    openPickMenu(title, labels, 3, "awd", onWebApprovalPicked, 2);
+    s_webApprovalShown = true;
+}
+
+static void webHookApprovalEnded() {
+    if (s_webApprovalShown && s_pickMenuOnPick == onWebApprovalPicked) closePickMenu();
+    s_webApprovalShown = false;
+}
+
+// From loop(), after webCfgLoop().
+static void serviceWebApprovalPrompt() {
+    if (!s_webApprovalShown || s_pickMenuOnPick == onWebApprovalPicked) return;
+    s_webApprovalShown = false;   // closed without a choice, or replaced
+    webCfgDecide(WEBCFG_DENY);
 }
 
 static void startWebCfg() {
@@ -1011,6 +1045,8 @@ static void startWebCfg() {
     hooks.setWifi = webHookSetWifi;
     hooks.wifiEnabledChanged = webHookWifiEnabledChanged;
     hooks.gpsChanged = webHookGpsChanged;
+    hooks.approvalRequested = webHookApprovalRequested;
+    hooks.approvalEnded = webHookApprovalEnded;
     webCfgSetHooks(hooks);
     // The station when there is one to join; the device's own hotspot when
     // there is not, or when it was asked for.
@@ -1027,6 +1063,10 @@ static void onWebCfgMenuPicked(int idx) {
     if (idx == 0) {
         showWebCfgInfo();
     } else if (idx == 1) {
+        webCfgForgetBrowsers();
+        openCfgActionMessageModal(TR("Every browser will have to be allowed again."),
+                                  TR("Web config"));
+    } else if (idx == 2) {
         webCfgStop();
         if (!s_cfg.wifiEnabled && WiFi.getMode() != WIFI_OFF) WiFi.mode(WIFI_OFF);
         else if (s_cfg.wifiEnabled) s_wifiStaKickMs = 0;
@@ -1040,10 +1080,11 @@ static void activateWebCfgRow() {
         refreshCfgRows();
         return;
     }
-    static const char *labels[2];
-    labels[0] = TR("Show address and PIN");
-    labels[1] = TR("Turn off");
-    openPickMenu(TR("Web config"), labels, 2, "st", onWebCfgMenuPicked);
+    static const char *labels[3];
+    labels[0] = TR("(S)how address");
+    labels[1] = TR("(F)orget allowed browsers");
+    labels[2] = TR("(T)urn off");
+    openPickMenu(TR("Web config"), labels, 3, "sft", onWebCfgMenuPicked);
 }
 
 // ── Display ──────────────────────────────────────────────────────────────────
