@@ -41,7 +41,7 @@ static uint64_t tdeckProSleepUnreadKey() {
     for (int i = 0; i < MESH_CHANNELS && i < 24; i++) {
         if (s_channelNeedsAttention[i]) chanMask |= (1u << i);
     }
-    int dm = mcPendingDmUnreadCount();
+    int dm = mcDmUnreadCount();
     if (dm < 0)   dm = 0;
     if (dm > 255) dm = 255;   // saturates
     const uint32_t unread = ((uint32_t)dm << 24) | chanMask;
@@ -51,7 +51,7 @@ static uint64_t tdeckProSleepUnreadKey() {
 // True when anything is waiting. The preview rows are shown only while
 // something is unread, which is what the count line did before them.
 static bool tdeckProSleepHasUnread() {
-    if (mcPendingDmUnreadCount() > 0) return true;
+    if (mcDmUnreadCount() > 0) return true;
     for (int i = 0; i < MESH_CHANNELS; i++) {
         if (s_channelNeedsAttention[i]) return true;
     }
@@ -153,7 +153,7 @@ static void tdeckProSleepChannelLabel(int chanIdx, char *out, size_t outLen) {
 // a channel read on another surface drops out of it instead of lingering as a
 // preview of something already seen.
 static int tdeckProCollectSleepMsgs(const TdeckProRecentMsg *out[kTdeckProSleepMsgSlots]) {
-    const bool dmUnread = (mcPendingDmUnreadCount() > 0);
+    const bool dmUnread = (mcDmUnreadCount() > 0);
     int found = 0;
     for (int back = 1; back <= s_tdeckProRecentMsgCount && found < kTdeckProSleepMsgSlots; back++) {
         const int idx = (s_tdeckProRecentMsgHead + kTdeckProSleepMsgSlots - back) % kTdeckProSleepMsgSlots;
@@ -1313,7 +1313,7 @@ static bool kbBlinkHasUnreadChannels() {
 // Read from the state the UI already maintains rather than counting messages
 // separately, so marking a channel read stops the blink by the same action that
 // clears its badge.
-static bool kbBlinkHasUnread() { return kbBlinkHasUnreadChannels() || (mcPendingDmUnreadCount() > 0); }
+static bool kbBlinkHasUnread() { return kbBlinkHasUnreadChannels() || (mcDmUnreadCount() > 0); }
 
 // DMs win when both are pending: the longer pattern is the one worth noticing,
 // and it is the same precedence meshDeckUnreadColor() applies. Both counts are
@@ -1392,7 +1392,7 @@ static void serviceKbBlink() {
         if (!kbBlinkHasUnread()) return;
         if (!lightNotifyWindowOpen()) return;
         if ((uint32_t)(now - s_kbBlinkPatternStartMs) < kKbBlinkRepeatMs) return;
-        kbBlinkStartPattern((mcPendingDmUnreadCount() > 0));
+        kbBlinkStartPattern((mcDmUnreadCount() > 0));
     }
 
     if (s_kbBlinkNextMs != 0 && (int32_t)(now - s_kbBlinkNextMs) < 0) return;
@@ -1566,7 +1566,7 @@ static bool chatScreenIsForeground() {
         && !s_composeModal && !s_emojiPickerModal && !s_legendModal
         && !s_channelActionsModal && !s_liveToolsModal
         && !s_releaseNotesModal && !s_sysStatsModal
-        && !s_nodeInfoModal && !s_cfgActionMsgModal
+        && !s_nodeInfoModal && !s_cfgActionMsgModal && !s_pickMenuModal
 #if HAS_MESSAGE_ACTIONS
         && !s_msgInfoModal
 #endif

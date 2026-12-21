@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "mc/mc_channel_util.h"
+#include "mc/mc_contact_util.h"
 #include "mc/mc_events.h"
 #include "mc_target.h"
 
@@ -20,6 +21,10 @@ static constexpr uint32_t kContactsSaveDelayMs = 5000;   // wadamesh LAZY_CONTAC
 static constexpr uint32_t kHistorySaveEveryMs = 60000;
 static constexpr uint16_t kRoomKeepAliveSecs = 128;      // wadamesh ROOM_KEEPALIVE_SECS
 static constexpr uint32_t kResendAfterFailMs = 1000;
+static_assert(MC_TYPE_CHAT == ADV_TYPE_CHAT && MC_TYPE_REPEATER == ADV_TYPE_REPEATER &&
+                  MC_TYPE_ROOM == ADV_TYPE_ROOM && MC_TYPE_SENSOR == ADV_TYPE_SENSOR,
+              "mc_contact_util types drifted from meshcomod");
+static_assert(MC_OUT_PATH_UNKNOWN == OUT_PATH_UNKNOWN, "OUT_PATH_UNKNOWN drifted");
 static const char* kHistoryFile = "/cmc/history.bin";
 
 static uint32_t nowMs() { return millis(); }
@@ -215,15 +220,15 @@ bool McMesh::sendDirectText(const uint8_t pub_prefix[6], const char* text) {
   m.text[len] = '\0';
 
   uint32_t ack = 0, timeout = 0;
-  int r = sendMessage(*c, m.ts, 0, m.text, ack, timeout);
-  m.ack = r == MSG_SEND_FAILED ? McAck::Failed : McAck::Pending;
+  if (sendMessage(*c, m.ts, 0, m.text, ack, timeout) == MSG_SEND_FAILED) return false;
+  m.ack = McAck::Pending;
   m.expected_ack = ack;
   McThreadKey key = dmKey(c->id.pub_key);
   uint32_t seq = store_.add(key, m);
-  if (r != MSG_SEND_FAILED) store_.setDeadline(seq, nowMs() + timeout);
+  store_.setDeadline(seq, nowMs() + timeout);
   store_.markRead(key);
   post(McEvt::MsgAdded, key, seq);
-  return r != MSG_SEND_FAILED;
+  return true;
 }
 
 bool McMesh::sendAdvert(bool flood) {
@@ -268,6 +273,53 @@ int McMesh::contactCount() {
 bool McMesh::contactAt(int idx, ContactInfo& out) {
   Lock lock(mu_);
   return idx >= 0 && getContactByIdx((uint32_t)idx, out);
+}
+
+bool McMesh::contactByPrefix(const uint8_t pub_prefix[6], ContactInfo& out) {
+  Lock lock(mu_);
+  ContactInfo* c = lookupContactByPubKey(pub_prefix, 6);
+  if (!c) return false;
+  out = *c;
+  return true;
+}
+
+bool McMesh::setFavourite(const uint8_t pub_prefix[6], bool fav) {
+  Lock lock(mu_);
+  ContactInfo* c = lookupContactByPubKey(pub_prefix, 6);
+  if (!c) return false;
+  const uint8_t flags = fav ? (uint8_t)(c->flags | 0x01) : (uint8_t)(c->flags & ~0x01);
+  if (flags == c->flags) return true;
+  c->flags = flags;
+  contacts_save_at_ = nowMs() + kContactsSaveDelayMs;
+  post(McEvt::ContactChanged, dmKey(c->id.pub_key));
+  return true;
+}
+
+bool McMesh::deleteContact(const uint8_t pub_prefix[6]) {
+  Lock lock(mu_);
+  ContactInfo* c = lookupContactByPubKey(pub_prefix, 6);
+  if (!c) return false;
+  const McThreadKey key = dmKey(c->id.pub_key);
+  store_.forgetContact(key.pub_prefix);
+  if (!removeContact(*c)) return false;
+  contacts_save_at_ = nowMs() + kContactsSaveDelayMs;
+  post(McEvt::ContactRemoved, key);
+  return true;
+}
+
+int McMesh::dmThreads(McThreadKey* out, int max_out) {
+  Lock lock(mu_);
+  return store_.dmThreads(out, max_out);
+}
+
+int McMesh::dmUnreadTotal() {
+  Lock lock(mu_);
+  return store_.unreadDmTotal();
+}
+
+uint32_t McMesh::rtcNow() {
+  Lock lock(mu_);
+  return getRTCClock()->getCurrentTime();
 }
 
 bool McMesh::channelAt(int idx, ChannelDetails& out) {

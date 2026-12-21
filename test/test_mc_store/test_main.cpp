@@ -217,6 +217,24 @@ static void test_order_without_clock() {
   TEST_ASSERT_EQUAL(s3, s->at(k, 2)->seq);
 }
 
+// DM threads come newest-activity first, skip channels, and the DM unread
+// total ignores channel traffic.
+static void test_dm_threads_and_unread_total() {
+  s->add(dmKey(1), msg("a"));
+  s->add(chanKey(0), msg("c"));
+  s->add(dmKey(2), msg("b"));
+  s->add(dmKey(2), msg("b2"));
+  s->add(dmKey(1), msg("mine", true));
+  McThreadKey out[4];
+  TEST_ASSERT_EQUAL_INT(2, s->dmThreads(out, 4));
+  TEST_ASSERT_EQUAL_HEX8(1, out[0].pub_prefix[0]);
+  TEST_ASSERT_EQUAL_HEX8(2, out[1].pub_prefix[0]);
+  TEST_ASSERT_EQUAL_INT(1, s->dmThreads(out, 1));
+  TEST_ASSERT_EQUAL_INT(3, s->unreadDmTotal());
+  s->markRead(dmKey(2));
+  TEST_ASSERT_EQUAL_INT(1, s->unreadDmTotal());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_add_and_order);
@@ -231,5 +249,6 @@ int main() {
   RUN_TEST(test_forget_channel_thread);
   RUN_TEST(test_thread_survives_contact_eviction);
   RUN_TEST(test_order_without_clock);
+  RUN_TEST(test_dm_threads_and_unread_total);
   return UNITY_END();
 }

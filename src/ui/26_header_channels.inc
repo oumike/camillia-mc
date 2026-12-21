@@ -1266,7 +1266,7 @@ static void setDmAlertVisible(lv_obj_t *label, bool visible) {
 }
 
 static void refreshDmAlertIndicator() {
-    const bool unread = (mcPendingDmUnreadCount() > 0);
+    const bool unread = (mcDmUnreadCount() > 0);
     // 500 ms on / 500 ms off, derived from the free-running millis() counter so
     // no phase has to be persisted across calls. Every indicator reads the same
     // clock, so where two are showing they blink together rather than chasing

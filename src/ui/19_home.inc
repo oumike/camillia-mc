@@ -124,7 +124,7 @@ static int homeDashUnreadTotal() {
     for (int i = 0; i < MAX_GROUP_CHANNELS; i++) {
         total += the_mesh.unread(McMesh::channelKey((uint8_t)i));
     }
-    return total + mcPendingDmUnreadCount();
+    return total + mcDmUnreadCount();
 }
 
 static void refreshHomeCards(bool force) {

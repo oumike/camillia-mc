@@ -237,10 +237,15 @@ static void chatMarkSelectedRow(lv_obj_t *row) {
     lv_obj_set_style_outline_opa(row, LV_OPA_COVER, 0);
 }
 
+// Who a tap on a message goes to, for the render pass under way: the channel
+// chat's cursor, or the DM screen's handler (chatRenderThread()).
+static lv_event_cb_t s_chatPressCb = nullptr;
+
 // Tap and cursor both act on a message by its index in the thread.
 static void chatAttachPress(lv_obj_t *obj, int msgIdx) {
     lv_obj_add_flag(obj, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(obj, onChatMessagePressed, LV_EVENT_CLICKED, (void *)(intptr_t)msgIdx);
+    lv_obj_add_event_cb(obj, s_chatPressCb ? s_chatPressCb : onChatMessagePressed,
+                        LV_EVENT_CLICKED, (void *)(intptr_t)msgIdx);
 }
 
 // ── Message styles ───────────────────────────────────────────────────────────
@@ -588,6 +593,63 @@ static void refreshChatComposeButtonState() {
     else lv_obj_add_flag(s_chatNewMsgBtn, LV_OBJ_FLAG_HIDDEN);
 }
 
+// Builds messages [startN, endN) of a thread into list, with the date
+// markers between days, in the style the settings pick. Shared by the channel
+// chat and the DM screen; press is what a tap on a message calls.
+struct ChatRenderOut {
+    lv_obj_t *last;
+    lv_obj_t *selected;
+    lv_obj_t *anchor;
+};
+
+static ChatRenderOut chatRenderThread(lv_obj_t *list, const McThreadKey &key, int startN,
+                                      int endN, int selIdx, uint32_t anchorSeq,
+                                      lv_event_cb_t press) {
+    ChatRenderOut out{nullptr, nullptr, nullptr};
+    const lv_font_t *font = scaledChatFont(kChannelChatFont);
+    const uint8_t style = s_cfg.chatStyle;
+    const bool bubbles = chatStyleUsesBubbles(style);
+    const bool irc = (style == CHAT_STYLE_IRC);
+    chatBubbleBeginRender(list);
+    s_chatPressCb = press;
+
+    uint32_t lastDateBucket = 0;
+    for (int n = startN; n < endN; n++) {
+        McMsg m;
+        if (!the_mesh.msgAt(key, n, m)) break;
+
+        const uint32_t bucket = chatDateBucket(m.ts);
+        if (bucket != 0 && bucket != lastDateBucket) {
+            insertChatDateMarker(list, m.ts, font);
+            lastDateBucket = bucket;
+        }
+
+        char clock[16];
+        formatChatClock(m.ts, clock, sizeof(clock));
+        const bool isSelected = n == selIdx;
+
+        lv_obj_t *obj;
+        if (bubbles)  obj = chatMakeBubble(list, m, n, clock, isSelected);
+        else if (irc) obj = chatMakeIrcRow(list, font, m, n, clock, isSelected);
+        else          obj = chatMakeClassicRow(list, font, m, n, clock, isSelected);
+
+        out.last = obj;
+        if (isSelected) out.selected = obj;
+        if (anchorSeq != 0 && m.seq == anchorSeq) out.anchor = obj;
+
+        // Classic draws one separator between messages, none after the last.
+        if (!bubbles && !irc && n + 1 < endN) {
+            lv_obj_t *sep = lv_obj_create(list);
+            lv_obj_remove_style_all(sep);
+            lv_obj_set_size(sep, lv_pct(100), 1);
+            lv_obj_set_style_bg_color(sep, lv_color_hex(0x3F669F), 0);
+            lv_obj_set_style_bg_opa(sep, LV_OPA_70, 0);
+        }
+    }
+    s_chatPressCb = nullptr;
+    return out;
+}
+
 static void refreshChatView(bool force) {
     if (!s_chatPanel || !s_chatList) return;
 
@@ -660,45 +722,12 @@ static void refreshChatView(bool force) {
         chatWindowRange(count, windowMsgs, focusMsg, &startN, &endN, &moreAbove);
         s_chatWindowMoreAbove = cursorFocused ? false : moreAbove;
 
-        const lv_font_t *font = scaledChatFont(kChannelChatFont);
-        const uint8_t style = s_cfg.chatStyle;
-        const bool bubbles = chatStyleUsesBubbles(style);
-        const bool irc = (style == CHAT_STYLE_IRC);
-        chatBubbleBeginRender(s_chatList);
-
-        uint32_t lastDateBucket = 0;
-        for (int n = startN; n < endN; n++) {
-            McMsg m;
-            if (!the_mesh.msgAt(key, n, m)) break;
-
-            const uint32_t bucket = chatDateBucket(m.ts);
-            if (bucket != 0 && bucket != lastDateBucket) {
-                insertChatDateMarker(s_chatList, m.ts, font);
-                lastDateBucket = bucket;
-            }
-
-            char clock[16];
-            formatChatClock(m.ts, clock, sizeof(clock));
-            const bool isSelected = cursorFocused && n == s_pagerChatCursorDisplayIndex;
-
-            lv_obj_t *obj;
-            if (bubbles)  obj = chatMakeBubble(s_chatList, m, n, clock, isSelected);
-            else if (irc) obj = chatMakeIrcRow(s_chatList, font, m, n, clock, isSelected);
-            else          obj = chatMakeClassicRow(s_chatList, font, m, n, clock, isSelected);
-
-            lastMsgObj = obj;
-            if (isSelected) selectedMsgObj = obj;
-            if (anchorSeq != 0 && m.seq == anchorSeq) anchorObj = obj;
-
-            // Classic draws one separator between messages, none after the last.
-            if (!bubbles && !irc && n + 1 < endN) {
-                lv_obj_t *sep = lv_obj_create(s_chatList);
-                lv_obj_remove_style_all(sep);
-                lv_obj_set_size(sep, lv_pct(100), 1);
-                lv_obj_set_style_bg_color(sep, lv_color_hex(0x3F669F), 0);
-                lv_obj_set_style_bg_opa(sep, LV_OPA_70, 0);
-            }
-        }
+        const int selIdx = cursorFocused ? s_pagerChatCursorDisplayIndex : -1;
+        const ChatRenderOut out = chatRenderThread(s_chatList, key, startN, endN, selIdx,
+                                                   anchorSeq, onChatMessagePressed);
+        lastMsgObj = out.last;
+        selectedMsgObj = out.selected;
+        anchorObj = out.anchor;
     }
 
     // Wrapped labels have no final height until layout runs.

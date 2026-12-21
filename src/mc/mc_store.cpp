@@ -296,6 +296,35 @@ void McStore::markRead(const McThreadKey& key) {
   }
 }
 
+int McStore::unreadDmTotal() const {
+  if (!threads_) return 0;
+  int n = 0;
+  for (int i = 0; i < kMaxThreads; i++) {
+    if (threads_[i].used && !threads_[i].key.is_channel) n += threads_[i].unread;
+  }
+  return n;
+}
+
+int McStore::dmThreads(McThreadKey* out, int max_out) const {
+  if (!threads_ || !out || max_out <= 0) return 0;
+  const Thread* picked[kMaxThreads];
+  int n = 0;
+  for (int i = 0; i < kMaxThreads; i++) {
+    const Thread& t = threads_[i];
+    if (!t.used || t.key.is_channel || t.count == 0) continue;
+    // Insertion sort on last_seq, newest first; at most kMaxThreads entries.
+    int j = n++;
+    while (j > 0 && picked[j - 1]->last_seq < t.last_seq) {
+      picked[j] = picked[j - 1];
+      j--;
+    }
+    picked[j] = &t;
+  }
+  if (n > max_out) n = max_out;
+  for (int i = 0; i < n; i++) out[i] = picked[i]->key;
+  return n;
+}
+
 void McStore::forgetThread(const McThreadKey& key) {
   if (Thread* t = find(key)) {
     memset(t, 0, sizeof *t);

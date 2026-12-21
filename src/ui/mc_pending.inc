@@ -53,17 +53,6 @@ static void mcPendingClose(lv_obj_t *&slot) {
     slot = nullptr;
 }
 
-// ── Task 7: contacts and direct messages ─────────────────────────────────────
-static void openDmModal() {
-    mcPendingOpenPanel(s_dmModal, TR("Direct Messages"), "MeshCore direct messages (Task 7)");
-}
-static void closeDmModal() { mcPendingClose(s_dmModal); }
-static void openNodesModal() {
-    mcPendingOpenPanel(s_nodesModal, TR("Contacts"), "MeshCore contacts (Task 7)");
-}
-static void closeNodesModal() { mcPendingClose(s_nodesModal); }
-static int mcPendingDmUnreadCount() { return 0; }
-
 // ── Task 9: settings, and the help screen that lives under it ────────────────
 static void openCfgModal() {
     mcPendingOpenPanel(s_cfgModal, TR("Settings"), "Settings (Task 9)");
@@ -99,8 +88,7 @@ static void closeToolScreens(bool closeLive) {
 
 // ── Shared ───────────────────────────────────────────────────────────────────
 static bool mcPendingAnyOpen() {
-    return lvObjValid(s_dmModal) || lvObjValid(s_nodesModal)
-        || lvObjValid(s_cfgModal) || lvObjValid(s_legendModal)
+    return lvObjValid(s_cfgModal) || lvObjValid(s_legendModal)
         || lvObjValid(s_liveToolsModal) || lvObjValid(s_liveModal)
         || lvObjValid(s_cfgActionMsgModal);
 }
@@ -110,6 +98,7 @@ static void mcPendingCloseAll() {
     closeChanCfgModal();
     closeEmojiPicker();
     closeComposePrompt();
+    closePickMenu();
     closeDmModal();
     closeNodesModal();
     closeCfgModal();

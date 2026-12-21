@@ -74,6 +74,8 @@ LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 #include "ui/29_chat_view.inc"
 #include "ui/13_sysstats_nav.inc"
 #include "ui/19_home.inc"
+#include "ui/15_contacts.inc"
+#include "ui/21_dm.inc"
 #include "ui/23_nav.inc"
 #include "ui/24_keyboard.inc"
 #include "ui/25_time_touch.inc"
@@ -658,6 +660,7 @@ void loop() {
         serviceActiveChannelRead();
         refreshChannelGlow(false);
         refreshChatView(false);
+        refreshContactScreens();
         loopPhaseNote("ui:refresh", millis() - uiPhaseStartMs);
     }
 

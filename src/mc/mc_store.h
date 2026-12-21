@@ -67,6 +67,11 @@ class McStore {
   const McMsg* at(const McThreadKey& key, int idx) const;  // 0 = oldest
   int unread(const McThreadKey& key) const;
   void markRead(const McThreadKey& key);
+  // Unread across every DM thread (channels not counted).
+  int unreadDmTotal() const;
+  // DM threads holding at least one message, newest activity first. Returns
+  // how many were written to out.
+  int dmThreads(McThreadKey* out, int max_out) const;
   void forgetThread(const McThreadKey& key);
   void forgetContact(const uint8_t pub_prefix[6]);         // drops that DM thread
   bool dirty() const { return dirty_; }                    // changed since last save

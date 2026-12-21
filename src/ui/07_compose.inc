@@ -65,10 +65,27 @@ static void closeComposePrompt() {
     s_composeCharCount = nullptr;
     s_composeEmojiBtn = nullptr;
     s_composeTitle = nullptr;
+    s_composeHint = nullptr;
     s_composeTarget = COMPOSE_TARGET_CHANNEL;
-    s_composeDmNodeId = 0;
+    memset(s_composeDmPrefix, 0, sizeof(s_composeDmPrefix));
+    s_composeDmName[0] = '\0';
     s_composeReplyPacketId = 0;
     s_composeChannelIdx = s_activeChannel;
+}
+
+// Bytes the message being composed may hold: a channel post loses room to the
+// "<name>: " prefix, a DM carries MAX_TEXT_LEN.
+static size_t composeTextCap() {
+    return s_composeTarget == COMPOSE_TARGET_DM ? the_mesh.directTextCap()
+                                                : the_mesh.channelTextCap();
+}
+
+// A send that failed leaves the composer up with the text in it, and says so
+// on the hint line; Enter tries again.
+static void composeShowSendError() {
+    if (!lvObjValid(s_composeHint)) return;
+    lv_obj_set_style_text_color(s_composeHint, lvColorFrom565(s_ui.battBad), 0);
+    lv_label_set_text(s_composeHint, TR("Send failed. Enter=Retry"));
 }
 
 // ── On-device emoji picker ───────────────────────────────────────────────────
@@ -383,8 +400,9 @@ static void composeSetTitle(bool isReply) {
     const char *kind = isReply ? TR("Reply") : TR("New Message");
     const char *icon = isReply ? LV_SYMBOL_NEW_LINE : LV_SYMBOL_EDIT;
     char text[80];
-    const char *chan = channelName(s_composeChannelIdx);
-    if (!chan || !chan[0]) chan = TR("Channel");
+    const char *chan = s_composeTarget == COMPOSE_TARGET_DM ? s_composeDmName
+                                                           : channelName(s_composeChannelIdx);
+    if (!chan || !chan[0]) chan = s_composeTarget == COMPOSE_TARGET_DM ? "?" : TR("Channel");
     snprintf(text, sizeof(text), "%s  %s: %s", icon, kind, chan);
     lv_label_set_text(s_composeTitle, text);
 }
@@ -452,10 +470,6 @@ static void openComposePrompt(uint32_t replyPacketId,
     const bool isReply = replyPacketId != 0 && s_selectedMsgSenderNodeId != 0
                          && s_selectedMsgSender[0];
 
-    const lv_font_t *composeBodyFont = emojiFont(&lv_font_montserrat_12);
-    const lv_coord_t composeInputH = (lv_coord_t)((lv_font_get_line_height(composeBodyFont) * 3) + 6);
-    const lv_coord_t composeModalBottomPad = 2;
-
     // closeComposePrompt() clears the selection-derived values; take them first.
     char mention[48] = "";
     if (isReply) snprintf(mention, sizeof(mention), "@[%s] ", s_selectedMsgSender);
@@ -463,9 +477,26 @@ static void openComposePrompt(uint32_t replyPacketId,
     closeComposePrompt();
 
     s_composeTarget = COMPOSE_TARGET_CHANNEL;
-    s_composeDmNodeId = 0;
     s_composeReplyPacketId = isReply ? replyPacketId : 0;
     s_composeChannelIdx = s_activeChannel;
+    composeBuildModal(isReply, mention);
+}
+
+// A new direct message to one contact.
+static void openDmComposePrompt(const uint8_t prefix[6], const char *name) {
+    if (!s_rootScreen || !prefix) return;
+    closeComposePrompt();
+    s_composeTarget = COMPOSE_TARGET_DM;
+    memcpy(s_composeDmPrefix, prefix, sizeof(s_composeDmPrefix));
+    snprintf(s_composeDmName, sizeof(s_composeDmName), "%s", name ? name : "");
+    composeBuildModal(/*isReply=*/false, nullptr);
+}
+
+// The composer box itself, for whichever target the caller set up.
+static void composeBuildModal(bool isReply, const char *mention) {
+    const lv_font_t *composeBodyFont = emojiFont(&lv_font_montserrat_12);
+    const lv_coord_t composeInputH = (lv_coord_t)((lv_font_get_line_height(composeBodyFont) * 3) + 6);
+    const lv_coord_t composeModalBottomPad = 2;
 
     int modalW = lv_disp_get_hor_res(NULL) - 24;
     if (modalW < 140) modalW = lv_disp_get_hor_res(NULL) - 8;
@@ -531,11 +562,11 @@ static void openComposePrompt(uint32_t replyPacketId,
     lv_textarea_set_one_line(s_composeInput, false);
     // Characters never outnumber bytes, so this is only a backstop; the byte
     // cap is enforced in onComposeInputChanged().
-    lv_textarea_set_max_length(s_composeInput, (uint32_t)the_mesh.channelTextCap());
+    lv_textarea_set_max_length(s_composeInput, (uint32_t)composeTextCap());
     lv_textarea_set_placeholder_text(s_composeInput, TR("Type message..."));
     showTextareaCursor(s_composeInput);
     composeStyleInput(s_composeInput);
-    if (mention[0]) {
+    if (mention && mention[0]) {
         lv_textarea_set_text(s_composeInput, mention);
         lv_textarea_set_cursor_pos(s_composeInput, LV_TEXTAREA_CURSOR_LAST);
     }
@@ -568,6 +599,7 @@ static void openComposePrompt(uint32_t replyPacketId,
     lv_obj_set_style_pad_top(hint, 0, 0);
     lv_obj_set_style_pad_bottom(hint, 0, 0);
     lv_label_set_text(hint, TR("Enter=Send  Bksp(empty)=Cancel"));
+    s_composeHint = hint;
 
     s_composeCharCount = lv_label_create(s_composeModal);
     lv_obj_add_flag(s_composeCharCount, LV_OBJ_FLAG_IGNORE_LAYOUT);
@@ -597,12 +629,13 @@ static void onComposeCancelPressed(lv_event_t *e) {
     closeComposePrompt();
 }
 
-// Bytes left of what one channel post carries. MeshCore sends "<name>: <text>"
-// in a fixed frame, so the room is in bytes, not characters: an emoji is four.
+// Bytes left of what one message carries. A channel post goes as
+// "<name>: <text>" in a fixed frame, so the room is in bytes, not characters:
+// an emoji is four.
 static void updateComposeCharCount() {
     if (!s_composeCharCount || !s_composeInput) return;
     const char *txt = lv_textarea_get_text(s_composeInput);
-    const size_t cap = the_mesh.channelTextCap();
+    const size_t cap = composeTextCap();
     const size_t used = txt ? strlen(txt) : 0;
     const size_t left = used >= cap ? 0 : cap - used;
     uint16_t countColor = s_ui.textDim;
@@ -623,7 +656,7 @@ static void onComposeInputChanged(lv_event_t *e) {
     const char *txt = lv_textarea_get_text(s_composeInput);
     if (txt) {
         const size_t len = strlen(txt);
-        const size_t keep = mcUtf8Cap(txt, the_mesh.channelTextCap());
+        const size_t keep = mcUtf8Cap(txt, composeTextCap());
         if (keep < len) {
             char buf[sizeof(McMsg::text)];
             const size_t n = keep < sizeof(buf) - 1 ? keep : sizeof(buf) - 1;
@@ -641,13 +674,22 @@ static void sendComposeMessage() {
     const char *msg = lv_textarea_get_text(s_composeInput);
     if (!msg || !msg[0]) return;
 
-    int txChan = isChatTab(s_composeChannelIdx) ? s_composeChannelIdx : s_activeChannel;
-    const bool sentOk = isChatTab(txChan) && the_mesh.sendChannelText((uint8_t)txChan, msg);
+    if (s_composeTarget == COMPOSE_TARGET_DM) {
+        if (!the_mesh.sendDirectText(s_composeDmPrefix, msg)) {
+            composeShowSendError();
+            return;
+        }
+        closeComposePrompt();
+        refreshDmModal(true);
+        return;
+    }
 
+    int txChan = isChatTab(s_composeChannelIdx) ? s_composeChannelIdx : s_activeChannel;
+    if (!isChatTab(txChan) || !the_mesh.sendChannelText((uint8_t)txChan, msg)) {
+        composeShowSendError();
+        return;
+    }
     closeComposePrompt();
     if (s_pagerChatCursorMode) pagerExitChatCursorMode(true);
     refreshChatView(true);
-    if (!sentOk) {
-        openCfgActionMessageModal(TR("Message could not be sent."), TR("Send failed"));
-    }
 }

@@ -12,6 +12,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
+#include "mc/mc_contact_util.h"
 #include "mc/mc_datastore.h"
 #include "mc/mc_prefs.h"
 #include "mc/mc_store.h"
@@ -27,11 +28,23 @@ class McMesh : public BaseChatMesh {
 
   // --- The UI's whole interface to the mesh ---
   bool sendChannelText(uint8_t ch_idx, const char* text);
+  // False, with nothing stored, when the contact is gone or the radio refused
+  // the packet, so the composer can keep the text.
   bool sendDirectText(const uint8_t pub_prefix[6], const char* text);
   bool sendAdvert(bool flood);
   bool resetPath(const uint8_t pub_prefix[6]);
   int contactCount();
   bool contactAt(int idx, ContactInfo& out);
+  bool contactByPrefix(const uint8_t pub_prefix[6], ContactInfo& out);
+  // Favourite is ContactInfo flags bit 0 (meshcomod's isFav()).
+  bool setFavourite(const uint8_t pub_prefix[6], bool fav);
+  // Removes the contact and its DM thread.
+  bool deleteContact(const uint8_t pub_prefix[6]);
+  // DM threads with messages, newest first, and their unread total.
+  int dmThreads(McThreadKey* out, int max_out);
+  int dmUnreadTotal();
+  // Our RTC in epoch seconds, the clock ContactInfo::lastmod is stamped with.
+  uint32_t rtcNow();
   // Slots run 0..MAX_GROUP_CHANNELS-1; false for an empty slot.
   bool channelAt(int idx, ChannelDetails& out);
   // psk_base64 is a 16- or 32-byte key. A name starting with '#' and no key
@@ -44,6 +57,8 @@ class McMesh : public BaseChatMesh {
   int unread(const McThreadKey& key);
   void markRead(const McThreadKey& key);
   size_t channelTextCap();
+  // Bytes one direct message carries (meshcomod MAX_TEXT_LEN).
+  size_t directTextCap() const { return MAX_TEXT_LEN; }
   void nodeName(char* out, size_t cap);
   // Saves whatever is dirty now; call before a deliberate reboot.
   void saveNow();

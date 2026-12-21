@@ -203,7 +203,7 @@ static int       s_chanTextField    = -1;   // ChanEditRow being typed
 
 // Channel actions: what 'A' opens from the chat.
 static int s_channelActionsSelection = 0;
-static lv_obj_t *s_channelActionsRows[2] = {};
+static lv_obj_t *s_channelActionsRows[3] = {};
 
 static void openChanCfgModal();
 static void closeChanCfgModal();
@@ -216,8 +216,146 @@ static void openChanTextModal(int field);
 static void closeChanTextModal();
 static void commitChanTextModal();
 
+// ── Pick menu ────────────────────────────────────────────────────────────────
+// A small centred list of choices in the Channel Actions style: Up/Down and
+// Enter, a letter per row, Esc to back out. One open at a time; the choice is
+// handed to onPick after the menu has closed, so onPick may open another.
+static constexpr int kPickMenuMaxRows = 6;
+static lv_obj_t *s_pickMenuRows[kPickMenuMaxRows] = {};
+static int s_pickMenuCount = 0;
+static int s_pickMenuSel = 0;
+static char s_pickMenuHotkeys[kPickMenuMaxRows + 1] = "";
+static void (*s_pickMenuOnPick)(int) = nullptr;
+
+static void closePickMenu() {
+    lvObjDeleteSafe(s_pickMenuModal);
+    s_pickMenuModal = nullptr;
+    memset(s_pickMenuRows, 0, sizeof(s_pickMenuRows));
+    s_pickMenuCount = 0;
+    s_pickMenuOnPick = nullptr;
+}
+
+static void refreshPickMenuSelection() {
+    for (int i = 0; i < s_pickMenuCount; i++) paintPickerRow(s_pickMenuRows[i], i == s_pickMenuSel);
+}
+
+static void pickMenuActivate(int idx) {
+    void (*cb)(int) = s_pickMenuOnPick;
+    closePickMenu();
+    if (cb && idx >= 0) cb(idx);
+}
+
+static void onPickMenuRowPressed(lv_event_t *e) {
+    pickMenuActivate((int)(intptr_t)lv_event_get_user_data(e));
+}
+
+// labels are shown as given (already translated); hotkeys holds one
+// lowercase letter per row, or ' ' for none.
+static void openPickMenu(const char *title, const char *const *labels, int count,
+                         const char *hotkeys, void (*onPick)(int), int initialSel = 0) {
+    closePickMenu();
+    if (!s_rootScreen || count <= 0) return;
+    if (count > kPickMenuMaxRows) count = kPickMenuMaxRows;
+    s_pickMenuCount = count;
+    s_pickMenuSel = (initialSel >= 0 && initialSel < count) ? initialSel : 0;
+    s_pickMenuOnPick = onPick;
+    snprintf(s_pickMenuHotkeys, sizeof(s_pickMenuHotkeys), "%s", hotkeys ? hotkeys : "");
+
+    const int modalW = min(220, (int)lv_disp_get_hor_res(NULL) - 14);
+    s_pickMenuModal = lv_obj_create(s_rootScreen);
+    lv_obj_set_width(s_pickMenuModal, modalW);
+    lv_obj_set_height(s_pickMenuModal, LV_SIZE_CONTENT);
+    lv_obj_align(s_pickMenuModal, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_clear_flag(s_pickMenuModal, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(s_pickMenuModal, lv_color_hex(0x0E285B), 0);
+    lv_obj_set_style_bg_opa(s_pickMenuModal, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(s_pickMenuModal, 1, 0);
+    lv_obj_set_style_border_color(s_pickMenuModal, lv_color_hex(0x5C86C6), 0);
+    lv_obj_set_style_pad_all(s_pickMenuModal, 6, 0);
+    lv_obj_set_style_pad_row(s_pickMenuModal, 6, 0);
+    lv_obj_set_flex_flow(s_pickMenuModal, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_pickMenuModal, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_move_foreground(s_pickMenuModal);
+
+    lv_obj_t *titleLbl = lv_label_create(s_pickMenuModal);
+    lv_obj_set_width(titleLbl, lv_pct(100));
+    lv_obj_set_style_text_font(titleLbl, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(titleLbl, lv_color_hex(0xD9E8FF), 0);
+    lv_obj_set_style_text_align(titleLbl, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(titleLbl, LV_LABEL_LONG_DOT);
+    lv_label_set_text(titleLbl, title ? title : "");
+
+    for (int i = 0; i < count; i++) {
+        lv_obj_t *btn = lv_btn_create(s_pickMenuModal);
+        s_pickMenuRows[i] = btn;
+        lv_obj_set_width(btn, lv_pct(100));
+        lv_obj_set_height(btn, 30);
+        lv_obj_set_style_radius(btn, 4, 0);
+        lv_obj_set_style_pad_all(btn, 2, 0);
+        lv_obj_set_style_shadow_width(btn, 0, 0);
+        lv_obj_add_event_cb(btn, onPickMenuRowPressed, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        lv_obj_t *lbl = lv_label_create(btn);
+        lv_obj_set_style_text_font(lbl, &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_color(lbl, chanModalRowTextColor(), 0);
+        lv_label_set_text(lbl, labels[i]);
+        lv_obj_center(lbl);
+    }
+    refreshPickMenuSelection();
+}
+
+// Keys while a pick menu is up. True when the key was taken (all of them).
+static bool handlePickMenuKey(int k) {
+    if (!s_pickMenuModal) return false;
+    if (isModalCloseKey(k)) {
+        closePickMenu();
+    } else if (k == KEY_SCROLL_UP || k == KEY_PREV_CHAN) {
+        s_pickMenuSel = (s_pickMenuSel + s_pickMenuCount - 1) % s_pickMenuCount;
+        refreshPickMenuSelection();
+    } else if (k == KEY_SCROLL_DN || k == KEY_NEXT_CHAN || k == KEY_TAB) {
+        s_pickMenuSel = (s_pickMenuSel + 1) % s_pickMenuCount;
+        refreshPickMenuSelection();
+    } else if (k == KEY_ENTER || k == KEY_ROLLER) {
+        pickMenuActivate(s_pickMenuSel);
+    } else if (k > 0x20 && k < 0x7F) {
+        const char lower = (char)((k >= 'A' && k <= 'Z') ? k + 32 : k);
+        for (int i = 0; i < s_pickMenuCount && s_pickMenuHotkeys[i]; i++) {
+            if (s_pickMenuHotkeys[i] == lower) {
+                pickMenuActivate(i);
+                break;
+            }
+        }
+    }
+    return true;
+}
+
+// ── Send advert ──────────────────────────────────────────────────────────────
+// Zero-hop reaches only the nodes in direct range; flood is repeated through
+// the mesh, so every node hears of us (and it costs everyone airtime).
+static void onAdvertPicked(int idx) {
+    const bool flood = (idx == 1);
+    if (the_mesh.sendAdvert(flood)) {
+        openCfgActionMessageModal(flood ? TR("Flood advert sent.") : TR("Zero-hop advert sent."),
+                                  TR("Advert"));
+    } else {
+        openCfgActionMessageModal(TR("Advert could not be sent."), TR("Advert"));
+    }
+}
+
+static void openSendAdvertMenu() {
+    static const char *labels[2];
+    labels[0] = TR("(Z)ero-hop");
+    labels[1] = TR("(F)lood");
+    openPickMenu(TR("Send advert"), labels, 2, "zf", onAdvertPicked);
+}
+
 // ── Channel actions ──────────────────────────────────────────────────────────
-enum : int { CHAN_ACTION_EDIT = 0, CHAN_ACTION_MANAGE = 1, CHAN_ACTION_COUNT = 2 };
+enum : int {
+    CHAN_ACTION_EDIT = 0,
+    CHAN_ACTION_MANAGE = 1,
+    CHAN_ACTION_ADVERT = 2,
+    CHAN_ACTION_COUNT = 3
+};
 
 static void closeChannelActionsModal() {
     lvObjDeleteSafe(s_channelActionsModal);
@@ -234,7 +372,9 @@ static void refreshChannelActionsSelection() {
 static void channelActionsActivate(int action) {
     const int slot = s_activeChannel;
     closeChannelActionsModal();
-    if (action == CHAN_ACTION_EDIT && isChatTab(slot)) {
+    if (action == CHAN_ACTION_ADVERT) {
+        openSendAdvertMenu();
+    } else if (action == CHAN_ACTION_EDIT && isChatTab(slot)) {
         openChanEditModal(slot);
     } else {
         openChanCfgModal();
@@ -279,7 +419,7 @@ static void openChannelActionsModal() {
                           (chName && chName[0]) ? chName : TR("(none)"));
 
     static const char *const kLabels[CHAN_ACTION_COUNT] = {
-        TR_NOOP("(E)dit channel"), TR_NOOP("(M)anage channels"),
+        TR_NOOP("(E)dit channel"), TR_NOOP("(M)anage channels"), TR_NOOP("(S)end advert"),
     };
     for (int i = 0; i < CHAN_ACTION_COUNT; i++) {
         lv_obj_t *btn = lv_btn_create(s_channelActionsModal);
@@ -320,6 +460,8 @@ static bool handleChannelActionsKey(int k) {
         if (isChatTab(s_activeChannel)) channelActionsActivate(CHAN_ACTION_EDIT);
     } else if (k == 'm' || k == 'M') {
         channelActionsActivate(CHAN_ACTION_MANAGE);
+    } else if (k == 's' || k == 'S') {
+        channelActionsActivate(CHAN_ACTION_ADVERT);
     }
     return true;
 }

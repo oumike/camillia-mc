@@ -734,20 +734,12 @@ static uint32_t s_snrRenderedSeq = 0;
 static uint32_t s_rssiRenderedSeq = 0;
 
 static lv_obj_t *s_dmModal = nullptr;
-static lv_obj_t *s_dmConvPanel = nullptr;
 static lv_obj_t *s_dmConvList = nullptr;
-static lv_obj_t *s_dmMsgPanel = nullptr;
 static lv_obj_t *s_dmMsgList = nullptr;
 // The two panes' titles. With no frame round the panes, these are what show
 // which one has the keys (refreshDmPanelFocusStyles()).
 static lv_obj_t *s_dmConvTitle = nullptr;
 static lv_obj_t *s_dmMsgTitle = nullptr;
-static lv_obj_t *s_dmHintLabel = nullptr;
-// Where the conversations are a drawer (dmListIsDrawer()): the scrim behind it,
-// and the screen header's title, which names the conversation being read.
-// s_dmConvPanel is the drawer itself. Null on the two-pane layout.
-static lv_obj_t *s_dmDrawerScrim = nullptr;
-static lv_obj_t *s_dmHeaderTitle = nullptr;
 static bool s_dmDrawerOpen = false;
 // False until the screen's first placement, which is instant: the screen opens
 // with the drawer already where it belongs rather than sliding into it.
@@ -944,7 +936,12 @@ static inline bool bottomNavEnabled() {
 }
 
 static ComposeTarget s_composeTarget = COMPOSE_TARGET_CHANNEL;
-static uint32_t s_composeDmNodeId = 0;
+// The contact a DM composer writes to (COMPOSE_TARGET_DM), and its name for
+// the title.
+static uint8_t s_composeDmPrefix[6] = {0};
+static char s_composeDmName[32] = "";
+// The composer's hint line, which a failed send turns into the error.
+static lv_obj_t *s_composeHint = nullptr;
 static lv_obj_t *s_composeTitle = nullptr;
 
 static uint32_t s_composeReplyPacketId = 0;
@@ -1031,10 +1028,18 @@ static inline bool glanceOverlayHidesUi() {
     return s_screenAsleep;
 }
 
-// The DM conversation the UI currently has open, or 0 for none. No DM screen
-// until Task 7.
+// The DM screen's selected conversation (21_dm.inc): the contact's key prefix,
+// valid while s_dmPeerValid.
+static uint8_t s_dmPeer[6] = {0};
+static bool s_dmPeerValid = false;
+
+// The DM conversation the UI currently has open, or 0 for none. MeshCore names
+// a contact by its key, so this is the prefix's first four bytes, never 0.
 static uint32_t openDmPeerNodeId() {
-    return 0;
+    if (!s_dmModal || !s_dmPeerValid) return 0;
+    uint32_t id;
+    memcpy(&id, s_dmPeer, sizeof(id));
+    return id ? id : 1u;
 }
 
 // True only while the user can actually see that conversation. One definition,
@@ -1348,6 +1353,8 @@ static void openComposePrompt(uint32_t replyPacketId = 0,
                               bool allowSelectedReplyFallback = true);
 static void closeComposePrompt();
 static void sendComposeMessage();
+static void composeBuildModal(bool isReply, const char *mention);
+static void openDmComposePrompt(const uint8_t prefix[6], const char *name);
 static void onChatNewMessagePressed(lv_event_t *e);
 static void onComposeKeyboardEvent(lv_event_t *e);
 static void onComposeSendPressed(lv_event_t *e);
@@ -2293,7 +2300,13 @@ static void openLegendModal();
 static void closeLegendModal();
 static void openChannelActionsModal();
 static void closeChannelActionsModal();
-static int  mcPendingDmUnreadCount();
+// The small pick-one menu (10_cfg_channels.inc) that Send advert and the
+// contact actions use.
+static lv_obj_t *s_pickMenuModal = nullptr;
+static void closePickMenu();
+// Direct-message unread across every contact (21_dm.inc).
+static int  mcDmUnreadCount();
+static void mcHandleContactEvent(const McEvent &ev);
 static bool mcPendingAnyOpen();
 static void mcPendingCloseAll();
 static void clearSelectedMsgContext();
@@ -2309,6 +2322,7 @@ static bool serviceMcEvents() {
     for (int i = 0; i < 32 && mcPollEvent(ev); i++) {
         any = true;
         mcHandleChannelEvent(ev);
+        mcHandleContactEvent(ev);
     }
     return any;
 }
