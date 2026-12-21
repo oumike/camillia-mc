@@ -96,6 +96,26 @@ LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 #include "ui/31_repeater_room.inc"
 #include "ui/30_build_ui.inc"
 
+// True when nothing full-screen sits in front of the chat panel. Every modal
+// is a child of the root screen built after the panel, so the z-order says it
+// without a list of modals to keep current. From camillia-mt.
+static bool chatPanelInFront() {
+    if (!lvObjAlive(s_chatPanel)) return false;
+    lv_obj_t *parent = lv_obj_get_parent(s_chatPanel);
+    const int32_t from = lv_obj_get_index(s_chatPanel);
+    if (!parent || from < 0) return false;
+    const int32_t dispW = lv_disp_get_hor_res(NULL);
+    const int32_t dispH = lv_disp_get_ver_res(NULL);
+    const uint32_t n = lv_obj_get_child_count(parent);
+    for (uint32_t i = (uint32_t)from + 1; i < n; i++) {
+        lv_obj_t *o = lv_obj_get_child(parent, (int32_t)i);
+        if (!o || o == s_channelList || o == s_channelDrawerScrim) continue;
+        if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) continue;
+        if (lv_obj_get_width(o) >= dispW * 3 / 4 && lv_obj_get_height(o) >= dispH / 2) return false;
+    }
+    return true;
+}
+
 void setup() {
     Serial.begin(115200);
     delay(120);

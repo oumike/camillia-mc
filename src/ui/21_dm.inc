@@ -351,6 +351,9 @@ static void openDmModal() {
     lv_label_set_long_mode(hint, LV_LABEL_LONG_DOT);
     lv_label_set_text_fmt(hint, TR("Enter=Open  Space=Write  N=Contacts  %s=Back"),
                           modalCloseKeyLabel());
+#if UI_TOUCH_NAV_BAR
+    appendHeltecBottomNav(s_dmModal, HELTEC_NAV_DM);
+#endif
 
     s_dmSelection = 0;
     s_dmDirty = true;

@@ -300,6 +300,7 @@ static void onHeltecBottomNavPressed(lv_event_t *e) {
             if (s_dmModal) closeDmModal();
             if (s_nodesModal) closeNodesModal();
             if (s_liveToolsModal) closeLiveToolsModal();
+            if (s_liveModal) closeLiveModal();
             // The dashboard is a sibling of the chat screen rather than a modal
             // over it, so it survives the teardown above and has to be opened or
             // closed by name.

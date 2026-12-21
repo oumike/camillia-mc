@@ -507,6 +507,9 @@ static void openNodesModal() {
     lv_label_set_long_mode(hint, LV_LABEL_LONG_DOT);
     lv_label_set_text_fmt(hint, TR("Enter=Actions  D=DM  L=Locate  M=Map  G=GPS  %s=Back"),
                           modalCloseKeyLabel());
+#if UI_TOUCH_NAV_BAR
+    appendHeltecBottomNav(s_nodesModal, HELTEC_NAV_NODES);
+#endif
 
     s_contactsDirty = true;
     refreshNodesModal(true);

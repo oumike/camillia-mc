@@ -306,6 +306,9 @@ static void openSrvAdmin(const uint8_t prefix[6]) {
     lv_label_set_long_mode(hint, LV_LABEL_LONG_DOT);
     lv_label_set_text_fmt(hint, TR("Space=Command  R=Status  N=Neighbours  I=Log in  %s=Back"),
                           modalCloseKeyLabel());
+#if UI_TOUCH_NAV_BAR
+    appendHeltecBottomNav(s_srvAdminModal, HELTEC_NAV_TOOLS);
+#endif
 
     srvRequestStatus();
     s_srvDirty = true;
@@ -566,6 +569,9 @@ static void openSrvList(SrvList &L, const char *title, const char *hint) {
     lv_obj_set_style_text_color(h, lv_color_hex(0xA7C7FF), 0);
     lv_label_set_long_mode(h, LV_LABEL_LONG_DOT);
     lv_label_set_text_fmt(h, hint, modalCloseKeyLabel());
+#if UI_TOUCH_NAV_BAR
+    appendHeltecBottomNav(m, HELTEC_NAV_TOOLS);
+#endif
 
     L.sel = 0;
     L.sig = 0;

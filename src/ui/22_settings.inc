@@ -1721,6 +1721,9 @@ static void openCfgModal() {
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text_fmt(hint, TR("Enter=Change  Left/Right=Adjust  %s=Back"),
                           modalCloseKeyLabel());
+#if UI_TOUCH_NAV_BAR
+    appendHeltecBottomNav(s_cfgModal, HELTEC_NAV_CFG);
+#endif
 
     s_setExportKey = false;
     setNormaliseSelection();
@@ -1867,6 +1870,9 @@ static void openLegendModal() {
     char ver[64];
     snprintf(ver, sizeof ver, "Camillia for MeshCore %s", APP_VERSION);
     legendAddText(ver, &lv_font_montserrat_10, bodyColor);
+#if UI_TOUCH_NAV_BAR
+    appendHeltecBottomNav(s_legendModal, HELTEC_NAV_LEGEND);
+#endif
 }
 
 // Up/down scroll Help; any other key closes it.
