@@ -213,7 +213,26 @@ static void probeTouchController() {
     int found = 0;
     for (uint8_t addr = 0x08; addr < 0x78; ++addr) {
         Wire.beginTransmission(addr);
-        if (Wire.endTransmission() != 0) continue;
+        const uint8_t rc = Wire.endTransmission();
+        if (rc == 5) {
+            // Timeout, not a NACK. After a USB (warm) reset the S3's own I2C
+            // controller times out here (at 0x12 on a T-Deck Plus) and is left
+            // holding SCL low: every later Wire call then costs the IDF driver's
+            // ~1 s timeout -- a 2-minute scan, then a keyboard poll that stalls
+            // the loop for good. Resetting the peripheral clears it.
+            Serial.printf("[touch-probe]   timeout at 0x%02X (scl=%d sda=%d); scan stopped\n",
+                          addr, gpio_get_level((gpio_num_t)KB_SCL),
+                          gpio_get_level((gpio_num_t)KB_SDA));
+            Wire.end();   // resets the I2C peripheral
+            Wire.begin(KB_SDA, KB_SCL, 100000UL);
+            Wire.beginTransmission((uint8_t)KB_ADDR);
+            const uint8_t kbRc = Wire.endTransmission();
+            Serial.printf("[touch-probe]   after Wire reset: scl=%d sda=%d kb rc=%u\n",
+                          gpio_get_level((gpio_num_t)KB_SCL),
+                          gpio_get_level((gpio_num_t)KB_SDA), (unsigned)kbRc);
+            break;
+        }
+        if (rc != 0) continue;
         const char *hint = (addr == 0x5D || addr == 0x14) ? " GT911?"
                          : (addr == 0x1A)                  ? " CST328?"
                          : (addr == 0x15)                  ? " CST816?"
