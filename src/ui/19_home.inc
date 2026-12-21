@@ -292,10 +292,14 @@ static void openHomeDashboard() {
         constexpr int kSide = 6;
         const int cardW = (dashW - 2 * kSide - kGap * (kHomeCardCount - 1)) / kHomeCardCount;
         const int cardH = bandH > 76 ? 76 : bandH;
+        // The row clips its children: pad it by the cursor outline (pad 1 +
+        // width 2) so the outline is drawn whole on every side.
+        constexpr int kOutline = 3;
         lv_obj_t *row = lv_obj_create(s_homeDash);
         lv_obj_remove_style_all(row);
-        lv_obj_set_size(row, dashW - 2 * kSide, cardH + 4);
-        lv_obj_align(row, LV_ALIGN_TOP_LEFT, kSide, bandTop);
+        lv_obj_set_size(row, dashW - 2 * kSide + 2 * kOutline, cardH + 2 * kOutline);
+        lv_obj_set_style_pad_all(row, kOutline, 0);
+        lv_obj_align(row, LV_ALIGN_TOP_LEFT, kSide - kOutline, bandTop - kOutline + 2);
         lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
