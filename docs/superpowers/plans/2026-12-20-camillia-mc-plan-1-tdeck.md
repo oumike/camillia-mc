@@ -154,9 +154,17 @@ exercise. Each is pinned by a test in the task named.
   - `lovyan03/LovyanGFX@1.2.35`, `lvgl/lvgl@9.5.0`;
   - meshcomod at the pin;
   - `jgromes/RadioLib@7.8.1`, `rweather/Crypto@0.4.0`;
-  - `adafruit/RTClib@2.1.4`, `melopero/Melopero RV3028@1.1.0`;
+  - `adafruit/RTClib@2.1.4`, `melopero/Melopero RV3028@1.2.0`;
   - `electroniccats/CayenneLPP@1.6.1`, `h2zero/NimBLE-Arduino@1.4.3`;
-  - `stevemarple/MicroNMEA@2.0.6`.
+  - `stevemarple/MicroNMEA@2.0.6`, `densaugeo/base64@1.4.0`,
+    `bblanchon/ArduinoJson@7.4.3`, `SPI`, `Wire`.
+  - `lib_ldf_mode = deep+` (otherwise Adafruit BusIO, pulled in by RTClib,
+    can't find `SPI.h`).
+- Create: `lib/ed25519/`, copied from meshcomod `lib/ed25519` at the pin
+  (meshcomod's `library.json` doesn't ship it; wadamesh vendors it the same way).
+- Create: `src/target.h`, which meshcomod's `ESP32Board.cpp` and
+  `CommonRadioPrefs.cpp` include; it pulls in `mc/mc_target.h`, which also
+  declares an empty `SensorManager sensors`.
 - Create: `src/mc/mc_mesh.h`, `src/mc/mc_mesh.cpp`, `src/mc/mc_target.h`,
   `src/mc/mc_target.cpp`
 - Create: `src/main.cpp` (temporary spike entry)
