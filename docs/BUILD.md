@@ -33,6 +33,13 @@ The image lands in `.pio/build/tdeck/firmware.bin`. Pre-build scripts in
 `tools/` regenerate `src/release_notes.h`, `src/i18n_builtin.h` and the app
 version, and patch LovyanGFX's DMA descriptor allocation, as camillia-mt does.
 
+Or build every board in `platformio.ini` (no device needed), with a pass/fail
+summary:
+
+```
+scripts/build-upload-monitor.sh --just-build
+```
+
 Check how much of the 6.25 MB app slot the image uses:
 
 ```
@@ -45,9 +52,14 @@ Flashing over USB replaces whatever firmware is on the device, including
 Camillia for Meshtastic; switching back means reflashing that one.
 
 ```
-pio run -e tdeck -t upload
-pio device monitor -b 115200
+scripts/build-upload-monitor.sh --tdeck
 ```
+
+builds, uploads and opens the serial monitor, printing the image's SHA256 so
+you can match it against the boot log. `--fullclean` rebuilds from scratch;
+`--erase` wipes the whole flash first, including the node identity and
+anything bmorcelli's Launcher installed. By hand, that is
+`pio run -e tdeck -t upload` then `pio device monitor -b 115200`.
 
 On the first boot the device creates a new MeshCore identity and stores it on
 its LittleFS partition, with a copy in NVS. Settings export (Settings → Export)
