@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Web config for Camillia for MeshCore. Adapted from camillia-mt's web_config
 // (same author, GPL-3.0): the same idea -- a settings page served by the
-// device, on its station address or its own SoftAP -- reduced to the fields
-// the Settings screen has. There is no password: a new browser is let in only
+// device, on its station address or its own SoftAP, with a rail of pages:
+// Config (every setting the Settings screen has, and the theme), Live, Chat,
+// Nodes and Utilities. There is no password: a new browser is let in only
 // once someone allows it on the device. See web_config.h.
 #include "web_config.h"
 
@@ -12,12 +13,18 @@
 #include <WiFi.h>
 #include <esp_random.h>
 
+#include "battery_util.h"
+#include "config.h"
 #include "config_io.h"
 #include "config_store.h"
+#include "gps.h"
 #include "mc/mc_companion.h"
 #include "mc/mc_mesh.h"
 #include "mc/mc_opts.h"
 #include "mc/mc_radio.h"
+#include "ui_theme_presets.h"
+#include "web_assets.h"
+#include "web_theme.h"
 
 static WebServer sServer(80);
 static WebCfgHooks sHooks;
@@ -204,6 +211,27 @@ static void appendEscaped(String &out, const char *s) {
     }
 }
 
+// A JSON string, quotes included. Names and messages come off the air, so
+// control bytes are escaped, and <, > and & too: the same helper writes into
+// a <script> block, where "</script>" in a node name would end it.
+static void appendJsonStr(String &out, const char *s) {
+    out += '"';
+    for (; s && *s; s++) {
+        const unsigned char c = (unsigned char)*s;
+        if (c == '"' || c == '\\') {
+            out += '\\';
+            out += (char)c;
+        } else if (c < 0x20 || c == '<' || c == '>' || c == '&') {
+            char esc[8];
+            snprintf(esc, sizeof esc, "\\u%04x", c);
+            out += esc;
+        } else {
+            out += (char)c;
+        }
+    }
+    out += '"';
+}
+
 static void appendOption(String &out, const char *value, const char *label, bool selected) {
     out += "<option value=\"";
     appendEscaped(out, value);
@@ -213,7 +241,7 @@ static void appendOption(String &out, const char *value, const char *label, bool
 }
 
 static void appendCheckbox(String &out, const char *name, const char *label, bool on) {
-    out += "<label class=chk><input type=checkbox name=";
+    out += "<label><input type=checkbox name=";
     out += name;
     out += " value=1";
     out += on ? " checked>" : ">";
@@ -224,45 +252,160 @@ static void appendCheckbox(String &out, const char *name, const char *label, boo
 static void appendTelemSelect(String &out, const char *name, const char *label, uint8_t mode) {
     out += "<label>";
     out += label;
-    out += "</label><select name=";
+    out += "<select name=";
     out += name;
     out += ">";
     appendOption(out, "0", "Deny", mode == MC_TELEM_DENY);
     appendOption(out, "1", "Per contact", mode == MC_TELEM_FLAGS);
     appendOption(out, "2", "Everyone", mode == MC_TELEM_ALL);
-    out += "</select>";
+    out += "</select></label>";
 }
 
-static const char kPageHead[] PROGMEM =
-    "<!doctype html><html><head><meta charset=utf-8>"
-    "<meta name=viewport content='width=device-width,initial-scale=1'>"
-    "<title>Camillia for MeshCore</title><style>"
-    "body{font-family:system-ui,sans-serif;background:#0b1d42;color:#e6eefc;margin:0;padding:12px}"
-    "main{max-width:520px;margin:auto}h1{font-size:1.3em;color:#ff9db8}"
-    "fieldset{border:1px solid #3a5f9e;border-radius:8px;margin:12px 0;padding:10px}"
-    "legend{color:#9fc2ff;padding:0 6px}label{display:block;margin:8px 0 2px}"
-    "input,select{width:100%;box-sizing:border-box;padding:6px;border-radius:5px;"
-    "border:1px solid #4c76ba;background:#102b61;color:#e6eefc}"
-    ".chk{display:flex;gap:8px;align-items:center}.chk input{width:auto}"
-    "button{margin-top:12px;padding:10px 18px;border:0;border-radius:6px;background:#d0457a;"
-    "color:#fff;font-size:1em}.msg{padding:8px;border-radius:6px;background:#1d4a2c}"
-    ".err{background:#5a1d2a}small{color:#9fb6dc}"
-    "</style></head><body><main><h1>Camillia for MeshCore</h1>";
-
-static void sendPage(const char *message, bool isError) {
-    char buf[96];
-    String page;
-    page.reserve(16000);
-    page += FPSTR(kPageHead);
-    if (message && message[0]) {
-        page += isError ? "<p class='msg err'>" : "<p class=msg>";
-        appendEscaped(page, message);
-        page += "</p>";
+static void sectionOpen(String &out, const char *id, const char *title, const char *desc) {
+    out += "<section class=cfg-sec id=sec-";
+    out += id;
+    out += "><h2>";
+    out += title;
+    out += "</h2>";
+    if (desc) {
+        out += "<p class=sec-desc>";
+        out += desc;
+        out += "</p>";
     }
+}
 
-    page += "<form method=post action=/save><input type=hidden name=tok value=";
-    page += sFormToken;
-    page += ">";
+static void hex565(char *out, size_t cap, uint16_t c) {
+    snprintf(out, cap, "#%02x%02x%02x", (unsigned)(((c >> 11) & 0x1F) * 255 / 31),
+             (unsigned)(((c >> 5) & 0x3F) * 255 / 63), (unsigned)((c & 0x1F) * 255 / 31));
+}
+
+static uint32_t sCssHash = 0, sJsHash = 0;
+
+// Doctype through the stylesheet link: the device's palette inline, so the
+// first paint already wears it, then the cached sheet.
+static void appendHead(String &out) {
+    out += "<!doctype html><html><head><meta charset=utf-8>"
+           "<meta name=viewport content='width=device-width,initial-scale=1'>"
+           "<title>Camillia for MeshCore</title>";
+    out += kAppFontsLink;
+    WebThemeColors c;
+    char vars[640];
+    if (sHooks.themeColors && sHooks.themeColors(&c) && webThemeCssVars(c, vars, sizeof vars)) {
+        out += "<style>";
+        out += vars;
+        out += "</style>";
+    }
+    char link[64];
+    snprintf(link, sizeof link, "<link rel=stylesheet href='/app.css?v=%08lx'>", (unsigned long)sCssHash);
+    out += link;
+    out += "</head>";
+}
+
+// The theme in use as the picker's key: "p<preset>" or "c<custom slot>".
+static void currentThemeKey(char *out, size_t cap) {
+    if (uiThemeIsCustom(s_cfg.uiTheme)) {
+        snprintf(out, cap, "c%d", uiThemeCustomSlot(s_cfg.uiTheme));
+        return;
+    }
+    for (int i = 0; i < kUiThemePresetCount; i++) {
+        if (kUiThemePresets[i].theme == s_cfg.uiTheme && kUiThemePresets[i].mode == s_cfg.uiMode) {
+            snprintf(out, cap, "p%d", i);
+            return;
+        }
+    }
+    snprintf(out, cap, "p0");
+}
+
+static void appendThemeRow(String &out, bool first, const char *key, const char *name, uint16_t bg,
+                           uint16_t panel, uint16_t panelAlt, uint16_t accent, bool light) {
+    char hx[4][8];
+    hex565(hx[0], sizeof hx[0], bg);
+    hex565(hx[1], sizeof hx[1], panel);
+    hex565(hx[2], sizeof hx[2], panelAlt);
+    hex565(hx[3], sizeof hx[3], accent);
+    if (!first) out += ',';
+    out += "[\"";
+    out += key;
+    out += "\",";
+    appendJsonStr(out, name);
+    for (int i = 0; i < 4; i++) {
+        out += ",\"";
+        out += hx[i];
+        out += '"';
+    }
+    out += light ? ",1]" : ",0]";
+}
+
+static void appendThemeTable(String &out) {
+    out += "<script>var THEMES=[";
+    char key[8];
+    bool first = true;
+    for (int i = 0; i < kUiThemePresetCount; i++) {
+        const UiThemePresetLite &p = kUiThemePresets[i];
+        snprintf(key, sizeof key, "p%d", i);
+        appendThemeRow(out, first, key, p.name, p.bgMain, p.panelBg, p.panelAlt, p.accent,
+                       p.mode == UI_MODE_LIGHT);
+        first = false;
+    }
+    for (int s = 0; s < UI_CUSTOM_THEME_SLOTS; s++) {
+        const UiCustomTheme *t = uiCustomThemeGet(s);
+        if (!t) continue;
+        char name[UI_CUSTOM_THEME_NAME_MAX + 1];
+        snprintf(name, sizeof name, "%s", t->name);
+        snprintf(key, sizeof key, "c%d", s);
+        appendThemeRow(out, false, key, name, t->bgMain, t->panelBg, t->panelAlt, t->accent,
+                       t->mode == UI_MODE_LIGHT);
+    }
+    out += "];</script>";
+}
+
+static const char kTabIcons[] =
+    "<a data-tab=config href='#config'><svg viewBox='0 0 24 24'><circle cx='12' cy='12' r='3'/>"
+    "<path d='M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1'/>"
+    "</svg>Config</a>"
+    "<a data-tab=live href='#live'><svg viewBox='0 0 24 24'><path d='M3 12h4l3-7 4 14 3-7h4'/></svg>Live</a>"
+    "<a data-tab=chat href='#chat'><svg viewBox='0 0 24 24'><path d='M4 5h16v11H9l-5 4z'/></svg>Chat</a>"
+    "<a data-tab=map href='#map'><svg viewBox='0 0 24 24'><circle cx='12' cy='12' r='8'/>"
+    "<circle cx='12' cy='12' r='2'/></svg>Nodes</a>"
+    "<a data-tab=utils href='#utils'><svg viewBox='0 0 24 24'><path d='M14 6a4 4 0 0 0 5 5l-8 8a2 2 0 0 1-3-3z'/>"
+    "</svg>Utilities</a>";
+
+static void appendHeader(String &out, const char *nodeName) {
+    out += "<header class=app-hd><span class=nm>";
+    appendEscaped(out, nodeName);
+    out += "</span><span class=ln>Camillia for MeshCore</span><span class=chips>";
+
+    const uint8_t *pk = the_mesh.identity().pub_key;
+    char hex[PUB_KEY_SIZE * 2 + 1];
+    for (int i = 0; i < PUB_KEY_SIZE; i++) snprintf(hex + i * 2, 3, "%02x", pk[i]);
+    out += "<button type=button class='chip key-chip' onclick='copyKey(this)' "
+           "title='Copy the public key' data-key=";
+    out += hex;
+    out += ">KEY ";
+    out.concat(hex, 8);
+    out += "&hellip;</button>";
+
+    char buf[32];
+    const uint8_t pct = batteryReadPercent();
+    bool known = false;
+    const bool ext = batteryExternalPowerPresent(&known) && known;
+    snprintf(buf, sizeof buf, "%s%u%%", ext ? "&#9889;" : "", (unsigned)pct);
+    out += "<span class='chip ";
+    out += pct > 50 ? "chip-good" : (pct > 20 ? "chip-warn" : "chip-bad");
+    out += "'>BAT <b>";
+    out += buf;
+    out += "</b></span><span class='chip ";
+    if (!gpsIsEnabled())   out += "'>GPS off";
+    else if (gpsHasFix())  out += "chip-good'>GPS fix";
+    else                   out += "chip-warn'>GPS no fix";
+    out += "</span></span></header>";
+}
+
+static void appendConfigForm(String &out) {
+    char buf[96];
+    out += "<form id=cfg-form method=post action=/save><input type=hidden name=tok value=";
+    out += sFormToken;
+    out += ">";
 
     // Radio & identity
     char nodeName[32] = "";
@@ -271,156 +414,257 @@ static void sendPage(const char *message, bool isError) {
     the_mesh.radioParams(rp);
     const int preset = mcRadioPresetMatch(rp);
 
-    page += "<fieldset><legend>Radio &amp; identity</legend>";
-    page += "<label>Node name</label><input name=name maxlength=31 required value=\"";
-    appendEscaped(page, nodeName);
-    page += "\"><label>Preset</label><select id=preset onchange=pick()>";
-    appendOption(page, "-1", "Custom", preset < 0);
+    sectionOpen(out, "radio", "Radio &amp; identity",
+                "The radio settings must match the mesh you want to talk to.");
+    out += "<label>Node name<input type=text name=name maxlength=31 required value=\"";
+    appendEscaped(out, nodeName);
+    out += "\"></label><label>Preset<select id=preset onchange=pick()>";
+    appendOption(out, "-1", "Custom", preset < 0);
     for (int i = 0; i < kMcRadioPresetCount; i++) {
         snprintf(buf, sizeof buf, "%d", i);
-        appendOption(page, buf, kMcRadioPresets[i].label, i == preset);
+        appendOption(out, buf, kMcRadioPresets[i].label, i == preset);
     }
-    page += "</select>";
+    out += "</select></label>";
     snprintf(buf, sizeof buf, "%.3f", (double)rp.freq);
-    page += "<label>Frequency (MHz)</label><input id=freq name=freq type=number step=0.001 min=150 max=960 value=";
-    page += buf;
-    page += "><label>Bandwidth (kHz)</label><select id=bw name=bw>";
+    out += "<label>Frequency (MHz)<input id=freq name=freq type=number step=0.001 min=150 max=960 value=";
+    out += buf;
+    out += "></label><div class=row2><label>Bandwidth (kHz)<select id=bw name=bw>";
     const int bwIdx = mcRadioBwIndex(rp.bw);
     for (int i = 0; i < kMcRadioBandwidthCount; i++) {
         char val[8];
         snprintf(val, sizeof val, "%d", i);
         snprintf(buf, sizeof buf, "%g", (double)kMcRadioBandwidths[i]);
-        appendOption(page, val, buf, i == bwIdx);
+        appendOption(out, val, buf, i == bwIdx);
     }
-    page += "</select><label>Spreading factor</label><select id=sf name=sf>";
+    out += "</select></label><label>Spreading factor<select id=sf name=sf>";
     for (int sf = kMcSfMin; sf <= kMcSfMax; sf++) {
         snprintf(buf, sizeof buf, "%d", sf);
-        appendOption(page, buf, buf, sf == rp.sf);
+        appendOption(out, buf, buf, sf == rp.sf);
     }
-    page += "</select><label>Coding rate</label><select id=cr name=cr>";
+    out += "</select></label><label>Coding rate<select id=cr name=cr>";
     for (int cr = kMcCrMin; cr <= kMcCrMax; cr++) {
         char val[4];
         snprintf(val, sizeof val, "%d", cr);
         snprintf(buf, sizeof buf, "4/%d", cr);
-        appendOption(page, val, buf, cr == rp.cr);
+        appendOption(out, val, buf, cr == rp.cr);
     }
     snprintf(buf, sizeof buf, "%d", (int)rp.tx_power);
-    page += "</select><label>TX power (dBm, -9 to 22)</label>"
-            "<input name=tx type=number min=-9 max=22 value=";
-    page += buf;
-    page += "></fieldset>";
+    out += "</select></label><label>TX power (dBm)<input name=tx type=number min=-9 max=22 value=";
+    out += buf;
+    out += "></label></div></section>";
 
     // Location
-    page += "<fieldset><legend>Location</legend>";
-    appendCheckbox(page, "gps", "GPS on", the_mesh.gpsEnabled());
-    appendCheckbox(page, "share", "Share location in adverts", the_mesh.shareLocation());
+    sectionOpen(out, "location", "Location", nullptr);
+    appendCheckbox(out, "gps", "GPS on", the_mesh.gpsEnabled());
+    appendCheckbox(out, "share", "Share location in adverts", the_mesh.shareLocation());
     McMeshOpts o;
     the_mesh.meshOpts(o);
     const bool hasPos = o.manual_lat != 0 || o.manual_lon != 0;
-    page += "<label>Manual latitude</label><input name=mlat type=number step=any min=-90 max=90 value=\"";
-    if (hasPos) { snprintf(buf, sizeof buf, "%.6f", o.manual_lat / 1e6); page += buf; }
-    page += "\"><label>Manual longitude</label><input name=mlon type=number step=any min=-180 max=180 value=\"";
-    if (hasPos) { snprintf(buf, sizeof buf, "%.6f", o.manual_lon / 1e6); page += buf; }
-    page += "\"><small>Used when GPS has no fix. Leave both empty for none.</small></fieldset>";
+    out += "<div class=row2><label>Manual latitude<input name=mlat type=number step=any min=-90 max=90 value=\"";
+    if (hasPos) { snprintf(buf, sizeof buf, "%.6f", o.manual_lat / 1e6); out += buf; }
+    out += "\"></label><label>Manual longitude<input name=mlon type=number step=any min=-180 max=180 value=\"";
+    if (hasPos) { snprintf(buf, sizeof buf, "%.6f", o.manual_lon / 1e6); out += buf; }
+    out += "\"></label></div><p class=hint>Used when GPS has no fix. Leave both empty for none.</p></section>";
 
     // Contacts
-    page += "<fieldset><legend>Contacts</legend><label>Auto-add</label><select name=aa_mode>";
-    appendOption(page, "0", "All", !o.manual_add);
-    appendOption(page, "1", "Selected types", o.manual_add);
-    page += "</select>";
-    appendCheckbox(page, "aa_chat", "Chat", o.autoadd_config & MC_AUTOADD_CHAT);
-    appendCheckbox(page, "aa_rptr", "Repeater", o.autoadd_config & MC_AUTOADD_REPEATER);
-    appendCheckbox(page, "aa_room", "Room", o.autoadd_config & MC_AUTOADD_ROOM);
-    appendCheckbox(page, "aa_sens", "Sensor", o.autoadd_config & MC_AUTOADD_SENSOR);
-    appendCheckbox(page, "aa_over", "Overwrite the oldest when full", o.autoadd_config & MC_AUTOADD_OVERWRITE);
-    page += "<label>Auto-add max hops</label><select name=aa_hops>";
+    sectionOpen(out, "contacts", "Contacts", nullptr);
+    out += "<label>Auto-add<select name=aa_mode>";
+    appendOption(out, "0", "All", !o.manual_add);
+    appendOption(out, "1", "Selected types", o.manual_add);
+    out += "</select></label>";
+    appendCheckbox(out, "aa_chat", "Chat", o.autoadd_config & MC_AUTOADD_CHAT);
+    appendCheckbox(out, "aa_rptr", "Repeater", o.autoadd_config & MC_AUTOADD_REPEATER);
+    appendCheckbox(out, "aa_room", "Room", o.autoadd_config & MC_AUTOADD_ROOM);
+    appendCheckbox(out, "aa_sens", "Sensor", o.autoadd_config & MC_AUTOADD_SENSOR);
+    appendCheckbox(out, "aa_over", "Overwrite the oldest when full", o.autoadd_config & MC_AUTOADD_OVERWRITE);
+    out += "<label>Auto-add max hops<select name=aa_hops>";
     for (int h = 0; h <= kMcAutoAddHopsMax; h++) {
         char val[4];
         snprintf(val, sizeof val, "%d", h);
         if (h == 0) snprintf(buf, sizeof buf, "No limit");
         else if (h == 1) snprintf(buf, sizeof buf, "Direct only");
         else snprintf(buf, sizeof buf, "Up to %d hops", h - 1);
-        appendOption(page, val, buf, h == o.autoadd_max_hops);
+        appendOption(out, val, buf, h == o.autoadd_max_hops);
     }
-    page += "</select><small>Types apply when auto-add is set to selected types.</small></fieldset>";
+    out += "</select></label><p class=hint>Types apply when auto-add is set to selected types.</p></section>";
 
     // Telemetry
-    page += "<fieldset><legend>Telemetry</legend>";
-    appendTelemSelect(page, "tm_base", "Battery", o.telem_base);
-    appendTelemSelect(page, "tm_loc", "Location", o.telem_loc);
-    appendTelemSelect(page, "tm_env", "Environment", o.telem_env);
-    page += "<small>Per contact: only contacts you allow on the device.</small></fieldset>";
+    sectionOpen(out, "telemetry", "Telemetry", "Per contact: only contacts you allow on the device.");
+    appendTelemSelect(out, "tm_base", "Battery", o.telem_base);
+    appendTelemSelect(out, "tm_loc", "Location", o.telem_loc);
+    appendTelemSelect(out, "tm_env", "Environment", o.telem_env);
+    out += "</section>";
 
     // Companion: it only runs with a working radio.
     if (mcCompanionPin() != 0) {
-        page += "<fieldset><legend>Companion (phone app)</legend>";
-        appendCheckbox(page, "ble", "Bluetooth", mcCompanionBleOn());
+        sectionOpen(out, "companion", "Companion", "The MeshCore phone app, over Bluetooth or USB.");
+        appendCheckbox(out, "ble", "Bluetooth", mcCompanionBleOn());
         snprintf(buf, sizeof buf, "%06lu", (unsigned long)mcCompanionPin());
-        page += "<label>Bluetooth PIN</label><input name=pin inputmode=numeric pattern='[1-9][0-9]{5}' maxlength=6 value=";
-        page += buf;
-        page += ">";
-        appendCheckbox(page, "usb", "USB companion", mcCompanionUsbOn());
-        page += "</fieldset>";
+        out += "<label>Bluetooth PIN<input type=text name=pin inputmode=numeric pattern='[1-9][0-9]{5}' maxlength=6 value=";
+        out += buf;
+        out += "></label>";
+        appendCheckbox(out, "usb", "USB companion", mcCompanionUsbOn());
+        out += "</section>";
     }
 
     // Advanced
-    page += "<fieldset><details><summary>MeshCore advanced</summary>";
+    sectionOpen(out, "advanced", "MeshCore advanced", "Leave these alone unless your mesh asks for them.");
     snprintf(buf, sizeof buf, "%.1f", (double)o.airtime_factor);
-    page += "<label>Airtime factor (0 to 9)</label><input name=af type=number step=0.1 min=0 max=9 value=";
-    page += buf;
+    out += "<label>Airtime factor (0 to 9)<input name=af type=number step=0.1 min=0 max=9 value=";
+    out += buf;
     snprintf(buf, sizeof buf, "%.1f", (double)o.rx_delay_base);
-    page += "><label>RX delay base (0 to 20, 0 off)</label><input name=rxd type=number step=0.1 min=0 max=20 value=";
-    page += buf;
-    page += "><label>Extra ACKs</label><select name=acks>";
+    out += "></label><label>RX delay base (0 to 20, 0 off)<input name=rxd type=number step=0.1 min=0 max=20 value=";
+    out += buf;
+    out += "></label><label>Extra ACKs<select name=acks>";
     for (int i = 0; i <= kMcMultiAcksMax; i++) {
         snprintf(buf, sizeof buf, "%d", i);
-        appendOption(page, buf, buf, i == o.multi_acks);
+        appendOption(out, buf, buf, i == o.multi_acks);
     }
-    page += "</select><label>Path hash size</label><select name=ph>";
+    out += "</select></label><label>Path hash size<select name=ph>";
     for (int i = 0; i <= kMcPathHashModeMax; i++) {
         char val[4];
         snprintf(val, sizeof val, "%d", i);
         snprintf(buf, sizeof buf, "%d byte%s", i + 1, i ? "s" : "");
-        appendOption(page, val, buf, i == o.path_hash_mode);
+        appendOption(out, val, buf, i == o.path_hash_mode);
     }
-    page += "</select>";
-    appendCheckbox(page, "rxb", "RX boosted gain", o.rx_boost);
-    appendCheckbox(page, "crep", "Client repeat", o.client_repeat);
-    page += "<small>Client repeat works only on ";
+    out += "</select></label>";
+    appendCheckbox(out, "rxb", "RX boosted gain", o.rx_boost);
+    appendCheckbox(out, "crep", "Client repeat", o.client_repeat);
+    out += "<p class=hint>Client repeat works only on ";
     for (int i = 0; i < kMcRepeatFreqCount; i++) {
         snprintf(buf, sizeof buf, "%s%.3f", i ? ", " : "", kMcRepeatFreqs[i].lo_khz / 1000.0);
-        page += buf;
+        out += buf;
     }
-    page += " MHz.</small><label>Flood scope</label><input name=scope maxlength=30 placeholder='none' value=\"";
-    appendEscaped(page, o.scope_name);
-    page += "\"></details></fieldset>";
+    out += " MHz.</p><label>Flood scope<input type=text name=scope maxlength=30 placeholder='none' value=\"";
+    appendEscaped(out, o.scope_name);
+    out += "\"></label></section>";
 
     // Wi-Fi
-    page += "<fieldset><legend>Wi-Fi</legend>";
-    appendCheckbox(page, "wifi", "Wi-Fi on", s_cfg.wifiEnabled);
-    page += "<label>Network (SSID)</label><input name=ssid maxlength=32 value=\"";
-    appendEscaped(page, s_cfg.wifiSsid);
-    page += "\"><label>Password</label><input name=pass type=password maxlength=63 "
-            "placeholder='unchanged'><small>Leave the password empty to keep the saved one."
-            "</small></fieldset>";
+    sectionOpen(out, "wifi", "Wi-Fi", nullptr);
+    appendCheckbox(out, "wifi", "Wi-Fi on", s_cfg.wifiEnabled);
+    out += "<label>Network (SSID)<input type=text name=ssid maxlength=32 value=\"";
+    appendEscaped(out, s_cfg.wifiSsid);
+    out += "\"></label><label>Password<input name=pass type=password maxlength=63 "
+           "placeholder='unchanged'></label><p class=hint>Leave the password empty to keep the "
+           "saved one.</p></section>";
 
     // Display
-    page += "<fieldset><legend>Display</legend><label>Brightness</label><select name=bright>";
+    sectionOpen(out, "display", "Display", nullptr);
+    out += "<label>Brightness<select name=bright>";
     for (int pct = BRIGHTNESS_PCT_MIN; pct <= BRIGHTNESS_PCT_MAX; pct += BRIGHTNESS_PCT_STEP) {
         char val[8];
         snprintf(val, sizeof val, "%d", pct);
         snprintf(buf, sizeof buf, "%d%%", pct);
-        appendOption(page, val, buf, pct == s_cfg.brightness);
+        appendOption(out, val, buf, pct == s_cfg.brightness);
     }
-    page += "</select><label>Screen timeout</label><select name=scr>";
+    out += "</select></label><label>Screen timeout<select name=scr>";
     for (int i = 0; i < kCfgScreenTimeoutCount; i++) {
         char val[12];
         snprintf(val, sizeof val, "%lu", (unsigned long)kCfgScreenTimeouts[i]);
         cfgScreenTimeoutLabel(kCfgScreenTimeouts[i], buf, sizeof buf);
-        appendOption(page, val, buf, kCfgScreenTimeouts[i] == s_cfg.screenOnSecs);
+        appendOption(out, val, buf, kCfgScreenTimeouts[i] == s_cfg.screenOnSecs);
     }
-    page += "</select></fieldset><button type=submit>Save</button></form>";
+    char key[8];
+    currentThemeKey(key, sizeof key);
+    out += "</select></label><h3>Theme</h3><input type=hidden id=theme-in name=theme value=";
+    out += key;
+    out += "><div class=theme-filter><input type=search id=theme-filter placeholder='Filter themes' "
+           "autocomplete=off><span id=theme-count></span></div><div id=theme-grid class=theme-grid>"
+           "</div><p class=hint>A pick previews here; Save applies it to the device.</p></section>";
 
+    out += "<button type=submit>Save</button></form>";
+}
+
+static const char kOtherTabs[] =
+    "<div class=tab-panel id=tab-live><div class=page-head><h2>Live</h2>"
+    "<span class=note>Updates every 2 s</span></div>"
+    "<div class=stat-grid id=live-stats></div><div class=chart-wrap>"
+    "<div class=chart-box><div class=chart-head><b>Channel utilisation</b><span class=chart-stats id=st-util></span></div>"
+    "<canvas class=chart-canvas id=cv-util></canvas><div class=chart-legend>"
+    "<span class='swatch sw-chutil'></span>ChUtil (RX+TX) <span class='swatch sw-airutil'></span>Air TX</div></div>"
+    "<div class=chart-box><div class=chart-head><b>SNR (dB)</b><span class=chart-stats id=st-sig></span></div>"
+    "<canvas class=chart-canvas id=cv-sig></canvas></div>"
+    "<div class=chart-box><div class=chart-head><b>RSSI (dBm)</b><span class=chart-stats id=st-rssi></span></div>"
+    "<canvas class=chart-canvas id=cv-rssi></canvas></div></div>"
+    "<h3>Recently heard</h3><div class=list id=live-heard></div></div>"
+
+    "<div class=tab-panel id=tab-chat><div class=page-head><h2>Chat</h2></div>"
+    "<div class=chat-top><select id=chat-sel aria-label='Conversation'></select></div>"
+    "<div class=chat-feed id=chat-feed></div><div class=chat-compose>"
+    "<textarea id=chat-text placeholder='Message' rows=3></textarea><div class=chat-compose-foot>"
+    "<span class=chat-char-count id=chat-cap data-cap=0></span><span class=note id=chat-status></span>"
+    "<button type=button id=chat-send>Send</button></div></div></div>"
+
+    "<div class=tab-panel id=tab-map><div class=page-head><h2>Nodes</h2>"
+    "<span class=note id=node-count></span><button type=button class=btn-2 id=node-refresh>Refresh</button></div>"
+    "<input type=search id=nf-q placeholder='Search by name or key' autocomplete=off>"
+    "<div class=node-filters>"
+    "<label><input type=checkbox class=nf-type value=1 checked>Chat</label>"
+    "<label><input type=checkbox class=nf-type value=2 checked>Repeater</label>"
+    "<label><input type=checkbox class=nf-type value=3 checked>Room</label>"
+    "<label><input type=checkbox class=nf-type value=4 checked>Sensor</label>"
+    "<label><input type=checkbox class=nf-type value=0 checked>Other</label>"
+    "<label><input type=checkbox id=nf-fav>Favourites</label>"
+    "<label><input type=checkbox id=nf-loc>With location</label>"
+    "<label><input type=checkbox id=nf-heard checked>Heard, not added</label></div>"
+    "<div class=map-wrap><div class=map-canvas id=node-map></div>"
+    "<p class=note id=map-note>Loading the map&hellip;</p></div>"
+    "<div class=node-list id=node-list></div></div>"
+
+    "<div class=tab-panel id=tab-utils><div class=page-head><h2>Utilities</h2></div>"
+    "<div class=tool-card><h3>Advert</h3><p class=note>Tell nodes nearby (zero-hop) or the whole "
+    "mesh (flood) that this node is here.</p>"
+    "<button type=button data-advert=0>Zero-hop advert</button>"
+    "<button type=button class=btn-2 data-advert=1>Flood advert</button>"
+    "<p class=note id=advert-status></p></div>"
+    "<div class=tool-card><h3>Discovery</h3><p class=note>Ask the nodes in range to answer, and "
+    "see how well each side hears the other.</p>"
+    "<button type=button id=disc-go>Discover</button><p class=note id=disc-status></p>"
+    "<div class=list id=disc-list></div></div>"
+    "<div class=tool-card><h3>Restart</h3><p class=note>Restart the device. Settings are saved first.</p>"
+    "<button type=button class=btn-danger id=reboot-go>Restart</button><p class=note id=reboot-status></p></div>"
+    "</div>";
+
+static void sendPage(const char *message, bool isError) {
+    char buf[96];
+    String page;
+    page.reserve(22000);
+    appendHead(page);
+
+    char nodeName[32] = "";
+    the_mesh.nodeName(nodeName, sizeof nodeName);
+    page += "<body data-tab=config>";
+    appendHeader(page, nodeName);
+    page += "<div class=app><nav class=app-rail aria-label=Pages>"
+            "<a data-tab=config href='#config' class=active>Config</a><div id=rail-secs></div>"
+            "<a data-tab=live href='#live'>Live</a><a data-tab=chat href='#chat'>Chat</a>"
+            "<a data-tab=map href='#map'>Nodes</a><a data-tab=utils href='#utils'>Utilities</a>"
+            "</nav><main class=app-main>";
+    page += "<p class=notice-err id=gone hidden>This browser is no longer allowed. Reload the page "
+            "to ask the device.</p>";
+    if (message && message[0]) {
+        page += isError ? "<p class=notice-err>" : "<p class=notice>";
+        appendEscaped(page, message);
+        page += "</p>";
+    }
+    if (sApMode) {
+        page += "<p class=notice>Connected to the device's own network: the map needs the "
+                "device on your Wi-Fi.</p>";
+    }
+    page += "<div class=secbar><b id=sec-current>Config</b><button type=button class=btn-2 "
+            "onclick=\"appOpenSheet('sheet-secs')\">Sections &#9662;</button></div>"
+            "<div class='tab-panel active' id=tab-config>";
+    appendConfigForm(page);
+    page += "</div>";
+    page += kOtherTabs;
+    page += "</main></div><nav class=tabbar aria-label=Pages>";
+    page += kTabIcons;
+    page += "</nav><div class=scrim id=scrim></div><div class=sheet id=sheet-secs></div>"
+            "<div class=savebar id=savebar><span id=save-count></span>"
+            "<button type=button class=btn-2 id=save-discard>Discard</button>"
+            "<button type=submit form=cfg-form>Save</button></div>";
+
+    appendThemeTable(page);
     // The preset picker fills in the four link fields; the device decides
     // what they amount to when the form comes back.
     page += "<script>const P=[";
@@ -434,38 +678,42 @@ static void sendPage(const char *message, bool isError) {
             "const p=P[i];document.getElementById('freq').value=p[0];"
             "document.getElementById('bw').value=p[1];document.getElementById('sf').value=p[2];"
             "document.getElementById('cr').value=p[3];}</script>";
-    page += "<p><small>Changes apply at once. The radio settings must match the mesh you "
-            "want to talk to.</small></p></main></body></html>";
+    snprintf(buf, sizeof buf, "<script src='/app.js?v=%08lx'></script>", (unsigned long)sJsHash);
+    page += buf;
+    page += "</body></html>";
 
     sServer.sendHeader("Cache-Control", "no-store");
-    sServer.send(200, "text/html", page);
+    sServer.send(200, "text/html; charset=utf-8", page);
+}
+
+static void sendGate(int code, const String &body) {
+    String page;
+    appendHead(page);
+    page += "<body><div class=gate><h2>Camillia for MeshCore</h2>";
+    page += body;
+    page += "</div></body></html>";
+    sServer.sendHeader("Cache-Control", "no-store");
+    sServer.send(code, "text/html; charset=utf-8", page);
 }
 
 static void sendNotice(int code, const char *text) {
-    String page;
-    page += FPSTR(kPageHead);
-    page += "<p class='msg err'>";
-    appendEscaped(page, text);
-    page += "</p></main></body></html>";
-    sServer.sendHeader("Cache-Control", "no-store");
-    sServer.send(code, "text/html", page);
+    String body = "<p class=notice-err>";
+    appendEscaped(body, text);
+    body += "</p>";
+    sendGate(code, body);
 }
 
 static void sendWaitingPage() {
-    String page;
-    page += FPSTR(kPageHead);
-    page += "<p class=msg id=m>Waiting for approval on the device...</p><script>"
-            "const n='";
-    page += sPending.nonce;
-    page += "',m=document.getElementById('m');"
+    String body = "<p class=notice id=m>Waiting for approval on the device...</p><script>const n='";
+    body += sPending.nonce;
+    body += "',m=document.getElementById('m');"
             "function poll(){fetch('/approve?n='+n,{cache:'no-store'}).then(r=>r.text()).then(t=>{"
             "if(t=='ok')location.reload();"
             "else if(t=='wait')setTimeout(poll,1500);"
-            "else{m.className='msg err';m.textContent=t=='denied'?'Denied on the device.'"
+            "else{m.className='notice-err';m.textContent=t=='denied'?'Denied on the device.'"
             ":'The request expired. Reload the page to ask again.';}"
-            "}).catch(()=>setTimeout(poll,3000));}poll();</script></main></body></html>";
-    sServer.sendHeader("Cache-Control", "no-store");
-    sServer.send(200, "text/html", page);
+            "}).catch(()=>setTimeout(poll,3000));}poll();</script>";
+    sendGate(200, body);
 }
 
 // True when the browser holds a valid token. Otherwise answers the request:
@@ -674,6 +922,20 @@ static void handleSave() {
         sendPage("Client repeat is not allowed on this frequency; nothing was saved.", true);
         return;
     }
+    // The theme: "p<preset>" or "c<custom slot>"; anything else keeps the current one.
+    uint8_t newTheme = s_cfg.uiTheme, newMode = s_cfg.uiMode;
+    {
+        const String &t = sServer.arg("theme");
+        char *e = nullptr;
+        const long n = t.length() > 1 ? strtol(t.c_str() + 1, &e, 10) : -1;
+        if (e && !*e && t[0] == 'p' && n >= 0 && n < kUiThemePresetCount) {
+            newTheme = kUiThemePresets[n].theme;
+            newMode = kUiThemePresets[n].mode;
+        } else if (e && !*e && t[0] == 'c' && n >= 0 && n < UI_CUSTOM_THEME_SLOTS && uiCustomThemeGet((int)n)) {
+            newTheme = uiThemeFromCustomSlot((int)n);
+            newMode = uiCustomThemeGet((int)n)->mode;
+        }
+    }
     long pin = mcCompanionPin();
     const String &pinText = sServer.arg("pin");
     if (pin != 0 && pinText.length() && (!argInt("pin", pin) || pinText.length() != 6 || pin < 100000)) {
@@ -715,6 +977,13 @@ static void handleSave() {
         if (sHooks.displayChanged) sHooks.displayChanged();
     }
 
+    if (newTheme != s_cfg.uiTheme || newMode != s_cfg.uiMode) {
+        s_cfg.uiTheme = newTheme;
+        s_cfg.uiMode = newMode;
+        uiDirty = true;
+        if (sHooks.themeChanged) sHooks.themeChanged();
+    }
+
     // Wi-Fi last: in station mode, changing it may end this very connection.
     const bool wifiOn = sServer.hasArg("wifi");
     const bool ssidChanged = ssid.length() && strcmp(ssid.c_str(), s_cfg.wifiSsid) != 0;
@@ -732,6 +1001,396 @@ static void handleSave() {
                        passChanged ? pass.c_str() : (ssidChanged ? "" : s_cfg.wifiPass));
     }
     if (uiDirty && sHooks.wifiEnabledChanged) sHooks.wifiEnabledChanged();
+}
+
+// ── Static assets ────────────────────────────────────────────────────────────
+// Public, like the page's first paint needs; nothing in them is private. The
+// hash in the URL changes with the bytes, so they cache for a year.
+static void sendAsset(const char *type, const char *data) {
+    sServer.sendHeader("Cache-Control", "public, max-age=31536000, immutable");
+    sServer.send_P(200, type, data, strlen(data));
+}
+static void handleCss() { sendAsset("text/css; charset=utf-8", kAppCss); }
+static void handleJs() { sendAsset("application/javascript; charset=utf-8", kAppJs); }
+
+// ── JSON API ─────────────────────────────────────────────────────────────────
+// The same approval as the page, and, for anything that acts, the page's
+// form token, so another site cannot drive it through the browser's cookie.
+static bool apiAllowed(bool acts) {
+    if (!authorised(/*mayAsk=*/false)) return false;
+    if (acts && sServer.arg("tok") != sFormToken) {
+        sServer.send(403, "text/plain", "The page has expired; reload it.");
+        return false;
+    }
+    return true;
+}
+
+static void sendJson(const String &body) {
+    sServer.sendHeader("Cache-Control", "no-store");
+    sServer.send(200, "application/json", body);
+}
+
+// Long answers go out in pieces rather than as one heap string.
+class JsonStream {
+public:
+    JsonStream() {
+        sServer.sendHeader("Cache-Control", "no-store");
+        sServer.setContentLength(CONTENT_LENGTH_UNKNOWN);
+        sServer.send(200, "application/json", "");
+        buf_.reserve(kChunk + 256);
+    }
+    String &out() { return buf_; }
+    void maybeFlush() {
+        if (buf_.length() >= kChunk) flush();
+    }
+    void end() {
+        flush();
+        sServer.sendContent("");
+    }
+
+private:
+    static constexpr unsigned kChunk = 1400;
+    void flush() {
+        if (buf_.length()) sServer.sendContent(buf_);
+        buf_ = "";
+    }
+    String buf_;
+};
+
+static void appendPrefixHex(String &out, const uint8_t *p, int n) {
+    char hx[3];
+    for (int i = 0; i < n; i++) {
+        snprintf(hx, sizeof hx, "%02x", p[i]);
+        out += hx;
+    }
+}
+
+// "c<channel>" or "d<12 hex digits of the public-key prefix>".
+static bool parseThreadKey(const String &k, McThreadKey &out) {
+    memset(&out, 0, sizeof out);
+    if (k.length() >= 2 && k[0] == 'c') {
+        char *end = nullptr;
+        const long idx = strtol(k.c_str() + 1, &end, 10);
+        ChannelDetails ch;
+        if (!end || *end || idx < 0 || idx >= MESH_CHANNELS) return false;
+        if (!the_mesh.channelAt((int)idx, ch) || !ch.name[0]) return false;
+        out.is_channel = true;
+        out.channel_idx = (uint8_t)idx;
+        return true;
+    }
+    if (k.length() == 13 && k[0] == 'd') {
+        for (int i = 0; i < 6; i++) {
+            const char pair[3] = {k[1 + i * 2], k[2 + i * 2], 0};
+            if (!isxdigit((unsigned char)pair[0]) || !isxdigit((unsigned char)pair[1])) return false;
+            out.pub_prefix[i] = (uint8_t)strtoul(pair, nullptr, 16);
+        }
+        out.is_channel = false;
+        return true;
+    }
+    return false;
+}
+
+static void appendFloat(String &out, float v, int decimals) {
+    char b[16];
+    snprintf(b, sizeof b, "%.*f", decimals, isfinite(v) ? (double)v : 0.0);
+    out += b;
+}
+
+static void appendChart(String &out, const char *name, int which) {
+    float v[64];
+    const int n = sHooks.chartSnapshot ? sHooks.chartSnapshot(which, v, 64) : 0;
+    out += ",\"";
+    out += name;
+    out += "\":[";
+    for (int i = 0; i < n; i++) {
+        if (i) out += ',';
+        appendFloat(out, v[i], 1);
+    }
+    out += ']';
+}
+
+struct HeardRow {
+    char name[32];
+    uint8_t type;
+    uint8_t hops;
+    bool added;
+    uint32_t lastmod;
+};
+
+static void considerHeard(HeardRow *rows, int &n, int cap, const ContactInfo &c, bool added) {
+    if (!c.lastmod) return;
+    int at = n;
+    while (at > 0 && rows[at - 1].lastmod < c.lastmod) at--;
+    if (at >= cap) return;
+    if (n < cap) n++;
+    memmove(&rows[at + 1], &rows[at], sizeof(HeardRow) * (n - 1 - at));
+    snprintf(rows[at].name, sizeof rows[at].name, "%s", c.name);
+    rows[at].type = c.type;
+    rows[at].hops = c.out_path_len;
+    rows[at].added = added;
+    rows[at].lastmod = c.lastmod;
+}
+
+static void handleApiLive() {
+    if (!apiAllowed(false)) return;
+    McRadioStats s;
+    the_mesh.radioStats(s);
+    String j;
+    j.reserve(2600);
+    char b[200];
+    snprintf(b, sizeof b,
+             "{\"s\":{\"rx\":%lu,\"tx\":%lu,\"err\":%lu,\"frx\":%lu,\"drx\":%lu,\"ftx\":%lu,"
+             "\"dtx\":%lu,\"nf\":%d,\"txair\":%lu,\"rxair\":%lu,\"rssi\":",
+             (unsigned long)s.pktsRecv, (unsigned long)s.pktsSent, (unsigned long)s.recvErrors,
+             (unsigned long)s.recvFlood, (unsigned long)s.recvDirect, (unsigned long)s.sentFlood,
+             (unsigned long)s.sentDirect, (int)s.noiseFloor, (unsigned long)s.txAirMs,
+             (unsigned long)s.rxAirMs);
+    j += b;
+    appendFloat(j, s.lastRssi, 0);
+    j += ",\"snr\":";
+    appendFloat(j, s.lastSnr, 2);
+    j += '}';
+    appendChart(j, "ch", WEBCFG_CHART_CHUTIL);
+    appendChart(j, "air", WEBCFG_CHART_AIRTX);
+    appendChart(j, "snr", WEBCFG_CHART_SNR);
+    appendChart(j, "rssi", WEBCFG_CHART_RSSI);
+
+    static constexpr int kHeardMax = 15;
+    HeardRow rows[kHeardMax];
+    int n = 0;
+    ContactInfo c;
+    for (int i = 0, cnt = the_mesh.contactCount(); i < cnt; i++) {
+        if (the_mesh.contactAt(i, c)) considerHeard(rows, n, kHeardMax, c, true);
+    }
+    for (int i = 0, cnt = the_mesh.heardCount(); i < cnt; i++) {
+        if (the_mesh.heardAt(i, c)) considerHeard(rows, n, kHeardMax, c, false);
+    }
+    const uint32_t now = the_mesh.rtcNow();
+    j += ",\"h\":[";
+    for (int i = 0; i < n; i++) {
+        if (i) j += ',';
+        j += "{\"n\":";
+        appendJsonStr(j, rows[i].name);
+        snprintf(b, sizeof b, ",\"t\":%u,\"hp\":%d,\"a\":%d,\"ago\":%ld}", rows[i].type,
+                 rows[i].hops == 0xFF ? -1 : (int)rows[i].hops, rows[i].added ? 1 : 0,
+                 now >= rows[i].lastmod ? (long)(now - rows[i].lastmod) : -1L);
+        j += b;
+    }
+    j += "]}";
+    sendJson(j);
+}
+
+static void handleApiThreads() {
+    if (!apiAllowed(false)) return;
+    String j = "[";
+    bool first = true;
+    char b[48];
+    for (int i = 0; i < MESH_CHANNELS; i++) {
+        ChannelDetails ch;
+        if (!the_mesh.channelAt(i, ch) || !ch.name[0]) continue;
+        McThreadKey k = {};
+        k.is_channel = true;
+        k.channel_idx = (uint8_t)i;
+        snprintf(b, sizeof b, "%s{\"k\":\"c%d\",\"c\":1,\"u\":%d,\"n\":", first ? "" : ",", i,
+                 the_mesh.unread(k));
+        j += b;
+        appendJsonStr(j, ch.name);
+        j += '}';
+        first = false;
+    }
+    static constexpr int kDmMax = 48;
+    McThreadKey *dms = (McThreadKey *)malloc(sizeof(McThreadKey) * kDmMax);
+    const int nd = dms ? the_mesh.dmThreads(dms, kDmMax) : 0;
+    for (int i = 0; i < nd; i++) {
+        ContactInfo c;
+        const bool known = the_mesh.contactByPrefix(dms[i].pub_prefix, c);
+        j += first ? "{\"k\":\"d" : ",{\"k\":\"d";
+        appendPrefixHex(j, dms[i].pub_prefix, 6);
+        snprintf(b, sizeof b, "\",\"c\":0,\"u\":%d,\"n\":", the_mesh.unread(dms[i]));
+        j += b;
+        if (known) {
+            appendJsonStr(j, c.name);
+        } else {
+            j += "\"";
+            appendPrefixHex(j, dms[i].pub_prefix, 6);
+            j += "\"";
+        }
+        j += '}';
+        first = false;
+    }
+    free(dms);
+    j += ']';
+    sendJson(j);
+}
+
+static void handleApiMsgs() {
+    if (!apiAllowed(false)) return;
+    McThreadKey k;
+    if (!parseThreadKey(sServer.arg("k"), k)) {
+        sServer.send(400, "text/plain", "Unknown conversation.");
+        return;
+    }
+    static constexpr int kMsgMax = 100;
+    const int count = the_mesh.msgCount(k);
+    const int from = count > kMsgMax ? count - kMsgMax : 0;
+    JsonStream js;
+    char b[96];
+    snprintf(b, sizeof b, "{\"cap\":%u,\"m\":[",
+             (unsigned)(k.is_channel ? the_mesh.channelTextCap() : the_mesh.directTextCap()));
+    js.out() += b;
+    McMsg m;
+    bool first = true;
+    for (int i = from; i < count; i++) {
+        if (!the_mesh.msgAt(k, i, m)) continue;
+        m.sender[sizeof m.sender - 1] = '\0';
+        m.text[sizeof m.text - 1] = '\0';
+        snprintf(b, sizeof b, "%s{\"ts\":%lu,\"q\":%lu,\"o\":%d,\"a\":%d,\"h\":%d,\"s\":", first ? "" : ",",
+                 (unsigned long)m.ts, (unsigned long)m.seq, m.outgoing ? 1 : 0, (int)m.ack,
+                 m.hops == 0xFF ? -1 : (int)m.hops);
+        js.out() += b;
+        appendJsonStr(js.out(), m.sender);
+        js.out() += ",\"t\":";
+        appendJsonStr(js.out(), m.text);
+        js.out() += '}';
+        first = false;
+        js.maybeFlush();
+    }
+    js.out() += "]}";
+    js.end();
+    // Reading it here counts as reading it on the device.
+    the_mesh.markRead(k);
+}
+
+static void handleApiSend() {
+    if (!apiAllowed(true)) return;
+    McThreadKey k;
+    if (!parseThreadKey(sServer.arg("k"), k)) {
+        sServer.send(400, "text/plain", "Unknown conversation.");
+        return;
+    }
+    String text = sServer.arg("t");
+    text.trim();
+    const size_t cap = k.is_channel ? the_mesh.channelTextCap() : the_mesh.directTextCap();
+    if (text.isEmpty() || text.length() > cap) {
+        sServer.send(400, "text/plain", "The message is empty or too long.");
+        return;
+    }
+    bool sent;
+    if (k.is_channel) {
+        sent = the_mesh.sendChannelText(k.channel_idx, text.c_str());
+    } else {
+        ContactInfo c;
+        if (!the_mesh.contactByPrefix(k.pub_prefix, c)) {
+            sServer.send(400, "text/plain", "That contact is gone.");
+            return;
+        }
+        sent = c.type == MC_TYPE_ROOM ? the_mesh.sendRoomPost(k.pub_prefix, text.c_str())
+                                      : the_mesh.sendDirectText(k.pub_prefix, text.c_str());
+    }
+    if (!sent) {
+        sServer.send(500, "text/plain", "The radio could not send it.");
+        return;
+    }
+    sendJson("{\"ok\":1}");
+}
+
+static void appendNode(String &out, const ContactInfo &c, bool added, uint32_t now) {
+    out += "{\"k\":\"";
+    appendPrefixHex(out, c.id.pub_key, 6);
+    out += "\",\"n\":";
+    appendJsonStr(out, c.name);
+    char b[128];
+    snprintf(b, sizeof b, ",\"t\":%u,\"f\":%d,\"a\":%d,\"hp\":%d,\"lat\":%ld,\"lon\":%ld,\"ago\":",
+             c.type, (c.flags & 0x01) ? 1 : 0, added ? 1 : 0,
+             c.out_path_len == 0xFF ? -1 : (int)c.out_path_len, (long)c.gps_lat, (long)c.gps_lon);
+    out += b;
+    if (c.lastmod && now >= c.lastmod) out += String((unsigned long)(now - c.lastmod));
+    else                               out += "null";
+    out += '}';
+}
+
+static void handleApiNodes() {
+    if (!apiAllowed(false)) return;
+    JsonStream js;
+    int32_t lat = 0, lon = 0;
+    const bool hasSelf = the_mesh.selfPosition(lat, lon);
+    char b[64];
+    snprintf(b, sizeof b, "{\"self\":{\"lat\":%ld,\"lon\":%ld},\"c\":[", hasSelf ? (long)lat : 0L,
+             hasSelf ? (long)lon : 0L);
+    js.out() += b;
+    const uint32_t now = the_mesh.rtcNow();
+    ContactInfo c;
+    bool first = true;
+    for (int i = 0, n = the_mesh.contactCount(); i < n; i++) {
+        if (!the_mesh.contactAt(i, c)) continue;
+        if (!first) js.out() += ',';
+        appendNode(js.out(), c, true, now);
+        first = false;
+        js.maybeFlush();
+    }
+    js.out() += "],\"h\":[";
+    first = true;
+    for (int i = 0, n = the_mesh.heardCount(); i < n; i++) {
+        if (!the_mesh.heardAt(i, c)) continue;
+        if (!first) js.out() += ',';
+        appendNode(js.out(), c, false, now);
+        first = false;
+        js.maybeFlush();
+    }
+    js.out() += "]}";
+    js.end();
+}
+
+static void handleApiAdvert() {
+    if (!apiAllowed(true)) return;
+    const bool flood = sServer.arg("f") == "1";
+    if (!the_mesh.sendAdvert(flood)) {
+        sServer.send(500, "text/plain", "The radio could not send it.");
+        return;
+    }
+    sendJson("{\"ok\":1}");
+}
+
+static void handleApiDiscoverStart() {
+    if (!apiAllowed(true)) return;
+    if (!the_mesh.startDiscovery()) {
+        sServer.send(500, "text/plain", "The radio is not ready.");
+        return;
+    }
+    sendJson("{\"ok\":1}");
+}
+
+static void handleApiDiscover() {
+    if (!apiAllowed(false)) return;
+    String j = "{\"r\":[";
+    McDiscovered d;
+    char b[64];
+    bool first = true;
+    for (int i = 0, n = the_mesh.discoveredCount(); i < n; i++) {
+        if (!the_mesh.discoveredAt(i, d)) continue;
+        if (!first) j += ',';
+        first = false;
+        j += "{\"k\":\"";
+        appendPrefixHex(j, d.prefix, 6);
+        j += "\",\"n\":";
+        ContactInfo c;
+        appendJsonStr(j, the_mesh.contactByPrefix(d.prefix, c) ? c.name : "");
+        snprintf(b, sizeof b, ",\"t\":%u,\"them\":%.2f,\"us\":%.2f}", d.type, d.snrThemX4 / 4.0,
+                 d.snrUsX4 / 4.0);
+        j += b;
+    }
+    j += "]}";
+    sendJson(j);
+}
+
+static uint32_t sRebootAtMs = 0;
+
+static void handleApiReboot() {
+    if (!apiAllowed(true)) return;
+    sendJson("{\"ok\":1}");
+    // From webCfgLoop(), once this answer has gone out.
+    sRebootAtMs = millis() + 500;
+    if (!sRebootAtMs) sRebootAtMs = 1;
 }
 
 static void handleNotFound() {
@@ -770,6 +1429,21 @@ bool webCfgStart(bool apMode) {
     sServer.on("/", HTTP_GET, handleRoot);
     sServer.on("/save", HTTP_POST, handleSave);
     sServer.on("/approve", HTTP_GET, handleApprove);
+    sServer.on("/app.css", HTTP_GET, handleCss);
+    sServer.on("/app.js", HTTP_GET, handleJs);
+    sServer.on("/api/live", HTTP_GET, handleApiLive);
+    sServer.on("/api/threads", HTTP_GET, handleApiThreads);
+    sServer.on("/api/msgs", HTTP_GET, handleApiMsgs);
+    sServer.on("/api/send", HTTP_POST, handleApiSend);
+    sServer.on("/api/nodes", HTTP_GET, handleApiNodes);
+    sServer.on("/api/advert", HTTP_POST, handleApiAdvert);
+    sServer.on("/api/discover", HTTP_GET, handleApiDiscover);
+    sServer.on("/api/discover", HTTP_POST, handleApiDiscoverStart);
+    sServer.on("/api/reboot", HTTP_POST, handleApiReboot);
+    if (!sCssHash) {
+        sCssHash = webAssetHash(kAppCss);
+        sJsHash = webAssetHash(kAppJs);
+    }
     sServer.onNotFound(handleNotFound);
     static const char *kHeaders[] = {"Cookie"};
     sServer.collectHeaders(kHeaders, 1);
@@ -804,6 +1478,13 @@ void webCfgStop() {
 void webCfgLoop() {
     if (!sRunning) return;
     sServer.handleClient();
+    if (sRebootAtMs && (int32_t)(millis() - sRebootAtMs) >= 0) {
+        Serial.println("[webcfg] restart asked for");
+        flushPersistentState();
+        the_mesh.saveNow();
+        delay(100);
+        ESP.restart();
+    }
     if (sPending.active) {
         const uint32_t now = millis();
         if (sPending.decision == WEBCFG_PENDING) {

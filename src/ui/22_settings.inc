@@ -1094,6 +1094,49 @@ static void webHookGpsChanged(bool on) {
     refreshCfgRows();
 }
 
+static bool webHookThemeColors(WebThemeColors *out) {
+    if (!out || s_appliedUiTheme == 0xFF) return false;
+    out->bg = s_ui.bgMain;
+    out->panel = s_ui.panelBg;
+    out->panelAlt = s_ui.panelAlt;
+    out->panelStrong = s_ui.panelStrong;
+    out->divider = s_ui.divider;
+    out->dividerHi = s_ui.dividerHi;
+    out->inputBg = s_ui.inputBg;
+    out->accent = s_ui.accent;
+    out->text = s_ui.textMain;
+    out->textDim = s_ui.textDim;
+    out->onAccent = s_ui.textOnAccent;
+    out->good = s_ui.battGood;
+    out->warn = s_ui.battWarn;
+    out->bad = s_ui.battBad;
+    out->isLight = (s_cfg.uiMode == UI_MODE_LIGHT);
+    return true;
+}
+
+// The rebuild runs from loop() and repaints in the new palette; Settings is
+// put back if it was open.
+static void webHookThemeChanged() {
+    applyUiThemePalette();
+    scheduleUiRebuild(s_cfgModal != nullptr);
+}
+
+static int webHookChartSnapshot(int which, float *out, int cap) {
+    const ChartHist *h = nullptr;
+    switch (which) {
+        case WEBCFG_CHART_CHUTIL: h = &s_chUtilHist; break;
+        case WEBCFG_CHART_AIRTX:  h = &s_airUtilHist; break;
+        case WEBCFG_CHART_SNR:    h = &s_snrHist; break;
+        case WEBCFG_CHART_RSSI:   h = &s_rssiHist; break;
+        default: return 0;
+    }
+    if (!out || cap <= 0) return 0;
+    const int n = h->count < cap ? h->count : cap;
+    const int skip = h->count - n;   // keep the newest
+    for (int i = 0; i < n; i++) out[i] = h->v[(h->head + skip + i) % ChartHist::CAP];
+    return n;
+}
+
 static void showWebCfgInfo() {
     char url[40];
     webCfgUrl(url, sizeof url);
@@ -1159,6 +1202,9 @@ static void startWebCfg() {
     hooks.gpsChanged = webHookGpsChanged;
     hooks.approvalRequested = webHookApprovalRequested;
     hooks.approvalEnded = webHookApprovalEnded;
+    hooks.themeColors = webHookThemeColors;
+    hooks.themeChanged = webHookThemeChanged;
+    hooks.chartSnapshot = webHookChartSnapshot;
     webCfgSetHooks(hooks);
     // The station when there is one to join; the device's own hotspot when
     // there is not, or when it was asked for.

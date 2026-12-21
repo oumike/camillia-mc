@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Web config: the device's settings as a page in a browser.
-// Adapted from camillia-mt's web_config (same author, GPL-3.0), cut down to
-// the fields the on-device Settings screen has: node name, radio, location,
-// Wi-Fi and display. The private key is never offered over the web.
+// Adapted from camillia-mt's web_config (same author, GPL-3.0): a themed page
+// with a rail -- Config (every MeshCore setting, Wi-Fi, display, theme), Live
+// (radio stats and charts), Chat, Nodes (list and map) and Utilities (advert,
+// discovery, reboot). The private key is never offered over the web.
 //
 // Runs on loopTask: webCfgLoop() is pumped from loop(), so every handler runs
 // there, beside the UI and the mesh, and may call them directly.
@@ -15,6 +16,8 @@
 
 #include <stddef.h>
 #include <stdint.h>
+
+#include "web_theme.h"
 
 // What the page changes outside McMesh and s_cfg, supplied by the UI.
 struct WebCfgHooks {
@@ -31,6 +34,21 @@ struct WebCfgHooks {
     void (*approvalRequested)(const char *ip) = nullptr;
     // The request was dropped (timed out, or web config stopped): close it.
     void (*approvalEnded)() = nullptr;
+    // The palette in use, for the page to wear; false before one is applied.
+    bool (*themeColors)(WebThemeColors *out) = nullptr;
+    // s_cfg.uiTheme / uiMode changed: apply the palette and redraw.
+    void (*themeChanged)() = nullptr;
+    // One of the Tools charts' sample history (WEBCFG_CHART_*), oldest first.
+    // Returns how many samples were written (at most cap).
+    int (*chartSnapshot)(int which, float *out, int cap) = nullptr;
+};
+
+enum : int {
+    WEBCFG_CHART_CHUTIL = 0,
+    WEBCFG_CHART_AIRTX,
+    WEBCFG_CHART_SNR,
+    WEBCFG_CHART_RSSI,
+    WEBCFG_CHART_COUNT,
 };
 
 enum WebCfgDecision : uint8_t {
