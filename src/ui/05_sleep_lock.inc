@@ -1564,7 +1564,7 @@ static bool chatScreenIsForeground() {
     if (s_homeDash) return false;
     return !s_cfgModal && !s_dmModal && !s_nodesModal && !s_liveModal
         && !s_composeModal && !s_emojiPickerModal && !s_legendModal
-        && !s_channelActionsModal && !s_liveToolsModal
+        && !s_channelActionsModal && !s_liveToolsModal && !s_srvAdminModal
         && !s_releaseNotesModal && !s_sysStatsModal
         && !s_nodeInfoModal && !s_cfgActionMsgModal && !s_pickMenuModal
 #if HAS_MESSAGE_ACTIONS

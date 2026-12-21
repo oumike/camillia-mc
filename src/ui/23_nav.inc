@@ -16,7 +16,7 @@ static bool prepareGlobalNavigation() {
     // they opened and reappear when it closed.
     closeHomeDashboard();
     closeSysStatsModal();
-    mcPendingCloseAll();
+    mcScreensCloseAll();
     setChannelDropdownVisible(false);
     return true;
 }

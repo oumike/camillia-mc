@@ -4,7 +4,7 @@
 // battery, node name) over a band of MeshCore status cards. The trackball
 // moves a cursor across the cards and Enter opens what the card is about.
 
-// Defined further down (23_nav.inc / mc_pending.inc).
+// Defined further down (23_nav.inc / 31_repeater_room.inc).
 static void openNavChatShortcut(bool allowChannelList, bool resetChannel);
 static void openNodesModal();
 static void openCfgModal();

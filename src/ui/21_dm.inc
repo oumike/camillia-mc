@@ -445,4 +445,5 @@ static void mcHandleContactEvent(const McEvent &ev) {
 static void refreshContactScreens() {
     if (s_dmModal) refreshDmModal(false);
     if (s_nodesModal) refreshNodesModal(false);
+    refreshServerScreens();
 }

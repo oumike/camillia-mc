@@ -448,6 +448,10 @@ static void pumpKeyboardInput() {
             continue;
         }
 
+        // A one-line text box (a Settings value, a server password) over
+        // whatever screen raised it.
+        if (handleSetTextKey(k)) continue;
+
         if (handleChanCfgKey(k)) continue;
 
         if (s_emojiPickerModal) {
@@ -473,19 +477,14 @@ static void pumpKeyboardInput() {
         // The pick menu sits over whichever screen raised it.
         if (handlePickMenuKey(k)) continue;
         if (handleChannelActionsKey(k)) continue;
+        // The repeater admin screen can sit over Contacts, so it goes first;
+        // DMs opened from Tools or Live sit over those, so they go after.
+        if (s_srvAdminModal && handleServerScreensKey(k)) continue;
         if (handleNodesKey(k)) continue;
         if (handleDmKey(k)) continue;
         if (handleCfgKey(k)) continue;
         if (handleLegendKey(k)) continue;
-
-        // A Task 10 stand-in panel is up: it only closes.
-        if (mcPendingAnyOpen()) {
-            if (isModalCloseKey(k) || k == KEY_ENTER || k == KEY_ROLLER
-                || k == 'h' || k == 'H') {
-                mcPendingCloseAll();
-            }
-            continue;
-        }
+        if (handleServerScreensKey(k)) continue;
 
         if (handleChannelDropdownKey(k, navFromJk)) continue;
 

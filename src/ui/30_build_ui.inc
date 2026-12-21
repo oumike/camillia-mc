@@ -511,7 +511,7 @@ static void buildUi() {
 // cannot tell a stale pointer from a new widget at the same address.
 static void closeAllModalsForRebuild() {
     closeSysStatsModal();
-    mcPendingCloseAll();
+    mcScreensCloseAll();
     closeHomeDashboard();
 
     // Registered dots live in the old tree.

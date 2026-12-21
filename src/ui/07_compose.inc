@@ -69,6 +69,7 @@ static void closeComposePrompt() {
     s_composeTarget = COMPOSE_TARGET_CHANNEL;
     memset(s_composeDmPrefix, 0, sizeof(s_composeDmPrefix));
     s_composeDmName[0] = '\0';
+    s_composeDmType = MC_TYPE_NONE;
     s_composeReplyPacketId = 0;
     s_composeChannelIdx = s_activeChannel;
 }
@@ -398,6 +399,11 @@ static void showTextareaCursor(lv_obj_t *ta) {
 static void composeSetTitle(bool isReply) {
     if (!lvObjValid(s_composeTitle)) return;
     const char *kind = isReply ? TR("Reply") : TR("New Message");
+    if (s_composeTarget == COMPOSE_TARGET_DM && s_composeDmType == MC_TYPE_REPEATER) {
+        kind = TR("Command");
+    } else if (s_composeTarget == COMPOSE_TARGET_DM && s_composeDmType == MC_TYPE_ROOM) {
+        kind = TR("Room post");
+    }
     const char *icon = isReply ? LV_SYMBOL_NEW_LINE : LV_SYMBOL_EDIT;
     char text[80];
     const char *chan = s_composeTarget == COMPOSE_TARGET_DM ? s_composeDmName
@@ -489,6 +495,8 @@ static void openDmComposePrompt(const uint8_t prefix[6], const char *name) {
     s_composeTarget = COMPOSE_TARGET_DM;
     memcpy(s_composeDmPrefix, prefix, sizeof(s_composeDmPrefix));
     snprintf(s_composeDmName, sizeof(s_composeDmName), "%s", name ? name : "");
+    ContactInfo ci;
+    s_composeDmType = the_mesh.contactByPrefix(prefix, ci) ? ci.type : MC_TYPE_NONE;
     composeBuildModal(/*isReply=*/false, nullptr);
 }
 
@@ -675,12 +683,19 @@ static void sendComposeMessage() {
     if (!msg || !msg[0]) return;
 
     if (s_composeTarget == COMPOSE_TARGET_DM) {
-        if (!the_mesh.sendDirectText(s_composeDmPrefix, msg)) {
+        // A repeater reads anything sent to it as a command; a room server
+        // takes plain text as a post.
+        bool sent;
+        if (s_composeDmType == MC_TYPE_REPEATER)  sent = the_mesh.sendCli(s_composeDmPrefix, msg);
+        else if (s_composeDmType == MC_TYPE_ROOM) sent = the_mesh.sendRoomPost(s_composeDmPrefix, msg);
+        else                                      sent = the_mesh.sendDirectText(s_composeDmPrefix, msg);
+        if (!sent) {
             composeShowSendError();
             return;
         }
         closeComposePrompt();
         refreshDmModal(true);
+        refreshServerScreens();
         return;
     }
 

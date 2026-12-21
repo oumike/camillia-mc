@@ -676,8 +676,6 @@ static lv_obj_t *s_nodeInfoModal = nullptr;
 static lv_obj_t *s_msgInfoModal = nullptr;
 #endif
 static lv_obj_t *s_liveModal = nullptr;
-static lv_obj_t *s_liveList = nullptr;
-static uint32_t s_liveClearFlashUntilMs = 0;
 
 // Hidden "system stats" screen: pressing (I) five times in a row on the CFG
 // screen reveals a live CPU/memory readout. Layered over the CFG modal; any
@@ -940,6 +938,7 @@ static ComposeTarget s_composeTarget = COMPOSE_TARGET_CHANNEL;
 // the title.
 static uint8_t s_composeDmPrefix[6] = {0};
 static char s_composeDmName[32] = "";
+static uint8_t s_composeDmType = 0;   // the contact's MC_TYPE_*, for routing
 // The composer's hint line, which a failed send turns into the error.
 static lv_obj_t *s_composeHint = nullptr;
 static lv_obj_t *s_composeTitle = nullptr;
@@ -2287,7 +2286,7 @@ static void cfgShowGrid();
 
 // ── MeshCore screens ─────────────────────────────────────────────────────────
 // Slots and entry points the navigation, sleep and keyboard code names before
-// the files that define them (15_contacts, 10_cfg_channels, mc_pending).
+// the files that define them (15_contacts, 10_cfg_channels, 31_repeater_room).
 static lv_obj_t *s_nodesModal = nullptr;
 static lv_obj_t *s_liveToolsModal = nullptr;
 static lv_obj_t *s_channelActionsModal = nullptr;
@@ -2302,8 +2301,14 @@ static void closePickMenu();
 // Direct-message unread across every contact (21_dm.inc).
 static int  mcDmUnreadCount();
 static void mcHandleContactEvent(const McEvent &ev);
-static bool mcPendingAnyOpen();
-static void mcPendingCloseAll();
+// Repeater and room servers, Tools and Live (31_repeater_room.inc).
+static lv_obj_t *s_srvAdminModal = nullptr;
+static void closeSrvAdmin();
+static void openServerLogin(const uint8_t prefix[6]);
+static bool handleServerScreensKey(int k);
+static void mcHandleServerEvent(const McEvent &ev);
+static void refreshServerScreens();
+static void mcScreensCloseAll();
 static void clearSelectedMsgContext();
 
 // ── MeshCore events ──────────────────────────────────────────────────────────
@@ -2318,6 +2323,7 @@ static bool serviceMcEvents() {
         any = true;
         mcHandleChannelEvent(ev);
         mcHandleContactEvent(ev);
+        mcHandleServerEvent(ev);
     }
     return any;
 }

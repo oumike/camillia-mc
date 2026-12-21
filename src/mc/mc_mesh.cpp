@@ -21,6 +21,11 @@ static constexpr uint32_t kContactsSaveDelayMs = 5000;   // wadamesh LAZY_CONTAC
 static constexpr uint32_t kHistorySaveEveryMs = 60000;
 static constexpr uint16_t kRoomKeepAliveSecs = 128;      // wadamesh ROOM_KEEPALIVE_SECS
 static constexpr uint32_t kResendAfterFailMs = 1000;
+// How long a login or server request waits for its answer: the send's own
+// estimate plus slack, within these bounds.
+static constexpr uint32_t kServerReplySlackMs = 3000;
+static constexpr uint32_t kServerReplyMinMs = 10000;
+static constexpr uint32_t kServerReplyMaxMs = 60000;
 static_assert(MC_TYPE_CHAT == ADV_TYPE_CHAT && MC_TYPE_REPEATER == ADV_TYPE_REPEATER &&
                   MC_TYPE_ROOM == ADV_TYPE_ROOM && MC_TYPE_SENSOR == ADV_TYPE_SENSOR,
               "mc_contact_util types drifted from meshcomod");
@@ -49,6 +54,13 @@ static void post(McEvt type, const McThreadKey& key, uint32_t seq = 0, int32_t a
 }
 
 static void post(McEvt type, int32_t arg = 0) { post(type, McThreadKey{}, 0, arg); }
+
+static uint32_t serverReplyWaitMs(uint32_t est_timeout) {
+  uint32_t w = est_timeout + kServerReplySlackMs;
+  if (w < kServerReplyMinMs) w = kServerReplyMinMs;
+  if (w > kServerReplyMaxMs) w = kServerReplyMaxMs;
+  return w;
+}
 
 McMesh::McMesh(mesh::Radio& radio, mesh::MillisecondClock& ms, mesh::RNG& rng,
                mesh::RTCClock& rtc, mesh::PacketManager& mgr, mesh::MeshTables& tables)
@@ -105,6 +117,7 @@ void McMesh::loop() {
   Lock lock(mu_);
   BaseChatMesh::loop();
   resendDue();
+  expireServerWaits();
 
   uint32_t now = nowMs();
   if (contacts_save_at_ && (int32_t)(now - contacts_save_at_) >= 0) {
@@ -369,7 +382,88 @@ bool McMesh::login(const uint8_t pub_prefix[6], const char* password) {
   uint32_t timeout = 0;
   if (sendLogin(*c, password ? password : "", timeout) == MSG_SEND_FAILED) return false;
   memcpy(&pending_login_, c->id.pub_key, 4);
+  memcpy(pending_login_key_, c->id.pub_key, 6);
+  login_deadline_ = nowMs() + serverReplyWaitMs(timeout);
   return true;
+}
+
+bool McMesh::sendCli(const uint8_t pub_prefix[6], const char* cmd) {
+  Lock lock(mu_);
+  ContactInfo* c = lookupContactByPubKey(pub_prefix, 6);
+  if (!c || !cmd || !*cmd) return false;
+
+  McMsg m{};
+  m.ts = getRTCClock()->getCurrentTimeUnique();
+  m.outgoing = true;
+  m.ack = McAck::None;  // servers answer CLI data with a reply, not an ACK
+  snprintf(m.sender, sizeof m.sender, "%s", prefs_.node_name);
+  size_t len = mcUtf8Cap(cmd, MAX_TEXT_LEN);
+  memcpy(m.text, cmd, len);
+  m.text[len] = '\0';
+
+  uint32_t est = 0;
+  if (sendCommandData(*c, m.ts, 0, TXT_TYPE_CLI_DATA, m.text, est) == MSG_SEND_FAILED) return false;
+  McThreadKey key = dmKey(c->id.pub_key);
+  uint32_t seq = store_.add(key, m);
+  store_.markRead(key);
+  post(McEvt::MsgAdded, key, seq);
+  return true;
+}
+
+bool McMesh::sendRoomPost(const uint8_t pub_prefix[6], const char* text) {
+  Lock lock(mu_);
+  ContactInfo* c = lookupContactByPubKey(pub_prefix, 6);
+  if (!c || c->type != ADV_TYPE_ROOM) return false;
+  // As companion_radio does: a plain text message, ACKed and retried like a DM.
+  return sendDirectText(pub_prefix, text);
+}
+
+bool McMesh::startServerRequest(const uint8_t pub_prefix[6], McReq kind, const uint8_t* data, uint8_t len) {
+  ContactInfo* c = lookupContactByPubKey(pub_prefix, 6);
+  if (!c) return false;
+  uint32_t tag = 0, est = 0;
+  const int r = len == 1 ? sendRequest(*c, data[0], tag, est) : sendRequest(*c, data, len, tag, est);
+  if (r == MSG_SEND_FAILED) return false;
+  req_kind_ = kind;
+  req_tag_ = tag;
+  memcpy(req_key_, c->id.pub_key, 6);
+  req_deadline_ = nowMs() + serverReplyWaitMs(est);
+  return true;
+}
+
+bool McMesh::requestStatus(const uint8_t pub_prefix[6]) {
+  Lock lock(mu_);
+  const uint8_t req = MC_REQ_GET_STATUS;
+  return startServerRequest(pub_prefix, McReq::Status, &req, 1);
+}
+
+bool McMesh::requestNeighbours(const uint8_t pub_prefix[6], uint8_t count, uint8_t prefix_len) {
+  Lock lock(mu_);
+  uint8_t req[11];
+  const uint8_t len = mcBuildNeighboursReq(req, count, 0, prefix_len, getRNG()->nextInt(0, 0x7FFFFFFF));
+  return startServerRequest(pub_prefix, McReq::Neighbours, req, len);
+}
+
+size_t McMesh::serverReply(const uint8_t pub_prefix[6], McReq kind, uint8_t* out, size_t cap) {
+  Lock lock(mu_);
+  if (kind != reply_kind_ || memcmp(pub_prefix, reply_key_, 6) != 0 || !out) return 0;
+  const size_t n = reply_len_ < cap ? reply_len_ : cap;
+  memcpy(out, reply_buf_, n);
+  return n;
+}
+
+// No answer in time: the UI hears so, and a late one is ignored.
+void McMesh::expireServerWaits() {
+  const uint32_t now = nowMs();
+  if (pending_login_ && (int32_t)(now - login_deadline_) >= 0) {
+    pending_login_ = 0;
+    post(McEvt::LoginResult, dmKey(pending_login_key_), 0, 0);
+  }
+  if (req_kind_ != McReq::None && (int32_t)(now - req_deadline_) >= 0) {
+    const McReq kind = req_kind_;
+    req_kind_ = McReq::None;
+    post(McEvt::ServerReply, dmKey(req_key_), (uint32_t)kind, 0);
+  }
 }
 
 // --- Contacts and channels --------------------------------------------------
@@ -554,7 +648,8 @@ void McMesh::onMessageRecv(const ContactInfo& contact, mesh::Packet* pkt, uint32
   addIncoming(dmKey(contact.id.pub_key), contact.name, sender_timestamp, hopsOf(pkt), text);
 }
 
-// Repeater CLI replies. Shown in the repeater's thread until Task 10 gives them a console.
+// CLI replies from a repeater or room server, into its thread (the admin
+// screen draws that thread as its console).
 void McMesh::onCommandDataRecv(const ContactInfo& contact, mesh::Packet* pkt, uint32_t sender_timestamp, const char* text) {
   addIncoming(dmKey(contact.id.pub_key), contact.name, sender_timestamp, hopsOf(pkt), text);
 }
@@ -603,13 +698,27 @@ uint8_t McMesh::onContactRequest(const ContactInfo&, uint32_t, const uint8_t*, u
 
 void McMesh::onContactResponse(const ContactInfo& contact, const uint8_t* data, uint8_t len) {
   if (!data || len < 5) return;
+  // A request's answer reflects its tag; a login answer starts with the
+  // server's clock instead, so the tag is checked first.
+  uint32_t tag;
+  memcpy(&tag, data, 4);
+  if (req_kind_ != McReq::None && tag == req_tag_ && memcmp(req_key_, contact.id.pub_key, 6) == 0) {
+    reply_kind_ = req_kind_;
+    req_kind_ = McReq::None;
+    memcpy(reply_key_, req_key_, 6);
+    reply_len_ = (uint8_t)(len - 4 < (int)sizeof reply_buf_ ? len - 4 : sizeof reply_buf_);
+    memcpy(reply_buf_, data + 4, reply_len_);
+    post(McEvt::ServerReply, dmKey(contact.id.pub_key), (uint32_t)reply_kind_, 1);
+    return;
+  }
   if (!pending_login_ || memcmp(&pending_login_, contact.id.pub_key, 4) != 0) return;
   pending_login_ = 0;
-  bool ok = false;
+  bool ok = false, admin = false;
   if (len >= 6 && memcmp(&data[4], "OK", 2) == 0) {
-    ok = true;  // legacy repeater
+    ok = admin = true;  // legacy repeater: admin was the only login
   } else if (data[4] == RESP_SERVER_LOGIN_OK) {
     ok = true;
+    admin = len >= 7 && data[6] != 0;
     uint16_t keep_alive_secs = len >= 6 ? (uint16_t)data[5] * 16 : 0;
     if (keep_alive_secs > 0) {
       startConnection(contact, keep_alive_secs);
@@ -618,7 +727,7 @@ void McMesh::onContactResponse(const ContactInfo& contact, const uint8_t* data, 
       startConnection(contact, kRoomKeepAliveSecs);
     }
   }
-  post(McEvt::LoginResult, dmKey(contact.id.pub_key), 0, ok ? 1 : 0);
+  post(McEvt::LoginResult, dmKey(contact.id.pub_key), 0, (ok ? 1 : 0) | (admin ? 2 : 0));
 }
 
 // The mesh object is large (the contact sort array lives inside it), so it goes

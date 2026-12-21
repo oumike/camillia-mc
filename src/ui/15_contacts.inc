@@ -274,8 +274,11 @@ enum : int {
     CONTACT_ACTION_FAV,
     CONTACT_ACTION_LOCATE,
     CONTACT_ACTION_DELETE,
+    CONTACT_ACTION_LOGIN,   // repeaters and room servers only
     CONTACT_ACTION_COUNT
 };
+// What each row of the open action menu does; the menu differs by type.
+static int s_contactActionMap[CONTACT_ACTION_COUNT];
 
 static void contactShowPath(const uint8_t prefix[6]) {
     ContactInfo ci;
@@ -335,6 +338,9 @@ static void contactRunAction(int action) {
                                           TR("Locate"));
             }
             break;
+        case CONTACT_ACTION_LOGIN:
+            openServerLogin(s_contactActionPrefix);
+            break;
         case CONTACT_ACTION_DELETE: {
             static char title[64];
             snprintf(title, sizeof(title), "%s\n%s", TR("Delete contact?"), ci.name);
@@ -349,6 +355,10 @@ static void contactRunAction(int action) {
     }
 }
 
+static void onContactActionPicked(int idx) {
+    if (idx >= 0 && idx < CONTACT_ACTION_COUNT) contactRunAction(s_contactActionMap[idx]);
+}
+
 static void openContactActions() {
     const ContactRow *r = selectedContactRow();
     if (!r) return;
@@ -356,13 +366,25 @@ static void openContactActions() {
     static char title[48];
     snprintf(title, sizeof(title), "%s", r->name[0] ? r->name : "?");
     static const char *labels[CONTACT_ACTION_COUNT];
-    labels[CONTACT_ACTION_DM] = TR("(D)irect message");
-    labels[CONTACT_ACTION_PATH] = TR("Show (p)ath");
-    labels[CONTACT_ACTION_RESET] = TR("(R)eset path");
-    labels[CONTACT_ACTION_FAV] = (r->flags & 0x01) ? TR("Un(f)avourite") : TR("(F)avourite");
-    labels[CONTACT_ACTION_LOCATE] = TR("(L)ocate");
-    labels[CONTACT_ACTION_DELETE] = TR("(X) Delete");
-    openPickMenu(title, labels, CONTACT_ACTION_COUNT, "dprflx", contactRunAction);
+    static char keys[CONTACT_ACTION_COUNT + 1];
+    int n = 0;
+    auto add = [&](int action, const char *label, char key) {
+        s_contactActionMap[n] = action;
+        labels[n] = label;
+        keys[n++] = key;
+    };
+    const bool server = r->type == MC_TYPE_REPEATER || r->type == MC_TYPE_ROOM;
+    if (server) add(CONTACT_ACTION_LOGIN, TR("Log (i)n"), 'i');
+    add(CONTACT_ACTION_DM, r->type == MC_TYPE_REPEATER ? TR("(D) Command line")
+                       : r->type == MC_TYPE_ROOM       ? TR("(D) Room posts")
+                                                       : TR("(D)irect message"), 'd');
+    add(CONTACT_ACTION_PATH, TR("Show (p)ath"), 'p');
+    add(CONTACT_ACTION_RESET, TR("(R)eset path"), 'r');
+    add(CONTACT_ACTION_FAV, (r->flags & 0x01) ? TR("Un(f)avourite") : TR("(F)avourite"), 'f');
+    add(CONTACT_ACTION_LOCATE, TR("(L)ocate"), 'l');
+    add(CONTACT_ACTION_DELETE, TR("(X) Delete"), 'x');
+    keys[n] = '\0';
+    openPickMenu(title, labels, n, keys, onContactActionPicked);
 }
 
 static void onContactRowPressed(lv_event_t *e) {
@@ -522,6 +544,11 @@ static bool handleNodesKey(int k) {
             case 'f': case 'F': contactRunAction(CONTACT_ACTION_FAV); break;
             case 'l': case 'L': contactRunAction(CONTACT_ACTION_LOCATE); break;
             case 'x': case 'X': contactRunAction(CONTACT_ACTION_DELETE); break;
+            case 'i': case 'I':
+                if (r->type == MC_TYPE_REPEATER || r->type == MC_TYPE_ROOM) {
+                    contactRunAction(CONTACT_ACTION_LOGIN);
+                }
+                break;
             default: break;
         }
     }

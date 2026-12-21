@@ -12,6 +12,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
+#include "mc/mc_admin_proto.h"
 #include "mc/mc_contact_util.h"
 #include "mc/mc_datastore.h"
 #include "mc/mc_prefs.h"
@@ -51,7 +52,23 @@ class McMesh : public BaseChatMesh {
   // psk_base64 is a 16- or 32-byte key. A name starting with '#' and no key
   // joins that hashtag channel; an empty name and no key clears the slot.
   bool setChannel(int idx, const char* name, const char* psk_base64);
-  bool login(const uint8_t pub_prefix[6], const char* password);  // repeater / room
+  // Repeater / room. The answer is a LoginResult event: arg bit 0 ok, bit 1
+  // admin. A server says nothing to a wrong password, so no answer within the
+  // reply wait also posts LoginResult failed.
+  bool login(const uint8_t pub_prefix[6], const char* password);
+  // A CLI line to a repeater or room server we are admin on. It is kept in
+  // the contact's DM thread (no ACK) and the reply lands there as a MsgAdded.
+  bool sendCli(const uint8_t pub_prefix[6], const char* cmd);
+  // A post to a room server (a plain DM, ACKed by the room, which does not
+  // echo it back). False for a contact that is not a room.
+  bool sendRoomPost(const uint8_t pub_prefix[6], const char* text);
+  // Status / neighbour list from a repeater or room server. One request is in
+  // flight at a time; a new one replaces it. The answer is a ServerReply
+  // event (seq = McReq, arg 1 answered / 0 no reply); serverReply() then
+  // copies the payload (after the tag) for mc_admin_proto to parse.
+  bool requestStatus(const uint8_t pub_prefix[6]);
+  bool requestNeighbours(const uint8_t pub_prefix[6], uint8_t count, uint8_t prefix_len);
+  size_t serverReply(const uint8_t pub_prefix[6], McReq kind, uint8_t* out, size_t cap);
   // History, read under the mutex (copies out; never a pointer into the ring).
   int msgCount(const McThreadKey& key);
   bool msgAt(const McThreadKey& key, int idx, McMsg& out);
@@ -123,6 +140,8 @@ class McMesh : public BaseChatMesh {
   void saveHistory(bool force);
   void applyRadio();
   int configuredChannelIdx(const mesh::GroupChannel& ch);
+  bool startServerRequest(const uint8_t pub_prefix[6], McReq kind, const uint8_t* data, uint8_t len);
+  void expireServerWaits();
 
   SemaphoreHandle_t mu_;
   McStore store_;
@@ -130,7 +149,17 @@ class McMesh : public BaseChatMesh {
   McPrefs prefs_{};
   bool prefs_loaded_ = false;
   uint8_t* history_buf_ = nullptr;
-  uint32_t pending_login_ = 0;
+  uint32_t pending_login_ = 0;          // first 4 key bytes; 0 = none
+  uint8_t pending_login_key_[6] = {};
+  uint32_t login_deadline_ = 0;
+  McReq req_kind_ = McReq::None;         // the request in flight
+  uint32_t req_tag_ = 0;
+  uint8_t req_key_[6] = {};
+  uint32_t req_deadline_ = 0;
+  McReq reply_kind_ = McReq::None;       // the last answer
+  uint8_t reply_key_[6] = {};
+  uint8_t reply_len_ = 0;
+  uint8_t reply_buf_[MAX_PACKET_PAYLOAD] = {};
   uint32_t contacts_save_at_ = 0;   // 0 = nothing to save
   uint32_t history_saved_at_ = 0;
   int32_t self_lat_ = 0;   // degrees x 1e6; 0/0 = no position

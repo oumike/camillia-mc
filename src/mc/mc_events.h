@@ -12,7 +12,8 @@ enum class McEvt : uint8_t {
   ContactChanged,   // key = the contact's DM key, arg 1 if new
   ContactRemoved,   // key = the evicted contact's DM key
   PathChanged,      // key = the contact's DM key
-  LoginResult,      // key = the server's DM key, arg 1 ok / 0 failed
+  LoginResult,      // key = the server's DM key, arg bit 0 ok, bit 1 admin
+  ServerReply,      // key = the server's DM key, seq = McReq, arg 1 answered / 0 no reply
   ChannelsChanged,
   RadioStatus,      // arg 1 up / 0 failed
 };

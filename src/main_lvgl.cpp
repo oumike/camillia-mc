@@ -72,7 +72,6 @@ LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 // The UI is split into src/ui/*.inc, which are pasted in here in order and
 // compile as this one file: each sees everything declared in the ones above.
 // New code goes in the fragment for its screen, or a new one listed here.
-// mc_pending.inc holds the stand-ins for screens later tasks port.
 #include "ui/01_core.inc"
 #include "ui/02_theme_alerts.inc"
 #include "ui/03_wifi.inc"
@@ -92,7 +91,7 @@ LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 #include "ui/24_keyboard.inc"
 #include "ui/25_time_touch.inc"
 #include "ui/26_header_channels.inc"
-#include "ui/mc_pending.inc"
+#include "ui/31_repeater_room.inc"
 #include "ui/30_build_ui.inc"
 
 void setup() {
