@@ -743,11 +743,11 @@ static void drawBootSplash() {
     drawCentered("Camillia", brandY);
     const int brandCap = max(8, (int)splashDev().fontHeight() - MY_SPLASH_SUBTITLE_GAP_TRIM);
 
-    // "for Meshtastic" underneath (Roboto Medium 14pt).
+    // "for Meshcore" underneath (Roboto Medium 14pt).
     splashDev().setFont(&Roboto_Medium14pt7b);
     splashDev().setTextSize(MY_SPLASH_SUBTITLE_SCALE);
     const int subY = brandY + brandCap;
-    drawCentered("for Meshtastic", subY);
+    drawCentered("for Meshcore", subY);
     splashContentBottom = subY + splashDev().fontHeight();
 
     // Version tucked under the subtitle in a small face. It moved here from the
