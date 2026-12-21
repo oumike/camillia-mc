@@ -1,0 +1,88 @@
+# Building Camillia for Meshcore
+
+Camillia for Meshcore builds with [PlatformIO](https://platformio.org/). Every
+shipping board is listed, one env per line, in [`RELEASE_ENVS`](../RELEASE_ENVS);
+today that is `tdeck` (LilyGo T-Deck Plus). See [HARDWARE.md](HARDWARE.md) for
+the board itself.
+
+## Install PlatformIO
+
+```
+python3 -m pip install --user platformio
+```
+
+or install the PlatformIO extension for VS Code. The first build downloads the
+ESP32 toolchain (`espressif32@7.0.1`, Arduino 2.0.17) and every library in
+`platformio.ini`, including MeshCore from
+[meshcomod](https://github.com/ALLFATHER-BV/meshcomod), pinned to a commit.
+
+## Get the source
+
+```
+git clone https://github.com/oumike/camillia-mc.git
+cd camillia-mc
+```
+
+## Build (no flashing)
+
+```
+pio run -e tdeck
+```
+
+The image lands in `.pio/build/tdeck/firmware.bin`. Pre-build scripts in
+`tools/` regenerate `src/release_notes.h`, `src/i18n_builtin.h` and the app
+version, and patch LovyanGFX's DMA descriptor allocation, as camillia-mt does.
+
+Check how much of the 6.25 MB app slot the image uses:
+
+```
+python3 tools/flash_headroom.py --min-free 65536 --require-all
+```
+
+## Build and flash
+
+Flashing over USB replaces whatever firmware is on the device, including
+Camillia for Meshtastic; switching back means reflashing that one.
+
+```
+pio run -e tdeck -t upload
+pio device monitor -b 115200
+```
+
+On the first boot the device creates a new MeshCore identity and stores it on
+its LittleFS partition, with a copy in NVS. Settings export (Settings → Export)
+can include the private key if you ask for it, so you can move the identity to
+another device.
+
+## Unit tests
+
+Logic that does not need the hardware (message history and ACK states, channel
+keys, contact formatting, map maths, settings text, repeater replies, companion
+frames) has host tests under `test/`:
+
+```
+pio test -e native
+```
+
+## Contributing and CI
+
+[CONTRIBUTING.md](../CONTRIBUTING.md) has the rules. Every push to a pull
+request runs [`.github/workflows/build.yml`](../.github/workflows/build.yml):
+
+- **Contribution guidelines** (PRs only): `python3 tools/pr_guidelines.py BASE
+  HEAD` checks sign-off, SPDX headers on new files and exact dependency
+  versions. Run it locally with `python3 tools/pr_guidelines.py origin/main HEAD`.
+- **Host tests:** `pio test -e native`.
+- **Build:** `python3 tools/i18n_audit.py`, then `pio run` for every env in
+  `RELEASE_ENVS`, then the flash headroom check (fails under 64 KB free).
+
+## Board-specific notes
+
+### LilyGo T-Deck Plus (`tdeck`)
+
+- The TFT, SD card and SX1262 share one SPI bus, all driven from the Arduino
+  loop task.
+- meshcomod ships its own `lv_conf.h`; `platformio.ini` points LVGL at
+  `src/lv_conf.h` by path so ours wins.
+- Screen-off light-sleep naps are disabled while the radio runs, so no packet
+  is missed; idle current is somewhat higher than camillia-mt's.

@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Build
+
+on:
+  push:
+    branches: [ main ]
+    # RELEASE_NOTES.md is deliberately not ignored: the build bakes it into the
+    # firmware (tools/gen_release_notes.py), so editing it changes the image.
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - '.gitignore'
+  pull_request:
+    branches: [ main ]
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+# A breakage check from a clean checkout, not a release gate: a local `pio run`
+# reuses .pio caches and sees untracked files; this job doesn't.
+#
+# This workflow must NOT publish release assets; releases are built, signed and
+# uploaded by a separate workflow, and binaries from here would not match.
+
+jobs:
+  # The CONTRIBUTING.md rules a machine can check: sign-off, SPDX headers on
+  # new source files and exact dependency versions fail the job; untranslated
+  # new strings are warnings.
+  guidelines:
+    name: Contribution guidelines
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check the pull request against CONTRIBUTING.md
+        run: >
+          python3 tools/pr_guidelines.py
+          ${{ github.event.pull_request.base.sha }}
+          ${{ github.event.pull_request.head.sha }}
+
+  host-tests:
+    name: Host tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Python tool tests
+        run: |
+          if ls tests/test_*.py >/dev/null 2>&1; then
+            python3 -m unittest discover -s tests -p 'test_*.py' -v
+          else
+            echo "No Python tests."
+          fi
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Unit tests (pio test -e native)
+        run: pio test -e native
+
+  build:
+    name: PlatformIO build
+    needs: host-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PlatformIO
+        run: pip install platformio esptool
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+
+      # Missing translations are reported; only a translation whose printf
+      # placeholders differ from the English fails.
+      - name: Audit UI translations
+        run: python3 tools/i18n_audit.py
+
+      # One board per line in RELEASE_ENVS. --disable-auto-clean: the first
+      # build generates headers under src/, which changes PlatformIO's source
+      # hash, and without it the next `pio run` would wipe every env's output
+      # before the headroom check below.
+      - name: Build firmware
+        run: |
+          for env in $(grep -v '^\s*\(#\|$\)' RELEASE_ENVS); do
+            echo "::group::pio run -e $env"
+            pio run -e "$env" --disable-auto-clean
+            echo "::endgroup::"
+          done
+
+      # Tightest board first; fails below 64 KB free in the app slot.
+      - name: Flash headroom
+        run: python3 tools/flash_headroom.py --min-free 65536 --require-all
