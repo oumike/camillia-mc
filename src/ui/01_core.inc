@@ -2285,19 +2285,14 @@ static void cfgShowGrid();
 
 #include "../ui_theme_presets.h"   // UiThemePresetLite, kUiThemePresets, rgb565()
 
-// ── Stand-in screens (mc_pending.inc) ────────────────────────────────────────
-// Slots and entry points for the screens later tasks bring back. Declared here
-// because the navigation, sleep and keyboard code above mc_pending.inc names
-// them.
+// ── MeshCore screens ─────────────────────────────────────────────────────────
+// Slots and entry points the navigation, sleep and keyboard code names before
+// the files that define them (15_contacts, 10_cfg_channels, mc_pending).
 static lv_obj_t *s_nodesModal = nullptr;
 static lv_obj_t *s_liveToolsModal = nullptr;
 static lv_obj_t *s_channelActionsModal = nullptr;
 static void openNodesModal();
 static void closeNodesModal();
-static void openCfgModal();
-static void closeCfgModal();
-static void openLegendModal();
-static void closeLegendModal();
 static void openChannelActionsModal();
 static void closeChannelActionsModal();
 // The small pick-one menu (10_cfg_channels.inc) that Send advert and the

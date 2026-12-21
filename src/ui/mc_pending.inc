@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Part of main_lvgl.cpp: temporary stand-ins for the screens later tasks of
-// plan 1 rewire onto MeshCore. Each opener puts up a "coming soon" panel in
-// the slot the real screen will use, so the close/back logic elsewhere keeps
-// working unchanged. Each task deletes the block it replaces.
+// plan 1 rewire onto MeshCore (now only Task 10's tools). Each opener puts up
+// a "coming soon" panel in the slot the real screen will use, so the
+// close/back logic elsewhere keeps working unchanged. mcPendingCloseAll()
+// also closes the ported screens, for the UI rebuild.
 
 static void mcPendingPanelClickCb(lv_event_t *e);
 
@@ -53,24 +54,6 @@ static void mcPendingClose(lv_obj_t *&slot) {
     slot = nullptr;
 }
 
-// ── Task 9: settings, and the help screen that lives under it ────────────────
-static void openCfgModal() {
-    mcPendingOpenPanel(s_cfgModal, TR("Settings"), "Settings (Task 9)");
-}
-static void closeCfgModal() { mcPendingClose(s_cfgModal); }
-static void openLegendModal() {
-    mcPendingOpenPanel(s_legendModal, TR("Help"), "Help (Task 9)");
-}
-static void closeLegendModal() { mcPendingClose(s_legendModal); }
-static void refreshCfgWifiPickerModal() {}
-// Settings' one-line result popup; the low-battery notices use it too.
-static void openCfgActionMessageModal(const char *msg, const char *title) {
-    mcPendingClose(s_cfgActionMsgModal);
-    mcPendingOpenPanel(s_cfgActionMsgModal, title ? title : TR("Notice"),
-                       msg ? msg : "", /*comingSoon=*/false);
-}
-static void closeCfgActionMessageModal() { mcPendingClose(s_cfgActionMsgModal); }
-
 // ── Task 10: tools (repeater and room server admin) ──────────────────────────
 static void openLiveToolsModal() {
     mcPendingOpenPanel(s_liveToolsModal, TR("Tools"), "Repeater and room tools (Task 10)");
@@ -88,9 +71,7 @@ static void closeToolScreens(bool closeLive) {
 
 // ── Shared ───────────────────────────────────────────────────────────────────
 static bool mcPendingAnyOpen() {
-    return lvObjValid(s_cfgModal) || lvObjValid(s_legendModal)
-        || lvObjValid(s_liveToolsModal) || lvObjValid(s_liveModal)
-        || lvObjValid(s_cfgActionMsgModal);
+    return lvObjValid(s_liveToolsModal) || lvObjValid(s_liveModal);
 }
 
 static void mcPendingCloseAll() {

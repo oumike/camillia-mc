@@ -763,6 +763,7 @@ void sdGetProbeStatus(SdProbeStatus &out) {
 // Launcher clears these and nothing else, so a new namespace must be added here.
 static const char *const kCmcNvsNamespaces[] = {
     "cmc",
+    "cmc_id",   // the node identity's NVS copy (mc_datastore)
 };
 
 void cfgFactoryEraseNvs() {

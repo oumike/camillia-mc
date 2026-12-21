@@ -220,7 +220,8 @@ static void commitChanTextModal();
 // A small centred list of choices in the Channel Actions style: Up/Down and
 // Enter, a letter per row, Esc to back out. One open at a time; the choice is
 // handed to onPick after the menu has closed, so onPick may open another.
-static constexpr int kPickMenuMaxRows = 6;
+// Long lists (radio presets, themes, Wi-Fi scans) scroll inside the menu.
+static constexpr int kPickMenuMaxRows = 32;
 static lv_obj_t *s_pickMenuRows[kPickMenuMaxRows] = {};
 static int s_pickMenuCount = 0;
 static int s_pickMenuSel = 0;
@@ -237,6 +238,9 @@ static void closePickMenu() {
 
 static void refreshPickMenuSelection() {
     for (int i = 0; i < s_pickMenuCount; i++) paintPickerRow(s_pickMenuRows[i], i == s_pickMenuSel);
+    if (s_pickMenuSel >= 0 && s_pickMenuSel < s_pickMenuCount && s_pickMenuRows[s_pickMenuSel]) {
+        lv_obj_scroll_to_view(s_pickMenuRows[s_pickMenuSel], LV_ANIM_OFF);
+    }
 }
 
 static void pickMenuActivate(int idx) {
@@ -265,8 +269,10 @@ static void openPickMenu(const char *title, const char *const *labels, int count
     s_pickMenuModal = lv_obj_create(s_rootScreen);
     lv_obj_set_width(s_pickMenuModal, modalW);
     lv_obj_set_height(s_pickMenuModal, LV_SIZE_CONTENT);
+    lv_obj_set_style_max_height(s_pickMenuModal, lv_disp_get_ver_res(NULL) - 12, 0);
     lv_obj_align(s_pickMenuModal, LV_ALIGN_CENTER, 0, 0);
-    lv_obj_clear_flag(s_pickMenuModal, LV_OBJ_FLAG_SCROLLABLE);
+    setupVScroll(s_pickMenuModal);
+    lv_obj_set_scrollbar_mode(s_pickMenuModal, LV_SCROLLBAR_MODE_AUTO);
     lv_obj_set_style_bg_color(s_pickMenuModal, lv_color_hex(0x0E285B), 0);
     lv_obj_set_style_bg_opa(s_pickMenuModal, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(s_pickMenuModal, 1, 0);
@@ -290,7 +296,7 @@ static void openPickMenu(const char *title, const char *const *labels, int count
         lv_obj_t *btn = lv_btn_create(s_pickMenuModal);
         s_pickMenuRows[i] = btn;
         lv_obj_set_width(btn, lv_pct(100));
-        lv_obj_set_height(btn, 30);
+        lv_obj_set_height(btn, count > 6 ? 24 : 30);
         lv_obj_set_style_radius(btn, 4, 0);
         lv_obj_set_style_pad_all(btn, 2, 0);
         lv_obj_set_style_shadow_width(btn, 0, 0);
@@ -298,6 +304,9 @@ static void openPickMenu(const char *title, const char *const *labels, int count
         lv_obj_t *lbl = lv_label_create(btn);
         lv_obj_set_style_text_font(lbl, &lv_font_montserrat_12, 0);
         lv_obj_set_style_text_color(lbl, chanModalRowTextColor(), 0);
+        lv_obj_set_width(lbl, lv_pct(100));
+        lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
+        lv_label_set_long_mode(lbl, LV_LABEL_LONG_DOT);
         lv_label_set_text(lbl, labels[i]);
         lv_obj_center(lbl);
     }

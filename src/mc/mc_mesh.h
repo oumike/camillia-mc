@@ -15,6 +15,7 @@
 #include "mc/mc_contact_util.h"
 #include "mc/mc_datastore.h"
 #include "mc/mc_prefs.h"
+#include "mc/mc_radio.h"
 #include "mc/mc_store.h"
 
 class McMesh : public BaseChatMesh {
@@ -73,6 +74,20 @@ class McMesh : public BaseChatMesh {
   bool setGpsEnabled(bool on);
   // Saves whatever is dirty now; call before a deliberate reboot.
   void saveNow();
+  // LoRa settings. setRadio() refuses anything mcRadioValid() does not take,
+  // then saves and retunes the radio at once.
+  void radioParams(McRadioParams& out);
+  bool setRadio(const McRadioParams& p);
+  // Our advert name: 1..31 bytes, saved, carried by the next advert.
+  bool setNodeName(const char* name);
+  // The private key as mc_datastore stores it (64 or 96 bytes); 0 on failure.
+  size_t exportIdentity(uint8_t* out, size_t cap);
+  // Saves a 64- or 96-byte key as our identity. Used from the next boot: the
+  // running mesh keeps the key it started with, so the caller reboots.
+  bool importIdentity(const uint8_t* key, size_t len);
+  // Deletes our LittleFS files (identity, contacts, channels, history) and
+  // stops saving anything more; the caller erases NVS and reboots.
+  void factoryErase();
 
   static McThreadKey dmKey(const uint8_t* pub_key);
   static McThreadKey channelKey(uint8_t idx);

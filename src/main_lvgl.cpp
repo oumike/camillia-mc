@@ -11,6 +11,9 @@
 #include "soc/gpio_struct.h"  // ::GPIO.pin[n].int_type, saved across light sleep
 #include "config_io.h"
 #include "config_store.h"
+#include "web_config.h"
+#include "mc/mc_cfg_text.h"
+#include "mc/mc_radio.h"
 #include "hal/display.h"
 #include "i18n.h"   // TR(): UI translations (issue #99)
 #include "battery_util.h"
@@ -84,6 +87,7 @@ LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 #include "ui/16_map.inc"
 #include "ui/15_contacts.inc"
 #include "ui/21_dm.inc"
+#include "ui/22_settings.inc"
 #include "ui/23_nav.inc"
 #include "ui/24_keyboard.inc"
 #include "ui/25_time_touch.inc"
@@ -350,6 +354,14 @@ void setup() {
                       running->label, (unsigned)running->address);
     }
     Serial.printf("[cfg] boot load: %s\n", s_cfgLoadReport);
+    // Settings' "Device hotspot" choice outlives a reboot (persistWifiForceAp).
+    {
+        Preferences p;
+        if (p.begin(kCmcNvsNs, /*readOnly=*/true)) {
+            if (p.getBool("wifiForceAp", false)) restoreWifiForceAp();
+            p.end();
+        }
+    }
     Serial.printf("[cfg] live: wifiSsid=\"%s\" override=%d selected=\"%s\"\n",
                   s_cfg.wifiSsid, (int)s_wifiUsingKnownOverride,
                   s_wifiSelectedSsid);
@@ -493,6 +505,7 @@ static void powerHookShedLoads() {
     // down, not settings the user chose — a charge and a reboot restore exactly
     // what they had.
     s_powerWifiHold = true;
+    webCfgStop();
     if (WiFi.getMode() != WIFI_OFF) {
         WiFi.disconnect(true);
         WiFi.mode(WIFI_OFF);
@@ -572,6 +585,8 @@ void loop() {
     // time the screen is off.
     if (s_sysStatsModal) LOOP_PHASE("sysstats", refreshSysStatsModal(false));
     LOOP_PHASE("wifi", serviceWifiStation(now));
+    LOOP_PHASE("webcfg", webCfgLoop());
+    LOOP_PHASE("settings", serviceSettings(now));
     LOOP_PHASE("power", powerMgrService(now));
     LOOP_PHASE("cfgflush", serviceConfigFlush(now));
     // The mesh runs on this task because the radio shares its SPI bus with the

@@ -50,6 +50,21 @@ bool McDataStore::begin() {
   return mounted_;
 }
 
+void McDataStore::eraseAll() {
+  if (!mounted_) return;
+  File dir = LittleFS.open("/cmc");
+  if (!dir || !dir.isDirectory()) return;
+  char paths[16][48];
+  int n = 0;
+  // Collected first: removing while the directory is open skips entries.
+  for (File f = dir.openNextFile(); f && n < 16; f = dir.openNextFile()) {
+    if (!f.isDirectory()) snprintf(paths[n++], sizeof paths[0], "/cmc/%s", f.name());
+    f.close();
+  }
+  dir.close();
+  for (int i = 0; i < n; i++) LittleFS.remove(paths[i]);
+}
+
 size_t McDataStore::readFile(const char* path, uint8_t* buf, size_t cap) {
   if (!mounted_ || !LittleFS.exists(path)) return 0;
   File f = LittleFS.open(path, "r");

@@ -284,6 +284,74 @@ bool McMesh::setGpsEnabled(bool on) {
   return prefs_loaded_ && mcPrefsSave(prefs_);
 }
 
+void McMesh::radioParams(McRadioParams& out) {
+  Lock lock(mu_);
+  out.freq = prefs_.freq;
+  out.bw = prefs_.bw;
+  out.sf = prefs_.sf;
+  out.cr = prefs_.cr;
+  out.tx_power = prefs_.tx_power;
+}
+
+bool McMesh::setRadio(const McRadioParams& p) {
+  if (!mcRadioValid(p)) return false;
+  Lock lock(mu_);
+  if (!prefs_loaded_) return false;
+  prefs_.freq = p.freq;
+  prefs_.bw = p.bw;
+  prefs_.sf = p.sf;
+  prefs_.cr = p.cr;
+  prefs_.tx_power = p.tx_power;
+  bool saved = mcPrefsSave(prefs_);
+  applyRadio();
+  Serial.printf("MC: radio set %.3f MHz bw %.2f sf %u cr %u %d dBm\n", (double)p.freq,
+                (double)p.bw, (unsigned)p.sf, (unsigned)p.cr, (int)p.tx_power);
+  post(McEvt::RadioStatus, 1);
+  return saved;
+}
+
+bool McMesh::setNodeName(const char* name) {
+  if (!name) return false;
+  while (*name == ' ') name++;
+  size_t n = strlen(name);
+  while (n && name[n - 1] == ' ') n--;
+  if (n == 0 || n >= sizeof prefs_.node_name) return false;
+  Lock lock(mu_);
+  if (!prefs_loaded_) return false;
+  memcpy(prefs_.node_name, name, n);
+  prefs_.node_name[n] = '\0';
+  return mcPrefsSave(prefs_);
+}
+
+size_t McMesh::exportIdentity(uint8_t* out, size_t cap) {
+  Lock lock(mu_);
+  mesh::LocalIdentity id = self_id;
+  return id.writeTo(out, cap);
+}
+
+bool McMesh::importIdentity(const uint8_t* key, size_t len) {
+  if (!key || (len != PRV_KEY_SIZE && len != PRV_KEY_SIZE + PUB_KEY_SIZE)) return false;
+  // The public key is derived from the private one rather than trusted from
+  // the file, so a mismatched pair cannot become our identity.
+  mesh::LocalIdentity id;
+  id.readFrom(key, PRV_KEY_SIZE);
+  // 0x00 and 0xFF are reserved path hashes; begin() never picks them either.
+  if (id.pub_key[0] == 0x00 || id.pub_key[0] == 0xFF) return false;
+  Lock lock(mu_);
+  return ds_.saveIdentity(id);
+}
+
+void McMesh::factoryErase() {
+  Lock lock(mu_);
+  prefs_loaded_ = false;
+  contacts_save_at_ = 0;
+  if (history_buf_) {
+    heap_caps_free(history_buf_);
+    history_buf_ = nullptr;
+  }
+  ds_.eraseAll();
+}
+
 bool McMesh::resetPath(const uint8_t pub_prefix[6]) {
   Lock lock(mu_);
   ContactInfo* c = lookupContactByPubKey(pub_prefix, 6);

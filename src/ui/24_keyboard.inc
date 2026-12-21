@@ -311,9 +311,10 @@ static void pumpKeyboardInput() {
         // dropped by the printable-character branch, so those two letters
         // silently cannot be typed — which is exactly what happened to the WiFi
         // password and channel name/PSK fields.
-        // The DM composer is s_composeModal too. The settings fields return
-        // with Task 9, and add themselves here.
-        const bool typingContext = (s_composeModal && !s_emojiPickerModal) || s_chanTextModal;
+        // The DM composer is s_composeModal too; Settings' text box (node name,
+        // frequency, Wi-Fi password) is s_setTextBackdrop.
+        const bool typingContext = (s_composeModal && !s_emojiPickerModal) || s_chanTextModal
+                                   || s_setTextBackdrop;
         // The glance carousel, on every board at once. KEY_PREV_CHAN and
         // KEY_NEXT_CHAN are what the T-Deck trackball's horizontal, the M9 and
         // Mesh Deck d-pads and the Cardputer's arrows already arrive as, so one
@@ -474,8 +475,10 @@ static void pumpKeyboardInput() {
         if (handleChannelActionsKey(k)) continue;
         if (handleNodesKey(k)) continue;
         if (handleDmKey(k)) continue;
+        if (handleCfgKey(k)) continue;
+        if (handleLegendKey(k)) continue;
 
-        // A Task 9-10 stand-in panel is up: it only closes.
+        // A Task 10 stand-in panel is up: it only closes.
         if (mcPendingAnyOpen()) {
             if (isModalCloseKey(k) || k == KEY_ENTER || k == KEY_ROLLER
                 || k == 'h' || k == 'H') {

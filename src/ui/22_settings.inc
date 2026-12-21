@@ -1,0 +1,1581 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Adapted from camillia-mt's Config screen (08_cfg_panel, 09/11 cfg modals,
+// 22_cfg_actions; same author, GPL-3.0), rewritten for MeshCore.
+// Part of main_lvgl.cpp: Settings (radio, node name, Wi-Fi, web config,
+// location, display, export/import, factory reset), the Help screen and the
+// one-line notice popup the rest of the UI raises.
+// Included in order from main_lvgl.cpp as one translation unit; not built on its own.
+
+// ── Notice popup ─────────────────────────────────────────────────────────────
+// A result line over whatever screen raised it; Bksp, Enter or a tap closes it
+// (the s_cfgActionMsgModal arm of the key pump).
+static void closeCfgActionMessageModal() {
+    if (lvObjValid(s_cfgActionMsgBackdrop)) {
+        lv_obj_del(s_cfgActionMsgBackdrop);
+    } else if (lvObjValid(s_cfgActionMsgModal)) {
+        lv_obj_del(s_cfgActionMsgModal);
+    }
+    s_cfgActionMsgBackdrop = nullptr;
+    s_cfgActionMsgModal = nullptr;
+    s_cfgActionMsgOpenedMs = 0;
+}
+
+static void onCfgActionMessageBackdropPressed(lv_event_t *e) {
+    if (lv_event_get_target_obj(e) == s_cfgActionMsgBackdrop) closeCfgActionMessageModal();
+}
+
+static void openCfgActionMessageModal(const char *msg, const char *titleText) {
+    if (!s_rootScreen) return;
+    const char *displayMsg = msg;
+    while (displayMsg && *displayMsg && isspace((unsigned char)*displayMsg)) displayMsg++;
+    if (!displayMsg || !displayMsg[0]) displayMsg = TR("No result details available.");
+    Serial.printf("[ui] notice: %s\n", displayMsg);
+
+    closeCfgActionMessageModal();
+
+    const int screenW = lv_disp_get_hor_res(NULL);
+    const int screenH = lv_disp_get_ver_res(NULL);
+    int modalW = screenW - 28;
+    if (modalW < 180) modalW = screenW - 8;
+    if (modalW > 320) modalW = 320;
+    lv_coord_t contentW = (lv_coord_t)(modalW - 18);
+    if (contentW < 64) contentW = 64;
+
+    const bool lightUi = (s_cfg.uiMode == UI_MODE_LIGHT);
+    const lv_color_t modalBg = lightUi ? lv_color_hex(0xEAF1FB) : lv_color_hex(0x0E285B);
+    const lv_color_t modalBorder = lightUi ? lv_color_hex(0x6E8FB8) : lv_color_hex(0x5C86C6);
+    const lv_color_t titleColor = lightUi ? lv_color_hex(0x16233A) : lv_color_hex(0xD9E8FF);
+    const lv_color_t bodyPanelBg = lightUi ? lv_color_hex(0xF5F9FF) : lv_color_hex(0x123266);
+    const lv_color_t bodyColor = lightUi ? lv_color_hex(0x13243D) : lv_color_hex(0xFFFFFF);
+    const lv_color_t hintColor = lightUi ? lv_color_hex(0x35567E) : lv_color_hex(0xA7C7FF);
+
+    s_cfgActionMsgBackdrop = lv_obj_create(s_rootScreen);
+    lv_obj_set_size(s_cfgActionMsgBackdrop, screenW, screenH);
+    lv_obj_align(s_cfgActionMsgBackdrop, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_clear_flag(s_cfgActionMsgBackdrop, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_cfgActionMsgBackdrop, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_color(s_cfgActionMsgBackdrop, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_opa(s_cfgActionMsgBackdrop, LV_OPA_40, 0);
+    lv_obj_set_style_border_width(s_cfgActionMsgBackdrop, 0, 0);
+    lv_obj_set_style_pad_all(s_cfgActionMsgBackdrop, 0, 0);
+    lv_obj_add_event_cb(s_cfgActionMsgBackdrop, onCfgActionMessageBackdropPressed,
+                        LV_EVENT_CLICKED, nullptr);
+
+    s_cfgActionMsgModal = lv_obj_create(s_cfgActionMsgBackdrop);
+    lv_obj_set_size(s_cfgActionMsgModal, modalW, LV_SIZE_CONTENT);
+    lv_obj_set_style_max_height(s_cfgActionMsgModal, screenH - 14, 0);
+    lv_obj_align(s_cfgActionMsgModal, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_add_flag(s_cfgActionMsgModal, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_color(s_cfgActionMsgModal, modalBg, 0);
+    lv_obj_set_style_bg_opa(s_cfgActionMsgModal, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(s_cfgActionMsgModal, 1, 0);
+    lv_obj_set_style_border_color(s_cfgActionMsgModal, modalBorder, 0);
+    lv_obj_set_style_pad_all(s_cfgActionMsgModal, 8, 0);
+    lv_obj_set_style_pad_row(s_cfgActionMsgModal, 6, 0);
+    lv_obj_set_flex_flow(s_cfgActionMsgModal, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_cfgActionMsgModal, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START,
+                          LV_FLEX_ALIGN_START);
+
+    lv_obj_t *title = lv_label_create(s_cfgActionMsgModal);
+    lv_obj_set_width(title, contentW);
+    lv_obj_set_style_text_font(title, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(title, titleColor, 0);
+    lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_text(title, (titleText && titleText[0]) ? titleText : TR("Notice"));
+
+    lv_obj_t *bodyPanel = lv_obj_create(s_cfgActionMsgModal);
+    lv_obj_set_width(bodyPanel, contentW);
+    lv_coord_t bodyMaxH = (lv_coord_t)(screenH / 2);
+    if (bodyMaxH < 44) bodyMaxH = 44;
+    lv_obj_set_height(bodyPanel, LV_SIZE_CONTENT);
+    lv_obj_set_style_max_height(bodyPanel, bodyMaxH, 0);
+    lv_obj_add_flag(bodyPanel, LV_OBJ_FLAG_SCROLLABLE);
+    setupVScroll(bodyPanel);
+    lv_obj_set_scrollbar_mode(bodyPanel, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_bg_color(bodyPanel, bodyPanelBg, 0);
+    lv_obj_set_style_bg_opa(bodyPanel, LV_OPA_60, 0);
+    lv_obj_set_style_border_width(bodyPanel, 1, 0);
+    lv_obj_set_style_border_color(bodyPanel, modalBorder, 0);
+    lv_obj_set_style_pad_left(bodyPanel, 6, 0);
+    lv_obj_set_style_pad_right(bodyPanel, 6, 0);
+    lv_obj_set_style_pad_top(bodyPanel, 4, 0);
+    lv_obj_set_style_pad_bottom(bodyPanel, 4, 0);
+
+    lv_obj_t *body = lv_label_create(bodyPanel);
+    lv_obj_set_width(body, lv_pct(100));
+    lv_obj_set_style_text_font(body, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(body, bodyColor, 0);
+    lv_obj_set_style_text_align(body, LV_TEXT_ALIGN_LEFT, 0);
+    lv_label_set_long_mode(body, LV_LABEL_LONG_WRAP);
+    lv_label_set_text(body, displayMsg);
+
+    lv_obj_t *hint = lv_label_create(s_cfgActionMsgModal);
+    lv_obj_set_width(hint, contentW);
+    lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
+    lv_obj_set_style_text_color(hint, hintColor, 0);
+    lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_text_fmt(hint, TR("%s = Close"), modalCloseKeyLabel());
+
+    lv_obj_move_foreground(s_cfgActionMsgBackdrop);
+    s_cfgActionMsgOpenedMs = millis();
+}
+
+// ── Text entry ───────────────────────────────────────────────────────────────
+// One line of text over Settings. The commit callback checks the text and
+// returns false with a reason to keep the box open.
+typedef bool (*SetTextCommitFn)(const char *text, char *err, size_t errCap);
+static lv_obj_t *s_setTextBackdrop = nullptr;
+static lv_obj_t *s_setTextInput = nullptr;
+static lv_obj_t *s_setTextStatus = nullptr;
+static SetTextCommitFn s_setTextCommit = nullptr;
+
+static void closeSetTextModal() {
+    lvObjDeleteSafe(s_setTextBackdrop);
+    s_setTextBackdrop = nullptr;
+    s_setTextInput = nullptr;
+    s_setTextStatus = nullptr;
+    s_setTextCommit = nullptr;
+}
+
+static void onSetTextBackdropPressed(lv_event_t *e) {
+    if (lv_event_get_target_obj(e) == s_setTextBackdrop) closeSetTextModal();
+}
+
+static void refreshCfgRows();
+
+static void commitSetTextModal() {
+    if (!s_setTextInput || !s_setTextCommit) return;
+    const char *text = lv_textarea_get_text(s_setTextInput);
+    char err[96] = "";
+    SetTextCommitFn fn = s_setTextCommit;
+    // The callback may open a notice or another box; it runs with this one
+    // still up only so a refusal can say why in it.
+    if (!fn(text ? text : "", err, sizeof err)) {
+        if (s_setTextStatus) lv_label_set_text(s_setTextStatus, err[0] ? err : TR("Not valid"));
+        return;
+    }
+    if (s_setTextCommit == fn) closeSetTextModal();
+    refreshCfgRows();
+}
+
+static void openSetTextModal(const char *title, const char *initial, uint32_t maxLen,
+                             bool password, const char *placeholder, SetTextCommitFn commit) {
+    closeSetTextModal();
+    if (!s_rootScreen) return;
+    lv_obj_t *modal = chanModalCreate(s_setTextBackdrop, onSetTextBackdropPressed, 300, LV_OPA_50);
+    lv_obj_set_flex_align(modal, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    s_setTextCommit = commit;
+
+    lv_obj_t *titleLbl = lv_label_create(modal);
+    lv_obj_set_width(titleLbl, lv_pct(100));
+    lv_obj_set_style_text_font(titleLbl, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(titleLbl, lv_color_hex(0xD9E8FF), 0);
+    lv_obj_set_style_text_align(titleLbl, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(titleLbl, LV_LABEL_LONG_DOT);
+    lv_label_set_text(titleLbl, title ? title : "");
+
+    s_setTextInput = lv_textarea_create(modal);
+    lv_obj_set_width(s_setTextInput, lv_pct(100));
+    lv_obj_set_height(s_setTextInput, 42);
+    lv_obj_set_style_text_font(s_setTextInput, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(s_setTextInput, lv_color_hex(0xE8F1FF), 0);
+    lv_obj_set_style_bg_color(s_setTextInput, lv_color_hex(0x102B61), 0);
+    lv_obj_set_style_bg_opa(s_setTextInput, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(s_setTextInput, 1, 0);
+    lv_obj_set_style_border_color(s_setTextInput, lv_color_hex(0x4C76BA), 0);
+    lv_textarea_set_one_line(s_setTextInput, true);
+    lv_textarea_set_max_length(s_setTextInput, maxLen);
+    if (password) lv_textarea_set_password_mode(s_setTextInput, true);
+    if (placeholder) lv_textarea_set_placeholder_text(s_setTextInput, placeholder);
+    lv_textarea_set_text(s_setTextInput, initial ? initial : "");
+    showTextareaCursor(s_setTextInput);
+
+    s_setTextStatus = lv_label_create(modal);
+    lv_obj_set_width(s_setTextStatus, lv_pct(100));
+    lv_obj_set_style_text_font(s_setTextStatus, &lv_font_montserrat_10, 0);
+    lv_obj_set_style_text_color(s_setTextStatus, lv_color_hex(0xA7C7FF), 0);
+    lv_label_set_long_mode(s_setTextStatus, LV_LABEL_LONG_WRAP);
+    lv_label_set_text_fmt(s_setTextStatus, TR("Enter=OK  %s=Erase/Back"), modalCloseKeyLabel());
+}
+
+static bool handleSetTextKey(int k) {
+    if (!s_setTextBackdrop) return false;
+    if (k == KEY_ENTER) {
+        commitSetTextModal();
+    } else if (isBackspaceKey(k)) {
+        if (s_setTextInput && k == KEY_BACKSPACE) {
+            // Backspace on an empty field backs out.
+            const char *cur = lv_textarea_get_text(s_setTextInput);
+            if (!cur || !cur[0]) closeSetTextModal();
+            else                 lv_textarea_delete_char(s_setTextInput);
+        } else {
+            closeSetTextModal();
+        }
+    } else if (isModalCloseKey(k)) {
+        closeSetTextModal();
+    } else if (k == KEY_PREV_CHAN && s_setTextInput) {
+        lv_textarea_cursor_left(s_setTextInput);
+    } else if (k == KEY_NEXT_CHAN && s_setTextInput) {
+        lv_textarea_cursor_right(s_setTextInput);
+    } else if (k >= 0x20 && k < 0x7F && s_setTextInput) {
+        char one[2] = {(char)k, '\0'};
+        lv_textarea_add_text(s_setTextInput, one);
+    }
+    return true;
+}
+
+// ── Rows ─────────────────────────────────────────────────────────────────────
+enum SetRowId : int8_t {
+    SET_HEADER = -1,
+    SET_NAME = 0,
+    SET_PRESET,
+    SET_FREQ,
+    SET_BW,
+    SET_SF,
+    SET_CR,
+    SET_TX,
+    SET_ADVERT,
+    SET_CHANNELS,
+    SET_WIFI,
+    SET_WIFI_NET,
+    SET_WEBCFG,
+    SET_GPS,
+    SET_SHARE,
+    SET_THEME,
+    SET_BRIGHT,
+    SET_SCREEN_TO,
+    SET_CLOCK,
+    SET_UNITS,
+    SET_INCLUDE_KEY,
+    SET_EXPORT,
+    SET_IMPORT,
+    SET_FACTORY,
+    SET_HELP,
+};
+
+struct SetRowSpec {
+    SetRowId id;
+    const char *label;   // English key; translated where it is drawn
+};
+
+static const SetRowSpec kSetRows[] = {
+    {SET_HEADER,      TR_NOOP("Radio & Identity")},
+    {SET_NAME,        TR_NOOP("Node name")},
+    {SET_PRESET,      TR_NOOP("Preset")},
+    {SET_FREQ,        TR_NOOP("Frequency")},
+    {SET_BW,          TR_NOOP("Bandwidth")},
+    {SET_SF,          TR_NOOP("Spreading factor")},
+    {SET_CR,          TR_NOOP("Coding rate")},
+    {SET_TX,          TR_NOOP("TX power")},
+    {SET_ADVERT,      TR_NOOP("Send advert")},
+    {SET_CHANNELS,    TR_NOOP("Channels")},
+    {SET_HEADER,      TR_NOOP("Connections")},
+    {SET_WIFI,        TR_NOOP("Wi-Fi")},
+    {SET_WIFI_NET,    TR_NOOP("Wi-Fi network")},
+    {SET_WEBCFG,      TR_NOOP("Web config")},
+    {SET_HEADER,      TR_NOOP("Location")},
+    {SET_GPS,         TR_NOOP("GPS")},
+    {SET_SHARE,       TR_NOOP("Share location")},
+    {SET_HEADER,      TR_NOOP("Display")},
+    {SET_THEME,       TR_NOOP("Theme")},
+    {SET_BRIGHT,      TR_NOOP("Brightness")},
+    {SET_SCREEN_TO,   TR_NOOP("Screen timeout")},
+    {SET_CLOCK,       TR_NOOP("Clock")},
+    {SET_UNITS,       TR_NOOP("Units")},
+    {SET_HEADER,      TR_NOOP("Data & Reset")},
+    {SET_INCLUDE_KEY, TR_NOOP("Export private key")},
+    {SET_EXPORT,      TR_NOOP("Export settings")},
+    {SET_IMPORT,      TR_NOOP("Import settings")},
+    {SET_FACTORY,     TR_NOOP("Factory reset")},
+    {SET_HEADER,      TR_NOOP("Help")},
+    {SET_HELP,        TR_NOOP("Keys and symbols")},
+};
+static constexpr int kSetRowCount = (int)(sizeof(kSetRows) / sizeof(kSetRows[0]));
+
+static lv_obj_t *s_setRowObj[kSetRowCount] = {};
+static lv_obj_t *s_setRowValue[kSetRowCount] = {};
+static uint32_t s_setRefreshMs = 0;
+// Runtime only, and off whenever Settings opens: a file with the key in it is
+// something to ask for each time, not a standing choice.
+static bool s_setExportKey = false;
+static constexpr const char *kSetExportDir = "/camillia";
+static constexpr const char *kSetExportPath = "/camillia/mc-config.yaml";
+
+static const char *onOff(bool on) { return on ? TR("On") : TR("Off"); }
+
+static int setThemePresetIndex() {
+    for (int i = 0; i < kUiThemePresetCount; i++) {
+        if (kUiThemePresets[i].theme == s_cfg.uiTheme
+            && (kUiThemePresets[i].mode == s_cfg.uiMode
+                || kUiThemePresets[i].theme == UI_THEME_CAMELLIA_BLACK)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void setRowValueText(SetRowId id, char *out, size_t cap) {
+    out[0] = '\0';
+    McRadioParams rp;
+    switch (id) {
+        case SET_NAME:
+            the_mesh.nodeName(out, cap);
+            break;
+        case SET_PRESET: {
+            the_mesh.radioParams(rp);
+            const int p = mcRadioPresetMatch(rp);
+            snprintf(out, cap, "%s", p >= 0 ? kMcRadioPresets[p].label : TR("Custom"));
+            break;
+        }
+        case SET_FREQ:
+            the_mesh.radioParams(rp);
+            snprintf(out, cap, "%.3f MHz", (double)rp.freq);
+            break;
+        case SET_BW:
+            the_mesh.radioParams(rp);
+            snprintf(out, cap, "%g kHz", (double)rp.bw);
+            break;
+        case SET_SF:
+            the_mesh.radioParams(rp);
+            snprintf(out, cap, "SF%u", (unsigned)rp.sf);
+            break;
+        case SET_CR:
+            the_mesh.radioParams(rp);
+            snprintf(out, cap, "4/%u", (unsigned)rp.cr);
+            break;
+        case SET_TX:
+            the_mesh.radioParams(rp);
+            snprintf(out, cap, "%d dBm", (int)rp.tx_power);
+            break;
+        case SET_WIFI:
+            snprintf(out, cap, "%s", onOff(s_cfg.wifiEnabled));
+            break;
+        case SET_WIFI_NET:
+            if (wifiForceApMode()) {
+                snprintf(out, cap, "%s", TR("Hotspot"));
+            } else if (wifiActiveSsid()[0]) {
+                snprintf(out, cap, "%s%s", wifiActiveSsid(),
+                         WiFi.status() == WL_CONNECTED ? " " LV_SYMBOL_OK : "");
+            } else {
+                snprintf(out, cap, "%s", TR("None"));
+            }
+            break;
+        case SET_WEBCFG:
+            if (!webCfgRunning()) snprintf(out, cap, "%s", TR("Off"));
+            else snprintf(out, cap, "%s %s", TR("PIN"), webCfgPin());
+            break;
+        case SET_GPS:
+            snprintf(out, cap, "%s", onOff(the_mesh.gpsEnabled()));
+            break;
+        case SET_SHARE:
+            snprintf(out, cap, "%s", onOff(the_mesh.shareLocation()));
+            break;
+        case SET_THEME: {
+            const int t = setThemePresetIndex();
+            snprintf(out, cap, "%s", t >= 0 ? kUiThemePresets[t].name : TR("Custom"));
+            break;
+        }
+        case SET_BRIGHT:
+            snprintf(out, cap, "%u%%", (unsigned)s_cfg.brightness);
+            break;
+        case SET_SCREEN_TO:
+            if (s_cfg.screenOnSecs == 0) snprintf(out, cap, "%s", TR("Never"));
+            else cfgScreenTimeoutLabel(s_cfg.screenOnSecs, out, cap);
+            break;
+        case SET_CLOCK:
+            snprintf(out, cap, "%s",
+                     s_cfg.clockFormat == CLOCK_FORMAT_12H ? TR("12-hour") : TR("24-hour"));
+            break;
+        case SET_UNITS:
+            snprintf(out, cap, "%s", s_cfg.displayUnits ? TR("Imperial") : TR("Metric"));
+            break;
+        case SET_INCLUDE_KEY:
+            snprintf(out, cap, "%s", onOff(s_setExportKey));
+            break;
+        case SET_EXPORT:
+        case SET_IMPORT:
+            snprintf(out, cap, "%s", kSetExportPath);
+            break;
+        default:
+            break;
+    }
+}
+
+static void refreshCfgRows() {
+    if (!s_cfgModal) return;
+    char buf[64];
+    for (int i = 0; i < kSetRowCount; i++) {
+        if (!s_setRowValue[i]) continue;
+        setRowValueText(kSetRows[i].id, buf, sizeof buf);
+        const char *cur = lv_label_get_text(s_setRowValue[i]);
+        if (!cur || strcmp(cur, buf) != 0) lv_label_set_text(s_setRowValue[i], buf);
+    }
+}
+
+static void refreshCfgSelection() {
+    if (!s_cfgModal) return;
+    for (int i = 0; i < kSetRowCount; i++) {
+        if (s_setRowObj[i]) paintPickerRow(s_setRowObj[i], i == s_cfgSelection);
+    }
+    if (s_cfgSelection >= 0 && s_cfgSelection < kSetRowCount && s_setRowObj[s_cfgSelection]) {
+        lv_obj_scroll_to_view(s_setRowObj[s_cfgSelection], LV_ANIM_OFF);
+    }
+}
+
+// The next selectable row from `from` in direction dir (+1/-1), or from when
+// there is none.
+static int setStepSelection(int from, int dir) {
+    for (int i = from + dir; i >= 0 && i < kSetRowCount; i += dir) {
+        if (kSetRows[i].id != SET_HEADER) return i;
+    }
+    return from;
+}
+
+// The row the trackball is on lost its selection when Settings opened on a
+// header, or the table changed.
+static void setNormaliseSelection() {
+    if (s_cfgSelection < 0 || s_cfgSelection >= kSetRowCount
+        || kSetRows[s_cfgSelection].id == SET_HEADER) {
+        s_cfgSelection = setStepSelection(-1, 1);
+    }
+}
+
+// ── Radio editors ────────────────────────────────────────────────────────────
+static void setApplyRadio(const McRadioParams &rp) {
+    if (!the_mesh.setRadio(rp)) {
+        openCfgActionMessageModal(TR("Radio setting not accepted."), TR("Radio"));
+    }
+    refreshCfgRows();
+}
+
+static void onPresetPicked(int idx) {
+    if (idx < 0 || idx >= kMcRadioPresetCount) return;
+    McRadioParams rp;
+    the_mesh.radioParams(rp);
+    mcRadioApplyPreset(idx, rp);
+    setApplyRadio(rp);
+}
+
+static void openPresetMenu() {
+    static const char *labels[kPickMenuMaxRows];
+    const int n = min(kMcRadioPresetCount, kPickMenuMaxRows);
+    for (int i = 0; i < n; i++) labels[i] = kMcRadioPresets[i].label;
+    McRadioParams rp;
+    the_mesh.radioParams(rp);
+    const int cur = mcRadioPresetMatch(rp);
+    openPickMenu(TR("Radio preset"), labels, n, "", onPresetPicked, cur >= 0 ? cur : 0);
+}
+
+static void onBwPicked(int idx) {
+    if (idx < 0 || idx >= kMcRadioBandwidthCount) return;
+    McRadioParams rp;
+    the_mesh.radioParams(rp);
+    rp.bw = kMcRadioBandwidths[idx];
+    setApplyRadio(rp);
+}
+
+static void openBwMenu() {
+    static char text[kPickMenuMaxRows][12];
+    static const char *labels[kPickMenuMaxRows];
+    const int n = min(kMcRadioBandwidthCount, kPickMenuMaxRows);
+    for (int i = 0; i < n; i++) {
+        snprintf(text[i], sizeof text[i], "%g kHz", (double)kMcRadioBandwidths[i]);
+        labels[i] = text[i];
+    }
+    McRadioParams rp;
+    the_mesh.radioParams(rp);
+    const int cur = mcRadioBwIndex(rp.bw);
+    openPickMenu(TR("Bandwidth"), labels, n, "", onBwPicked, cur >= 0 ? cur : 0);
+}
+
+static void onSfPicked(int idx) {
+    McRadioParams rp;
+    the_mesh.radioParams(rp);
+    rp.sf = (uint8_t)(kMcSfMin + idx);
+    setApplyRadio(rp);
+}
+
+static void openSfMenu() {
+    static char text[kMcSfMax - kMcSfMin + 1][6];
+    static const char *labels[kMcSfMax - kMcSfMin + 1];
+    const int n = kMcSfMax - kMcSfMin + 1;
+    for (int i = 0; i < n; i++) {
+        snprintf(text[i], sizeof text[i], "SF%d", kMcSfMin + i);
+        labels[i] = text[i];
+    }
+    McRadioParams rp;
+    the_mesh.radioParams(rp);
+    openPickMenu(TR("Spreading factor"), labels, n, "", onSfPicked, (int)rp.sf - kMcSfMin);
+}
+
+static void onCrPicked(int idx) {
+    McRadioParams rp;
+    the_mesh.radioParams(rp);
+    rp.cr = (uint8_t)(kMcCrMin + idx);
+    setApplyRadio(rp);
+}
+
+static void openCrMenu() {
+    static const char *labels[] = {"4/5", "4/6", "4/7", "4/8"};
+    McRadioParams rp;
+    the_mesh.radioParams(rp);
+    openPickMenu(TR("Coding rate"), labels, 4, "", onCrPicked, (int)rp.cr - kMcCrMin);
+}
+
+static bool commitNodeName(const char *text, char *err, size_t errCap) {
+    if (!the_mesh.setNodeName(text)) {
+        snprintf(err, errCap, "%s", TR("1 to 31 bytes, not blank"));
+        return false;
+    }
+    return true;
+}
+
+static bool commitFreq(const char *text, char *err, size_t errCap) {
+    char *end = nullptr;
+    const double f = strtod(text, &end);
+    McRadioParams rp;
+    the_mesh.radioParams(rp);
+    rp.freq = (float)f;
+    if (!end || end == text || *end != '\0' || !mcRadioValid(rp)) {
+        snprintf(err, errCap, TR("MHz, %.0f to %.0f"), (double)kMcFreqMin, (double)kMcFreqMax);
+        return false;
+    }
+    setApplyRadio(rp);
+    return true;
+}
+
+static bool commitTx(const char *text, char *err, size_t errCap) {
+    char *end = nullptr;
+    const long v = strtol(text, &end, 10);
+    if (!end || end == text || *end != '\0' || v < kMcTxPowerMin || v > kMcTxPowerMax) {
+        snprintf(err, errCap, TR("dBm, %d to %d"), (int)kMcTxPowerMin, (int)kMcTxPowerMax);
+        return false;
+    }
+    McRadioParams rp;
+    the_mesh.radioParams(rp);
+    rp.tx_power = (int8_t)v;
+    setApplyRadio(rp);
+    return true;
+}
+
+// Left/right on a radio row: one step, applied at once.
+static void setStepRadio(SetRowId id, int dir) {
+    McRadioParams rp;
+    the_mesh.radioParams(rp);
+    if (id == SET_TX) {
+        const int v = (int)rp.tx_power + dir;
+        if (v < kMcTxPowerMin || v > kMcTxPowerMax) return;
+        rp.tx_power = (int8_t)v;
+    } else if (id == SET_SF) {
+        const int v = (int)rp.sf + dir;
+        if (v < kMcSfMin || v > kMcSfMax) return;
+        rp.sf = (uint8_t)v;
+    } else if (id == SET_CR) {
+        const int v = (int)rp.cr + dir;
+        if (v < kMcCrMin || v > kMcCrMax) return;
+        rp.cr = (uint8_t)v;
+    } else if (id == SET_BW) {
+        const int v = mcRadioBwIndex(rp.bw) + dir;
+        if (v < 0 || v >= kMcRadioBandwidthCount) return;
+        rp.bw = kMcRadioBandwidths[v];
+    } else if (id == SET_PRESET) {
+        int v = mcRadioPresetMatch(rp);
+        v = (v < 0) ? (dir > 0 ? 0 : kMcRadioPresetCount - 1) : v + dir;
+        if (v < 0 || v >= kMcRadioPresetCount) return;
+        mcRadioApplyPreset(v, rp);
+    } else {
+        return;
+    }
+    setApplyRadio(rp);
+}
+
+// ── Wi-Fi ────────────────────────────────────────────────────────────────────
+static void startWebCfg();
+
+// The station follows s_cfg.wifiEnabled; a web config on its own hotspot keeps
+// the radio up whatever the switch says.
+static void setWifiEnabled(bool on) {
+    if (s_cfg.wifiEnabled != on) {
+        s_cfg.wifiEnabled = on;
+        markConfigDirty();
+    }
+    if (on) {
+        s_wifiStaKickMs = 0;
+        return;
+    }
+    if (webCfgRunning() && !webCfgApMode()) webCfgStop();
+    if (webCfgApMode()) {
+        WiFi.disconnect(false);
+        WiFi.mode(WIFI_AP);
+    } else if (WiFi.getMode() != WIFI_OFF) {
+        WiFi.disconnect(true);
+        WiFi.mode(WIFI_OFF);
+    }
+}
+
+// Drops the current association so serviceWifiStation() joins whatever the
+// active credentials now say, promptly.
+static void wifiRejoin() {
+    if (!s_cfg.wifiEnabled) setWifiEnabled(true);
+    if (WiFi.getMode() != WIFI_OFF) WiFi.disconnect(false);
+    s_wifiStaKickMs = 0;
+}
+
+static void wifiClearOverride() {
+    s_wifiUsingKnownOverride = false;
+    memset(s_wifiSelectedSsid, 0, sizeof(s_wifiSelectedSsid));
+    memset(s_wifiSelectedPass, 0, sizeof(s_wifiSelectedPass));
+}
+
+// Picks from the known list map to these; anything >= 0 is a known-list slot.
+static constexpr int kSetWifiPickScan = -2;
+static int s_setWifiPickMap[kPickMenuMaxRows] = {};
+static bool s_setWifiScanning = false;
+static bool s_setWifiScanWasOff = false;
+static uint32_t s_setWifiScanStartMs = 0;
+static char s_setWifiJoinSsid[33] = "";
+
+static void setWifiJoin(const char *ssid, const char *pass) {
+    s_wifiUsingKnownOverride = true;
+    utf8util::copyTruncate(s_wifiSelectedSsid, sizeof(s_wifiSelectedSsid), ssid);
+    utf8util::copyTruncate(s_wifiSelectedPass, sizeof(s_wifiSelectedPass), pass ? pass : "");
+    // Writes "not AP", dropping a saved hotspot choice.
+    persistWifiForceAp();
+    wifiRejoin();
+    char msg[96];
+    snprintf(msg, sizeof msg, TR("Joining %s. It is saved once connected."), ssid);
+    openCfgActionMessageModal(msg, TR("Wi-Fi"));
+}
+
+static bool commitWifiPass(const char *text, char *err, size_t errCap) {
+    if (text[0] && strlen(text) < 8) {
+        snprintf(err, errCap, "%s", TR("WPA passwords are 8 to 63 characters"));
+        return false;
+    }
+    closeSetTextModal();
+    setWifiJoin(s_setWifiJoinSsid, text);
+    return true;
+}
+
+static void onScannedWifiPicked(int idx) {
+    if (idx < 0 || idx >= s_cfgScannedWifiCount) return;
+    const ScannedWifiEntry &e = s_cfgScannedWifi[idx];
+    utf8util::copyTruncate(s_setWifiJoinSsid, sizeof s_setWifiJoinSsid, e.ssid);
+    if (!e.secure) {
+        setWifiJoin(e.ssid, "");
+        return;
+    }
+    // A remembered network needs no password typed again.
+    for (int i = 0; i < s_cfgKnownWifiCount; i++) {
+        if (i != 1 && !strcmp(s_cfgKnownWifi[i].ssid, e.ssid) && s_cfgKnownWifi[i].pass[0]) {
+            setWifiJoin(e.ssid, s_cfgKnownWifi[i].pass);
+            return;
+        }
+    }
+    openSetTextModal(e.ssid, "", 63, true, TR("Password"), commitWifiPass);
+}
+
+static void startWifiScan() {
+    if (s_powerWifiHold) {
+        openCfgActionMessageModal(TR("Wi-Fi is off to save the battery."), TR("Wi-Fi"));
+        return;
+    }
+    s_setWifiScanWasOff = (WiFi.getMode() == WIFI_OFF);
+    if (s_setWifiScanWasOff) WiFi.mode(WIFI_STA);
+    else if (WiFi.getMode() == WIFI_AP) WiFi.mode(WIFI_AP_STA);
+    WiFi.scanDelete();
+    if (WiFi.scanNetworks(/*async=*/true) == WIFI_SCAN_FAILED) {
+        if (s_setWifiScanWasOff && !s_cfg.wifiEnabled) WiFi.mode(WIFI_OFF);
+        openCfgActionMessageModal(TR("Wi-Fi scan failed."), TR("Wi-Fi"));
+        return;
+    }
+    s_setWifiScanning = true;
+    s_setWifiScanStartMs = millis();
+    openCfgActionMessageModal(TR("Scanning for networks..."), TR("Wi-Fi"));
+}
+
+static void finishWifiScan(int n) {
+    s_setWifiScanning = false;
+    s_cfgScannedWifiCount = 0;
+    for (int i = 0; i < n && s_cfgScannedWifiCount < kScannedWifiMaxCount; i++) {
+        const String ssid = WiFi.SSID(i);
+        if (ssid.isEmpty()) continue;
+        bool dup = false;
+        for (int j = 0; j < s_cfgScannedWifiCount; j++) {
+            if (!strcmp(s_cfgScannedWifi[j].ssid, ssid.c_str())) {
+                if (WiFi.RSSI(i) > s_cfgScannedWifi[j].rssi) s_cfgScannedWifi[j].rssi = WiFi.RSSI(i);
+                dup = true;
+                break;
+            }
+        }
+        if (dup) continue;
+        ScannedWifiEntry &e = s_cfgScannedWifi[s_cfgScannedWifiCount++];
+        utf8util::copyTruncate(e.ssid, sizeof e.ssid, ssid.c_str());
+        e.rssi = WiFi.RSSI(i);
+        e.secure = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;
+    }
+    WiFi.scanDelete();
+    if (s_setWifiScanWasOff && !s_cfg.wifiEnabled && !webCfgRunning()) WiFi.mode(WIFI_OFF);
+
+    // Strongest first.
+    for (int i = 1; i < s_cfgScannedWifiCount; i++) {
+        for (int j = i; j > 0 && s_cfgScannedWifi[j].rssi > s_cfgScannedWifi[j - 1].rssi; j--) {
+            const ScannedWifiEntry t = s_cfgScannedWifi[j];
+            s_cfgScannedWifi[j] = s_cfgScannedWifi[j - 1];
+            s_cfgScannedWifi[j - 1] = t;
+        }
+    }
+
+    closeCfgActionMessageModal();
+    if (!s_cfgModal) return;
+    if (s_cfgScannedWifiCount == 0) {
+        openCfgActionMessageModal(TR("No networks found."), TR("Wi-Fi"));
+        return;
+    }
+    static char text[kScannedWifiMaxCount][48];
+    static const char *labels[kScannedWifiMaxCount];
+    for (int i = 0; i < s_cfgScannedWifiCount; i++) {
+        snprintf(text[i], sizeof text[i], "%s%s  %d", s_cfgScannedWifi[i].ssid,
+                 s_cfgScannedWifi[i].secure ? "" : " (open)", (int)s_cfgScannedWifi[i].rssi);
+        labels[i] = text[i];
+    }
+    openPickMenu(TR("Join network"), labels, s_cfgScannedWifiCount, "", onScannedWifiPicked);
+}
+
+static void serviceWifiScan(uint32_t now) {
+    if (!s_setWifiScanning) return;
+    const int n = WiFi.scanComplete();
+    if (n == WIFI_SCAN_RUNNING) {
+        if ((uint32_t)(now - s_setWifiScanStartMs) < 20000UL) return;
+        WiFi.scanDelete();
+        finishWifiScan(0);
+        return;
+    }
+    finishWifiScan(n < 0 ? 0 : n);
+}
+
+static void onWifiNetPicked(int idx) {
+    if (idx < 0 || idx >= kPickMenuMaxRows) return;
+    const int slot = s_setWifiPickMap[idx];
+    if (slot == kSetWifiPickScan) {
+        startWifiScan();
+        return;
+    }
+    if (slot < 0 || slot >= s_cfgKnownWifiCount) return;
+    if (slot == 1) {
+        // The hotspot: the device hosts its own network for web config.
+        restoreWifiForceAp();
+        persistWifiForceAp();
+        if (WiFi.getMode() != WIFI_OFF) WiFi.disconnect(false);
+        if (webCfgRunning() && !webCfgApMode()) startWebCfg();
+        openCfgActionMessageModal(TR("Web config will run on the device's own hotspot."),
+                                  TR("Wi-Fi"));
+    } else if (slot == 0) {
+        wifiClearOverride();
+        persistWifiForceAp();
+        wifiRejoin();
+    } else {
+        char ssid[sizeof(s_cfgKnownWifi[0].ssid)];
+        utf8util::copyTruncate(ssid, sizeof ssid, s_cfgKnownWifi[slot].ssid);
+        cfgSavedWifiActivate(ssid);
+        wifiRejoin();
+    }
+    refreshCfgRows();
+}
+
+static void openWifiNetMenu() {
+    populateKnownWifiEntries();
+    static char text[kPickMenuMaxRows][48];
+    static const char *labels[kPickMenuMaxRows];
+    int n = 0;
+    int cur = 0;
+    for (int i = 0; i < s_cfgKnownWifiCount && n < kPickMenuMaxRows - 1; i++) {
+        if (i == 0 && !s_cfgKnownWifi[0].ssid[0]) continue;
+        if (i == 1) {
+            snprintf(text[n], sizeof text[n], "%s", TR("Device hotspot (web config)"));
+            if (wifiForceApMode()) cur = n;
+        } else {
+            snprintf(text[n], sizeof text[n], "%s", s_cfgKnownWifi[i].ssid);
+            if (!wifiForceApMode() && !strcmp(wifiActiveSsid(), s_cfgKnownWifi[i].ssid)) cur = n;
+        }
+        labels[n] = text[n];
+        s_setWifiPickMap[n++] = i;
+    }
+    snprintf(text[n], sizeof text[n], "%s", TR("Scan for networks..."));
+    labels[n] = text[n];
+    s_setWifiPickMap[n++] = kSetWifiPickScan;
+    openPickMenu(TR("Wi-Fi network"), labels, n, "", onWifiNetPicked, cur);
+}
+
+// Called when the station joins and saves a network (03_wifi.inc).
+static void refreshCfgWifiPickerModal() { refreshCfgRows(); }
+
+// ── Web config ───────────────────────────────────────────────────────────────
+static void webHookDisplayChanged() {
+    applyBrightness();
+    refreshCfgRows();
+}
+
+static void webHookSetWifi(const char *ssid, const char *pass) {
+    char s[sizeof(s_cfg.wifiSsid)];
+    char p[sizeof(s_cfg.wifiPass)];
+    utf8util::copyTruncate(s, sizeof s, ssid);
+    utf8util::copyTruncate(p, sizeof p, pass);
+    wifiSetConfiguredNetwork(s, p);
+    wifiClearOverride();
+    persistWifiForceAp();
+    markConfigDirty();
+    if (!webCfgApMode()) {
+        // The page is served over this link; the reply went out already.
+        s_wifiStaKickMs = 0;
+        if (WiFi.getMode() != WIFI_OFF) WiFi.disconnect(false);
+    }
+    refreshCfgRows();
+}
+
+static void webHookWifiEnabledChanged() {
+    setWifiEnabled(s_cfg.wifiEnabled);
+    refreshCfgRows();
+}
+
+static void webHookGpsChanged(bool on) {
+    gpsSetEnabled(on);
+    refreshCfgRows();
+}
+
+static void showWebCfgInfo() {
+    char url[40];
+    webCfgUrl(url, sizeof url);
+    char msg[224];
+    if (webCfgApMode()) {
+        snprintf(msg, sizeof msg,
+                 TR("Join Wi-Fi \"%s\" (password %s), then open %s\nUser: admin  Password: %s"),
+                 webCfgApSsid(), webCfgPin(), url, webCfgPin());
+    } else if (url[0]) {
+        snprintf(msg, sizeof msg, TR("Open %s\nUser: admin  Password: %s"), url, webCfgPin());
+    } else {
+        snprintf(msg, sizeof msg,
+                 TR("Waiting for Wi-Fi \"%s\". The address shows here once it joins.\n"
+                    "User: admin  Password: %s"),
+                 wifiActiveSsid(), webCfgPin());
+    }
+    openCfgActionMessageModal(msg, TR("Web config"));
+}
+
+static void startWebCfg() {
+    if (s_powerWifiHold) {
+        openCfgActionMessageModal(TR("Wi-Fi is off to save the battery."), TR("Web config"));
+        return;
+    }
+    WebCfgHooks hooks;
+    hooks.displayChanged = webHookDisplayChanged;
+    hooks.setWifi = webHookSetWifi;
+    hooks.wifiEnabledChanged = webHookWifiEnabledChanged;
+    hooks.gpsChanged = webHookGpsChanged;
+    webCfgSetHooks(hooks);
+    // The station when there is one to join; the device's own hotspot when
+    // there is not, or when it was asked for.
+    const bool ap = wifiForceApMode() || !s_cfg.wifiEnabled || !wifiHasActiveCreds();
+    if (!ap) s_wifiStaKickMs = 0;
+    if (!webCfgStart(ap)) {
+        openCfgActionMessageModal(TR("Web config could not start."), TR("Web config"));
+        return;
+    }
+    showWebCfgInfo();
+}
+
+static void onWebCfgMenuPicked(int idx) {
+    if (idx == 0) {
+        showWebCfgInfo();
+    } else if (idx == 1) {
+        webCfgStop();
+        if (!s_cfg.wifiEnabled && WiFi.getMode() != WIFI_OFF) WiFi.mode(WIFI_OFF);
+        else if (s_cfg.wifiEnabled) s_wifiStaKickMs = 0;
+        refreshCfgRows();
+    }
+}
+
+static void activateWebCfgRow() {
+    if (!webCfgRunning()) {
+        startWebCfg();
+        refreshCfgRows();
+        return;
+    }
+    static const char *labels[2];
+    labels[0] = TR("Show address and PIN");
+    labels[1] = TR("Turn off");
+    openPickMenu(TR("Web config"), labels, 2, "st", onWebCfgMenuPicked);
+}
+
+// ── Display ──────────────────────────────────────────────────────────────────
+static void onThemePicked(int idx) {
+    if (idx < 0 || idx >= kUiThemePresetCount) return;
+    if (s_cfg.uiTheme == kUiThemePresets[idx].theme && s_cfg.uiMode == kUiThemePresets[idx].mode) {
+        return;
+    }
+    s_cfg.uiTheme = kUiThemePresets[idx].theme;
+    s_cfg.uiMode = kUiThemePresets[idx].mode;
+    markConfigDirty();
+    // Repaints everything in the new palette, then puts Settings back.
+    scheduleUiRebuild(true);
+}
+
+static void openThemeMenu() {
+    static const char *labels[kPickMenuMaxRows];
+    const int n = min(kUiThemePresetCount, kPickMenuMaxRows);
+    for (int i = 0; i < n; i++) labels[i] = kUiThemePresets[i].name;
+    const int cur = setThemePresetIndex();
+    openPickMenu(TR("Theme"), labels, n, "", onThemePicked, cur >= 0 ? cur : 0);
+}
+
+static void setStepBrightness(int dir) {
+    const int v = (int)s_cfg.brightness + dir * BRIGHTNESS_PCT_STEP;
+    if (v < BRIGHTNESS_PCT_MIN || v > BRIGHTNESS_PCT_MAX) return;
+    s_cfg.brightness = cfgCoerceBrightness(v);
+    markConfigDirty();
+    applyBrightness();
+    refreshCfgRows();
+}
+
+static int setScreenTimeoutIndex() {
+    for (int i = 0; i < kCfgScreenTimeoutCount; i++) {
+        if (kCfgScreenTimeouts[i] == s_cfg.screenOnSecs) return i;
+    }
+    return -1;
+}
+
+static void onScreenTimeoutPicked(int idx) {
+    if (idx < 0 || idx >= kCfgScreenTimeoutCount) return;
+    s_cfg.screenOnSecs = kCfgScreenTimeouts[idx];
+    markConfigDirty();
+    refreshCfgRows();
+}
+
+static void openScreenTimeoutMenu() {
+    static char text[kCfgScreenTimeoutCount][16];
+    static const char *labels[kCfgScreenTimeoutCount];
+    for (int i = 0; i < kCfgScreenTimeoutCount; i++) {
+        if (kCfgScreenTimeouts[i] == 0) snprintf(text[i], sizeof text[i], "%s", TR("Never"));
+        else cfgScreenTimeoutLabel(kCfgScreenTimeouts[i], text[i], sizeof text[i]);
+        labels[i] = text[i];
+    }
+    const int cur = setScreenTimeoutIndex();
+    openPickMenu(TR("Screen timeout"), labels, kCfgScreenTimeoutCount, "", onScreenTimeoutPicked,
+                 cur >= 0 ? cur : 0);
+}
+
+static void setStepScreenTimeout(int dir) {
+    int i = setScreenTimeoutIndex();
+    i = (i < 0) ? 0 : i + dir;
+    if (i < 0 || i >= kCfgScreenTimeoutCount) return;
+    onScreenTimeoutPicked(i);
+}
+
+// ── Export / import ──────────────────────────────────────────────────────────
+static constexpr size_t kSetCfgTextCap = 4096;
+
+static void *setAlloc(size_t n) {
+    void *p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return p ? p : heap_caps_malloc(n, MALLOC_CAP_8BIT);
+}
+
+static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
+    memset(&s, 0, sizeof s);
+    the_mesh.nodeName(s.node_name, sizeof s.node_name);
+    the_mesh.radioParams(s.radio);
+    s.share_loc = the_mesh.shareLocation();
+    s.gps_on = the_mesh.gpsEnabled();
+    s.wifi_on = s_cfg.wifiEnabled;
+    utf8util::copyTruncate(s.wifi_ssid, sizeof s.wifi_ssid, s_cfg.wifiSsid);
+    utf8util::copyTruncate(s.wifi_pass, sizeof s.wifi_pass, s_cfg.wifiPass);
+    s.brightness = s_cfg.brightness;
+    s.screen_on_secs = s_cfg.screenOnSecs;
+    s.ui_theme = s_cfg.uiTheme;
+    s.ui_mode = s_cfg.uiMode;
+    s.clock_format = s_cfg.clockFormat;
+    s.display_units = s_cfg.displayUnits;
+    utf8util::copyTruncate(s.tz, sizeof s.tz, s_cfg.tzDef);
+    utf8util::copyTruncate(s.ntp, sizeof s.ntp, s_cfg.ntpServer);
+    s.has = MC_CFG_NAME | MC_CFG_RADIO | MC_CFG_SHARE_LOC | MC_CFG_GPS | MC_CFG_WIFI_ON
+          | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS | MC_CFG_BRIGHTNESS | MC_CFG_SCREEN_ON
+          | MC_CFG_THEME | MC_CFG_UI_MODE | MC_CFG_CLOCK | MC_CFG_UNITS | MC_CFG_TZ | MC_CFG_NTP;
+    if (withKey) {
+        const size_t n = the_mesh.exportIdentity(s.identity, sizeof s.identity);
+        if (mcIdentityLenValid(n)) {
+            s.identity_len = (uint8_t)n;
+            s.has |= MC_CFG_IDENTITY;
+        }
+    }
+}
+
+static void exportSettings() {
+    McCfgSnapshot *s = (McCfgSnapshot *)setAlloc(sizeof(McCfgSnapshot));
+    char *text = (char *)setAlloc(kSetCfgTextCap);
+    const char *result = nullptr;
+    if (!s || !text) {
+        result = TR("Out of memory.");
+    } else {
+        setFillSnapshot(*s, s_setExportKey);
+        const size_t n = mcCfgWrite(*s, s_setExportKey, text, kSetCfgTextCap);
+        NodesMapFsGuard fsGuard;
+        if (n == 0) {
+            result = TR("Settings did not fit the export buffer.");
+        } else if (!fsGuard.locked() || !sdBegin(/*force=*/true)) {
+            result = TR("No SD card.");
+        } else {
+            fs::FS &fs = storageFs();
+            if (!fs.exists(kSetExportDir)) fs.mkdir(kSetExportDir);
+            File f = fs.open(kSetExportPath, FILE_WRITE);
+            const bool ok = f && f.write((const uint8_t *)text, n) == n;
+            if (f) f.close();
+            result = ok ? nullptr : TR("Could not write the file.");
+        }
+        // The key does not linger in RAM once it is on the card.
+        memset(s, 0, sizeof *s);
+        memset(text, 0, kSetCfgTextCap);
+    }
+    if (s) heap_caps_free(s);
+    if (text) heap_caps_free(text);
+
+    if (result) {
+        openCfgActionMessageModal(result, TR("Export settings"));
+        return;
+    }
+    char msg[160];
+    snprintf(msg, sizeof msg, "%s %s%s", TR("Saved to"), kSetExportPath,
+             s_setExportKey ? TR("\nIt holds your private key: keep the card safe.") : "");
+    openCfgActionMessageModal(msg, TR("Export settings"));
+}
+
+static McCfgSnapshot *s_setImport = nullptr;
+
+static void setDropImport() {
+    if (!s_setImport) return;
+    memset(s_setImport, 0, sizeof *s_setImport);
+    heap_caps_free(s_setImport);
+    s_setImport = nullptr;
+}
+
+static void applyImport() {
+    McCfgSnapshot &s = *s_setImport;
+    int failed = 0;
+    if (s.has & MC_CFG_NAME) failed += !the_mesh.setNodeName(s.node_name);
+    if (s.has & MC_CFG_RADIO) failed += !the_mesh.setRadio(s.radio);
+    if (s.has & MC_CFG_SHARE_LOC) failed += !the_mesh.setShareLocation(s.share_loc);
+    if (s.has & MC_CFG_GPS) {
+        failed += !the_mesh.setGpsEnabled(s.gps_on);
+        gpsSetEnabled(s.gps_on);
+    }
+    if (s.has & MC_CFG_WIFI_SSID) {
+        if (s.wifi_ssid[0]) {
+            wifiSetConfiguredNetwork(s.wifi_ssid, (s.has & MC_CFG_WIFI_PASS) ? s.wifi_pass : "");
+            wifiClearOverride();
+            persistWifiForceAp();
+        }
+    }
+    if (s.has & MC_CFG_BRIGHTNESS) s_cfg.brightness = cfgCoerceBrightness(s.brightness);
+    if (s.has & MC_CFG_SCREEN_ON) s_cfg.screenOnSecs = s.screen_on_secs;
+    bool themeChanged = false;
+    if ((s.has & MC_CFG_THEME) && uiThemeIdValid(s.ui_theme) && s.ui_theme != s_cfg.uiTheme) {
+        s_cfg.uiTheme = s.ui_theme;
+        themeChanged = true;
+    }
+    if ((s.has & MC_CFG_UI_MODE) && s.ui_mode <= UI_MODE_LIGHT && s.ui_mode != s_cfg.uiMode) {
+        s_cfg.uiMode = s.ui_mode;
+        themeChanged = true;
+    }
+    if (s.has & MC_CFG_CLOCK) s_cfg.clockFormat = cfgCoerceClockFormat(s.clock_format);
+    if (s.has & MC_CFG_UNITS) s_cfg.displayUnits = s.display_units ? 1 : 0;
+    if (s.has & MC_CFG_TZ) {
+        utf8util::copyTruncate(s_cfg.tzDef, sizeof s_cfg.tzDef, s.tz);
+        applyTimezoneFromConfig();
+    }
+    if (s.has & MC_CFG_NTP) utf8util::copyTruncate(s_cfg.ntpServer, sizeof s_cfg.ntpServer, s.ntp);
+    markConfigDirty();
+    applyBrightness();
+    if (s.has & MC_CFG_WIFI_ON) setWifiEnabled(s.wifi_on);
+    else if (s.has & MC_CFG_WIFI_SSID) wifiRejoin();
+
+    if (s.has & MC_CFG_IDENTITY) {
+        const bool ok = the_mesh.importIdentity(s.identity, s.identity_len);
+        setDropImport();
+        if (ok) {
+            // The mesh holds the key it booted with; the new one needs a fresh start.
+            flushPersistentState();
+            the_mesh.saveNow();
+            openCfgActionMessageModal(TR("Settings and private key imported. Restarting..."),
+                                      TR("Import settings"));
+            lv_refr_now(NULL);
+            delay(1500);
+            ESP.restart();
+            return;
+        }
+        failed++;
+    }
+    setDropImport();
+
+    char msg[96];
+    if (failed) snprintf(msg, sizeof msg, TR("Imported; %d setting(s) were refused."), failed);
+    else        snprintf(msg, sizeof msg, "%s", TR("Settings imported."));
+    if (themeChanged) scheduleUiRebuild(true);
+    refreshCfgRows();
+    openCfgActionMessageModal(msg, TR("Import settings"));
+}
+
+static void onImportConfirmPicked(int idx) {
+    if (idx == 0 && s_setImport) applyImport();
+    else setDropImport();
+}
+
+static void importSettings() {
+    setDropImport();
+    char *text = (char *)setAlloc(kSetCfgTextCap);
+    s_setImport = (McCfgSnapshot *)setAlloc(sizeof(McCfgSnapshot));
+    const char *err = nullptr;
+    size_t n = 0;
+    if (!text || !s_setImport) {
+        err = TR("Out of memory.");
+    } else {
+        NodesMapFsGuard fsGuard;
+        if (!fsGuard.locked() || !sdBegin(/*force=*/true)) {
+            err = TR("No SD card.");
+        } else {
+            File f = storageFs().open(kSetExportPath, FILE_READ);
+            if (!f) {
+                err = TR("No settings file on the card.");
+            } else if (f.size() >= kSetCfgTextCap) {
+                err = TR("The settings file is too large.");
+            } else {
+                n = f.read((uint8_t *)text, kSetCfgTextCap - 1);
+            }
+            if (f) f.close();
+        }
+        if (!err) {
+            text[n] = '\0';
+            if (!mcCfgParse(text, n, *s_setImport)) {
+                err = TR("Not a complete Camillia for MeshCore settings file.");
+            }
+        }
+    }
+    if (text) {
+        memset(text, 0, kSetCfgTextCap);
+        heap_caps_free(text);
+    }
+    if (err) {
+        setDropImport();
+        openCfgActionMessageModal(err, TR("Import settings"));
+        return;
+    }
+    static const char *labels[2];
+    labels[0] = (s_setImport->has & MC_CFG_IDENTITY) ? TR("Import, with private key (restarts)")
+                                                     : TR("Import");
+    labels[1] = TR("Cancel");
+    openPickMenu(TR("Replace settings from the card?"), labels, 2, "ic", onImportConfirmPicked, 1);
+}
+
+// ── Factory reset ────────────────────────────────────────────────────────────
+// Only what this firmware owns: its NVS namespaces and its /cmc files. The
+// rest of NVS (Launcher's, for one) is left alone.
+static void onFactoryResetPicked(int idx) {
+    if (idx != 1) return;
+    webCfgStop();
+    s_configDirty = false;   // nothing debounced may write back after the erase
+    the_mesh.factoryErase();
+    cfgFactoryEraseNvs();
+    openCfgActionMessageModal(TR("Factory reset - rebooting..."), TR("Factory Reset"));
+    lv_refr_now(NULL);
+    delay(1200);
+    ESP.restart();
+}
+
+static void openFactoryResetMenu() {
+    static const char *labels[2];
+    labels[0] = TR("Cancel");
+    labels[1] = TR("Erase everything and restart");
+    openPickMenu(TR("Erase identity, contacts, channels, messages and settings?"), labels, 2, "",
+                 onFactoryResetPicked, 0);
+}
+
+// ── Activation ───────────────────────────────────────────────────────────────
+static void setActivateRow(int rowIdx) {
+    if (rowIdx < 0 || rowIdx >= kSetRowCount) return;
+    char buf[40];
+    McRadioParams rp;
+    switch (kSetRows[rowIdx].id) {
+        case SET_NAME:
+            the_mesh.nodeName(buf, sizeof buf);
+            openSetTextModal(TR("Node name"), buf, 31, false, TR("Name in adverts"), commitNodeName);
+            break;
+        case SET_PRESET:    openPresetMenu(); break;
+        case SET_FREQ:
+            the_mesh.radioParams(rp);
+            snprintf(buf, sizeof buf, "%.3f", (double)rp.freq);
+            openSetTextModal(TR("Frequency (MHz)"), buf, 8, false, "869.525", commitFreq);
+            break;
+        case SET_BW:        openBwMenu(); break;
+        case SET_SF:        openSfMenu(); break;
+        case SET_CR:        openCrMenu(); break;
+        case SET_TX:
+            the_mesh.radioParams(rp);
+            snprintf(buf, sizeof buf, "%d", (int)rp.tx_power);
+            openSetTextModal(TR("TX power (dBm)"), buf, 3, false, "22", commitTx);
+            break;
+        case SET_ADVERT:    openSendAdvertMenu(); break;
+        case SET_CHANNELS:  openChanCfgModal(); break;
+        case SET_WIFI:      setWifiEnabled(!s_cfg.wifiEnabled); break;
+        case SET_WIFI_NET:  openWifiNetMenu(); break;
+        case SET_WEBCFG:    activateWebCfgRow(); break;
+        case SET_GPS: {
+            const bool on = !the_mesh.gpsEnabled();
+            the_mesh.setGpsEnabled(on);
+            gpsSetEnabled(on);
+            break;
+        }
+        case SET_SHARE:     the_mesh.setShareLocation(!the_mesh.shareLocation()); break;
+        case SET_THEME:     openThemeMenu(); break;
+        case SET_BRIGHT:
+            s_cfg.brightness = (s_cfg.brightness >= BRIGHTNESS_PCT_MAX)
+                                   ? BRIGHTNESS_PCT_MIN
+                                   : cfgCoerceBrightness(s_cfg.brightness + BRIGHTNESS_PCT_STEP);
+            markConfigDirty();
+            applyBrightness();
+            break;
+        case SET_SCREEN_TO: openScreenTimeoutMenu(); break;
+        case SET_CLOCK:
+            s_cfg.clockFormat = (s_cfg.clockFormat == CLOCK_FORMAT_12H) ? CLOCK_FORMAT_24H
+                                                                        : CLOCK_FORMAT_12H;
+            markConfigDirty();
+            refreshHeaderTime(true);
+            break;
+        case SET_UNITS:
+            s_cfg.displayUnits = s_cfg.displayUnits ? 0 : 1;
+            markConfigDirty();
+            break;
+        case SET_INCLUDE_KEY: s_setExportKey = !s_setExportKey; break;
+        case SET_EXPORT:    exportSettings(); break;
+        case SET_IMPORT:    importSettings(); break;
+        case SET_FACTORY:   openFactoryResetMenu(); break;
+        case SET_HELP:      openLegendModal(); return;   // Settings is gone
+        default:            break;
+    }
+    refreshCfgRows();
+}
+
+// Left/right on a row: steps a value in place, or flips an on/off.
+static void setAdjustRow(int rowIdx, int dir) {
+    if (rowIdx < 0 || rowIdx >= kSetRowCount) return;
+    const SetRowId id = kSetRows[rowIdx].id;
+    switch (id) {
+        case SET_PRESET: case SET_BW: case SET_SF: case SET_CR: case SET_TX:
+            setStepRadio(id, dir);
+            break;
+        case SET_BRIGHT:    setStepBrightness(dir); break;
+        case SET_SCREEN_TO: setStepScreenTimeout(dir); break;
+        case SET_WIFI: case SET_GPS: case SET_SHARE: case SET_CLOCK: case SET_UNITS:
+        case SET_INCLUDE_KEY:
+            setActivateRow(rowIdx);
+            break;
+        default:
+            break;
+    }
+    refreshCfgRows();
+}
+
+static void activateCfgSelection() {
+    if (!s_cfgModal) return;
+    if (s_setTextBackdrop) {
+        commitSetTextModal();
+        return;
+    }
+    if (s_pickMenuModal) {
+        handlePickMenuKey(KEY_ENTER);
+        return;
+    }
+    if (lvObjValid(s_cfgActionMsgModal)) {
+        closeCfgActionMessageModal();
+        return;
+    }
+    setActivateRow(s_cfgSelection);
+}
+
+static void onSetRowPressed(lv_event_t *e) {
+    const int idx = (int)(intptr_t)lv_event_get_user_data(e);
+    if (idx < 0 || idx >= kSetRowCount) return;
+    s_cfgSelection = idx;
+    refreshCfgSelection();
+    if (kSetRows[idx].id == SET_HELP) {
+        // Help closes Settings, the parent of the row this event is running on.
+        lv_async_call([](void *) { openLegendModal(); }, nullptr);
+        return;
+    }
+    setActivateRow(idx);
+}
+
+// ── Screen ───────────────────────────────────────────────────────────────────
+static void closeCfgModal() {
+    closeSetTextModal();
+    if (s_pickMenuModal) closePickMenu();
+    setDropImport();
+    lvObjDeleteSafe(s_cfgModal);
+    s_cfgModal = nullptr;
+    s_cfgActionList = nullptr;
+    memset(s_setRowObj, 0, sizeof(s_setRowObj));
+    memset(s_setRowValue, 0, sizeof(s_setRowValue));
+}
+
+static void openCfgModal() {
+    if (s_cfgModal && !lvObjAlive(s_cfgModal)) closeCfgModal();
+    if (!s_rootScreen) return;
+    if (s_cfgModal) {
+        lv_obj_move_foreground(s_cfgModal);
+        return;
+    }
+    if (s_composeModal) closeComposePrompt();
+    if (s_pickMenuModal) closePickMenu();
+    if (s_legendModal) closeLegendModal();
+    closeChannelActionsModal();
+    closeDmModal();
+    if (s_nodesModal) closeNodesModal();
+    closeHomeDashboard();
+
+    const lv_color_t textColor = chanModalRowTextColor();
+    const bool lightUi = (s_cfg.uiMode == UI_MODE_LIGHT);
+    const lv_color_t valueColor = lightUi ? lv_color_hex(0x35567E) : lv_color_hex(0xA7C7FF);
+    const lv_color_t headColor = lightUi ? lv_color_hex(0xB02F62) : lv_color_hex(0xFF9DB8);
+
+    s_cfgModal = lv_obj_create(s_rootScreen);
+    lv_obj_set_size(s_cfgModal, lv_disp_get_hor_res(NULL), lv_disp_get_ver_res(NULL));
+    lv_obj_align(s_cfgModal, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_clear_flag(s_cfgModal, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(s_cfgModal, lv_color_hex(0x0E285B), 0);
+    lv_obj_set_style_bg_opa(s_cfgModal, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(s_cfgModal, 0, 0);
+    lv_obj_set_style_radius(s_cfgModal, 0, 0);
+    lv_obj_set_style_pad_all(s_cfgModal, 4, 0);
+    lv_obj_set_style_pad_row(s_cfgModal, 4, 0);
+    lv_obj_set_flex_flow(s_cfgModal, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_cfgModal, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START,
+                          LV_FLEX_ALIGN_START);
+
+    buildScreenHeader(s_cfgModal, TR("Settings"));
+
+    s_cfgActionList = lv_obj_create(s_cfgModal);
+    lv_obj_set_width(s_cfgActionList, lv_pct(100));
+    lv_obj_set_flex_grow(s_cfgActionList, 1);
+    setupVScroll(s_cfgActionList);
+    lv_obj_set_scrollbar_mode(s_cfgActionList, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_bg_opa(s_cfgActionList, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(s_cfgActionList, 0, 0);
+    lv_obj_set_style_pad_all(s_cfgActionList, 0, 0);
+    lv_obj_set_style_pad_right(s_cfgActionList, 6, 0);
+    lv_obj_set_style_pad_row(s_cfgActionList, 3, 0);
+    lv_obj_set_style_width(s_cfgActionList, 2, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(s_cfgActionList, lv_color_hex(0x8FB5E6), LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(s_cfgActionList, LV_OPA_70, LV_PART_SCROLLBAR);
+    lv_obj_set_flex_flow(s_cfgActionList, LV_FLEX_FLOW_COLUMN);
+
+    for (int i = 0; i < kSetRowCount; i++) {
+        if (kSetRows[i].id == SET_HEADER) {
+            lv_obj_t *head = lv_label_create(s_cfgActionList);
+            lv_obj_set_width(head, lv_pct(100));
+            lv_obj_set_style_text_font(head, &lv_font_montserrat_12, 0);
+            lv_obj_set_style_text_color(head, headColor, 0);
+            lv_obj_set_style_pad_top(head, i ? 4 : 0, 0);
+            lv_label_set_text(head, TR(kSetRows[i].label));
+            continue;
+        }
+        lv_obj_t *row = lv_btn_create(s_cfgActionList);
+        s_setRowObj[i] = row;
+        lv_obj_set_width(row, lv_pct(100));
+        lv_obj_set_height(row, 24);
+        lv_obj_set_style_radius(row, 4, 0);
+        lv_obj_set_style_pad_left(row, 6, 0);
+        lv_obj_set_style_pad_right(row, 6, 0);
+        lv_obj_set_style_pad_ver(row, 0, 0);
+        lv_obj_set_style_shadow_width(row, 0, 0);
+        lv_obj_add_event_cb(row, onSetRowPressed, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+
+        lv_obj_t *label = lv_label_create(row);
+        lv_obj_set_style_text_font(label, &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_color(label, textColor, 0);
+        lv_label_set_text(label, TR(kSetRows[i].label));
+        lv_obj_align(label, LV_ALIGN_LEFT_MID, 0, 0);
+
+        lv_obj_t *value = lv_label_create(row);
+        s_setRowValue[i] = value;
+        lv_obj_set_width(value, lv_pct(55));
+        lv_obj_set_style_text_font(value, &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_color(value, valueColor, 0);
+        lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);
+        lv_label_set_long_mode(value, LV_LABEL_LONG_DOT);
+        lv_label_set_text(value, "");
+        lv_obj_align(value, LV_ALIGN_RIGHT_MID, 0, 0);
+    }
+
+    lv_obj_t *hint = lv_label_create(s_cfgModal);
+    lv_obj_set_width(hint, lv_pct(100));
+    lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
+    lv_obj_set_style_text_color(hint, lv_color_hex(0xA7C7FF), 0);
+    lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_text_fmt(hint, TR("Enter=Change  Left/Right=Adjust  %s=Back"),
+                          modalCloseKeyLabel());
+
+    s_setExportKey = false;
+    setNormaliseSelection();
+    refreshCfgRows();
+    refreshCfgSelection();
+    s_setRefreshMs = millis();
+}
+
+// Keys while Settings is up. Its text box comes first; the pick menu, the
+// channel editor and the notice are dispatched above this in the key pump.
+static bool handleCfgKey(int k) {
+    if (handleSetTextKey(k)) return true;
+    if (!s_cfgModal) return false;
+    if (isModalCloseKey(k)) {
+        closeCfgModal();
+    } else if (k == 'h' || k == 'H') {
+        closeCfgModal();
+        openHomeDashboard();
+    } else if (k == KEY_SCROLL_UP) {
+        s_cfgSelection = setStepSelection(s_cfgSelection, -1);
+        refreshCfgSelection();
+    } else if (k == KEY_SCROLL_DN || k == KEY_TAB) {
+        s_cfgSelection = setStepSelection(s_cfgSelection, 1);
+        refreshCfgSelection();
+    } else if (k == KEY_PAGE_UP || k == KEY_PAGE_DN) {
+        const int dir = (k == KEY_PAGE_UP) ? -1 : 1;
+        for (int i = 0; i < 6; i++) s_cfgSelection = setStepSelection(s_cfgSelection, dir);
+        refreshCfgSelection();
+    } else if (k == KEY_PREV_CHAN || k == KEY_NEXT_CHAN) {
+        setAdjustRow(s_cfgSelection, k == KEY_NEXT_CHAN ? 1 : -1);
+    } else if (k == KEY_ENTER || k == KEY_ROLLER) {
+        setActivateRow(s_cfgSelection);
+    }
+    return true;
+}
+
+// Once per loop pass: the Wi-Fi scan, and the rows that follow live state
+// (Wi-Fi link, web config address).
+static void serviceSettings(uint32_t now) {
+    serviceWifiScan(now);
+    if (s_cfgModal && (uint32_t)(now - s_setRefreshMs) >= 1000UL) {
+        s_setRefreshMs = now;
+        refreshCfgRows();
+    }
+}
+
+// ── Help ─────────────────────────────────────────────────────────────────────
+static void closeLegendModal() {
+    lvObjDeleteSafe(s_legendModal);
+    s_legendModal = nullptr;
+    s_legendScroll = nullptr;
+}
+
+static void legendAddText(const char *text, const lv_font_t *font, lv_color_t color) {
+    lv_obj_t *lbl = lv_label_create(s_legendScroll);
+    lv_obj_set_width(lbl, lv_pct(100));
+    lv_obj_set_style_text_font(lbl, font, 0);
+    lv_obj_set_style_text_color(lbl, color, 0);
+    lv_label_set_long_mode(lbl, LV_LABEL_LONG_WRAP);
+    lv_label_set_text(lbl, text);
+}
+
+static void onLegendPressed(lv_event_t *e) {
+    LV_UNUSED(e);
+    closeLegendModal();
+}
+
+static void openLegendModal() {
+    if (s_legendModal && !lvObjAlive(s_legendModal)) closeLegendModal();
+    if (!s_rootScreen || s_legendModal) return;
+    if (s_composeModal) closeComposePrompt();
+    if (s_pickMenuModal) closePickMenu();
+    closeChannelActionsModal();
+    if (s_cfgModal) closeCfgModal();
+    closeDmModal();
+    if (s_nodesModal) closeNodesModal();
+    closeHomeDashboard();
+
+    const bool lightUi = (s_cfg.uiMode == UI_MODE_LIGHT);
+    const lv_color_t bodyColor = lightUi ? lv_color_hex(0x13233D) : lv_color_hex(0xD9E8FF);
+    const lv_color_t headColor = lightUi ? lv_color_hex(0xB02F62) : lv_color_hex(0xFF9DB8);
+
+    s_legendModal = lv_obj_create(s_rootScreen);
+    lv_obj_set_size(s_legendModal, lv_disp_get_hor_res(NULL), lv_disp_get_ver_res(NULL));
+    lv_obj_align(s_legendModal, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_clear_flag(s_legendModal, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(s_legendModal, lv_color_hex(0x0E285B), 0);
+    lv_obj_set_style_bg_opa(s_legendModal, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(s_legendModal, 0, 0);
+    lv_obj_set_style_radius(s_legendModal, 0, 0);
+    lv_obj_set_style_pad_all(s_legendModal, 4, 0);
+    lv_obj_set_style_pad_row(s_legendModal, 4, 0);
+    lv_obj_set_flex_flow(s_legendModal, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_legendModal, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START,
+                          LV_FLEX_ALIGN_START);
+    lv_obj_add_flag(s_legendModal, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_legendModal, onLegendPressed, LV_EVENT_CLICKED, nullptr);
+
+    buildScreenHeader(s_legendModal, TR("Help"));
+
+    // The body scrolls, not the screen, so the header stays put.
+    s_legendScroll = lv_obj_create(s_legendModal);
+    lv_obj_remove_style_all(s_legendScroll);
+    lv_obj_set_width(s_legendScroll, lv_pct(100));
+    lv_obj_set_flex_grow(s_legendScroll, 1);
+    lv_obj_add_flag(s_legendScroll, LV_OBJ_FLAG_SCROLLABLE);
+    setupVScroll(s_legendScroll);
+    lv_obj_set_scrollbar_mode(s_legendScroll, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_pad_right(s_legendScroll, 6, 0);
+    lv_obj_set_style_width(s_legendScroll, 2, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(s_legendScroll, lv_color_hex(0x8FB5E6), LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(s_legendScroll, LV_OPA_70, LV_PART_SCROLLBAR);
+    lv_obj_set_style_pad_row(s_legendScroll, 4, 0);
+    lv_obj_set_flex_flow(s_legendScroll, LV_FLEX_FLOW_COLUMN);
+
+    const lv_font_t *font = &lv_font_montserrat_12;
+    legendAddText(TR("Keys"), &lv_font_montserrat_14, headColor);
+    legendAddText(TR("H  Home          C  Chat\n"
+                     "D  Direct messages\n"
+                     "N  Contacts      F  Settings\n"
+                     "A  Channel actions\n"
+                     "L  Tools         P  Help\n"
+                     "Space  Write a message\n"
+                     "E  Emoji (in chat)\n"
+                     "Enter  Pick / reply to the highlighted message\n"
+                     "Bksp  Back"),
+                  font, bodyColor);
+    legendAddText(TR("In Contacts"), &lv_font_montserrat_14, headColor);
+    legendAddText(TR("D  Message   P  Path   R  Reset path\n"
+                     "F  Favourite   L  Locate   X  Delete\n"
+                     "M  Map   G  Location (GPS, sharing)"),
+                  font, bodyColor);
+    legendAddText(TR("Sent message marks"), &lv_font_montserrat_14, headColor);
+    legendAddText(TR("...  Waiting for an acknowledgement\n"
+                     "[A]  Delivered: the other node acknowledged it\n"
+                     "!  Not acknowledged after every retry\n"
+                     "Channel messages are not acknowledged."),
+                  font, bodyColor);
+    legendAddText(TR("Settings"), &lv_font_montserrat_14, headColor);
+    legendAddText(TR("Up/Down choose a row, Enter changes it, Left/Right step a value. "
+                     "Radio settings take effect at once and must match your mesh."),
+                  font, bodyColor);
+    char ver[64];
+    snprintf(ver, sizeof ver, "Camillia for MeshCore %s", APP_VERSION);
+    legendAddText(ver, &lv_font_montserrat_10, bodyColor);
+}
+
+// Up/down scroll Help; any other key closes it.
+static bool handleLegendKey(int k) {
+    if (!s_legendModal) return false;
+    if (k == KEY_SCROLL_UP || k == KEY_SCROLL_DN || k == KEY_PAGE_UP || k == KEY_PAGE_DN) {
+        const int step = (k == KEY_PAGE_UP || k == KEY_PAGE_DN) ? 120 : 40;
+        const int dy = (k == KEY_SCROLL_UP || k == KEY_PAGE_UP) ? step : -step;
+        if (s_legendScroll) lv_obj_scroll_by_bounded(s_legendScroll, 0, dy, LV_ANIM_OFF);
+        return true;
+    }
+    closeLegendModal();
+    if (k == 'h' || k == 'H') openHomeDashboard();
+    return true;
+}

@@ -27,6 +27,10 @@ class McDataStore {
   bool loadChannels(BaseChatMesh& mesh);   // false when there is no channels file
   bool saveChannels(BaseChatMesh& mesh);
 
+  // Deletes every file under /cmc (factory reset). The NVS copy of the
+  // identity goes with cfgFactoryEraseNvs().
+  void eraseAll();
+
   // Whole-file blobs, written to <path>.tmp and renamed into place.
   size_t readFile(const char* path, uint8_t* buf, size_t cap);
   bool writeFileAtomic(const char* path, const uint8_t* data, size_t len);

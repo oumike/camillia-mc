@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Settings export/import text, in Camillia's "key: value" YAML style.
+// Adapted from camillia-mt's config_io (same author, GPL-3.0), cut down to the
+// fields Camillia for MeshCore has. Arduino-free, so the host tests drive it.
+//
+// The file starts with a format line and ends with an end marker; a file
+// without the marker was cut short and is refused whole. Strings are written
+// double-quoted with \" and \\ escapes. Unknown keys are skipped, so a newer
+// file still loads the fields this build knows.
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "mc/mc_radio.h"
+
+enum McCfgField : uint32_t {
+  MC_CFG_NAME = 1u << 0,
+  MC_CFG_RADIO = 1u << 1,      // all five radio fields, valid together
+  MC_CFG_SHARE_LOC = 1u << 2,
+  MC_CFG_GPS = 1u << 3,
+  MC_CFG_WIFI_ON = 1u << 4,
+  MC_CFG_WIFI_SSID = 1u << 5,
+  MC_CFG_WIFI_PASS = 1u << 6,
+  MC_CFG_BRIGHTNESS = 1u << 7,
+  MC_CFG_SCREEN_ON = 1u << 8,
+  MC_CFG_THEME = 1u << 9,
+  MC_CFG_UI_MODE = 1u << 10,
+  MC_CFG_CLOCK = 1u << 11,
+  MC_CFG_UNITS = 1u << 12,
+  MC_CFG_TZ = 1u << 13,
+  MC_CFG_NTP = 1u << 14,
+  MC_CFG_IDENTITY = 1u << 15,  // a 64- or 96-byte private key
+};
+
+struct McCfgSnapshot {
+  uint32_t has;   // McCfgField bits
+  char node_name[32];
+  McRadioParams radio;
+  bool share_loc;
+  bool gps_on;
+  bool wifi_on;
+  char wifi_ssid[64];
+  char wifi_pass[64];
+  uint8_t brightness;
+  uint32_t screen_on_secs;
+  uint8_t ui_theme;
+  uint8_t ui_mode;
+  uint8_t clock_format;
+  uint8_t display_units;
+  char tz[48];
+  char ntp[48];
+  uint8_t identity[96];
+  uint8_t identity_len;
+};
+
+static constexpr const char* kMcCfgFormat = "camillia-mc 1";
+static constexpr const char* kMcCfgEndMarker = "# end of Camillia settings";
+
+// The identity is written only when withIdentity is set and s.has carries
+// MC_CFG_IDENTITY. Returns the length, or 0 when it does not fit in cap.
+size_t mcCfgWrite(const McCfgSnapshot& s, bool withIdentity, char* out, size_t cap);
+// Fills s (zeroed first) from text. False when the text is not a complete
+// Camillia for MeshCore settings file; fields that fail validation are left
+// out of s.has rather than failing the whole file.
+bool mcCfgParse(const char* text, size_t len, McCfgSnapshot& s);
+
+// A private key is the 64-byte expanded Ed25519 key, optionally followed by
+// the 32-byte public key (mc_datastore's identity file).
+inline bool mcIdentityLenValid(size_t n) { return n == 64 || n == 96; }
+// Lowercase hex; out needs 2 * len + 1 bytes. False when it does not fit.
+bool mcHexEncode(const uint8_t* in, size_t len, char* out, size_t cap);
+// Bytes decoded, or -1 on an odd length, a non-hex digit or overflow.
+int mcHexDecode(const char* in, uint8_t* out, size_t cap);
