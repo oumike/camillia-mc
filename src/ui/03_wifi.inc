@@ -371,7 +371,23 @@ static bool s_powerWifiHold = false;
 static bool s_setWifiScanning = false;
 
 
+// Logs how each association ends. A failed join otherwise leaves no trace:
+// wrong password, a 5 GHz-only network and an absent AP all look the same.
+static void wifiLogEvent(arduino_event_id_t event, arduino_event_info_t info) {
+    if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
+        Serial.printf("[wifi] got IP %s\n", IPAddress(info.got_ip.ip_info.ip.addr).toString().c_str());
+    } else if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+        Serial.printf("[wifi] disconnected, reason %u\n", (unsigned)info.wifi_sta_disconnected.reason);
+    }
+}
+
 static void serviceWifiStation(uint32_t now) {
+    static bool eventsHooked = false;
+    if (!eventsHooked) {
+        eventsHooked = true;
+        WiFi.onEvent(wifiLogEvent, ARDUINO_EVENT_WIFI_STA_GOT_IP);
+        WiFi.onEvent(wifiLogEvent, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+    }
     // The low-battery shed must not see the station come back up underneath it.
     if (s_powerWifiHold) return;
     if (!s_cfg.wifiEnabled || !wifiHasActiveCreds()) return;
@@ -394,6 +410,8 @@ static void serviceWifiStation(uint32_t now) {
     wifi_mode_t mode = WiFi.getMode();
     if (mode == WIFI_AP)       WiFi.mode(WIFI_AP_STA);
     else if (mode == WIFI_OFF) WiFi.mode(WIFI_STA);
+    Serial.printf("[wifi] joining \"%s\" (status %d, next try in %lus)\n", wifiActiveSsid(),
+                  (int)WiFi.status(), (unsigned long)(s_wifiStaKickIntervalMs / 1000UL));
     wifiBeginActiveKnown();
 }
 

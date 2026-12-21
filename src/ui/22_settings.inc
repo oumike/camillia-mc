@@ -257,6 +257,7 @@ enum SetRowId : int8_t {
     SET_IMPORT,
     SET_FACTORY,
     SET_HELP,
+    SET_WIFI_IP,      // display only: the station's address
 };
 
 struct SetRowSpec {
@@ -278,6 +279,7 @@ static const SetRowSpec kSetRows[] = {
     {SET_HEADER,      TR_NOOP("Connections")},
     {SET_WIFI,        TR_NOOP("Wi-Fi")},
     {SET_WIFI_NET,    TR_NOOP("Wi-Fi network")},
+    {SET_WIFI_IP,     TR_NOOP("IP address")},
     {SET_WEBCFG,      TR_NOOP("Web config")},
     {SET_HEADER,      TR_NOOP("Companion (phone app)")},
     {SET_BLE,         TR_NOOP("Bluetooth")},
@@ -372,6 +374,15 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
                          WiFi.status() == WL_CONNECTED ? " " LV_SYMBOL_OK : "");
             } else {
                 snprintf(out, cap, "%s", TR("None"));
+            }
+            break;
+        case SET_WIFI_IP:
+            if (WiFi.status() == WL_CONNECTED) {
+                snprintf(out, cap, "%s", WiFi.localIP().toString().c_str());
+            } else if (s_cfg.wifiEnabled && wifiHasActiveCreds() && !s_powerWifiHold) {
+                snprintf(out, cap, "%s", TR("Connecting..."));
+            } else {
+                snprintf(out, cap, "-");
             }
             break;
         case SET_WEBCFG:
