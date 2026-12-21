@@ -2,18 +2,18 @@
 // Adapted from camillia-mt (same author, GPL-3.0).
 // Part of main_lvgl.cpp: the home dashboard. The glance header (clock, date,
 // battery, node name) over a band of MeshCore status cards. The trackball
-// moves a cursor across the cards and Enter opens what the card is about.
+// moves a cursor across the cards and Enter opens what the card is about; the
+// Advert card instead sends a zero-hop advert (long press or F: flood).
 
 // Defined further down (23_nav.inc / 31_repeater_room.inc).
 static void openNavChatShortcut(bool allowChannelList, bool resetChannel);
 static void openNodesModal();
-static void openCfgModal();
 
 enum HomeDashCursor : uint8_t {
     HOME_CURSOR_NONE = 0,
     HOME_CURSOR_MESSAGES,
     HOME_CURSOR_CONTACTS,
-    HOME_CURSOR_RADIO,
+    HOME_CURSOR_ADVERT,
 };
 static constexpr int kHomeCardCount = 3;
 
@@ -27,6 +27,11 @@ static HomeDashCursor s_homeCursor = HOME_CURSOR_NONE;
 static uint32_t s_homeGlanceMinuteKey = UINT32_MAX;
 // What the cards last showed; repainted only when it moves.
 static uint32_t s_homeCardsKey = UINT32_MAX;
+
+// The last advert sent from the Advert card, shown on it until reboot.
+enum HomeAdvertResult : uint8_t { HOME_ADVERT_NONE, HOME_ADVERT_ZERO, HOME_ADVERT_FLOOD, HOME_ADVERT_FAILED };
+static HomeAdvertResult s_homeAdvertResult = HOME_ADVERT_NONE;
+static uint32_t s_homeAdvertMs = 0;
 
 static inline bool homeDashboardVisible() { return lvObjValid(s_homeDash); }
 
@@ -104,11 +109,48 @@ static void homeDashSetCursor(HomeDashCursor to) {
     }
 }
 
+static void paintHomeAdvertCard() {
+    if (!lvObjValid(s_homeCards.value[2])) return;
+    const char *value = TR("Send");
+    switch (s_homeAdvertResult) {
+        case HOME_ADVERT_ZERO:   value = TR("Zero-hop"); break;
+        case HOME_ADVERT_FLOOD:  value = TR("Flood"); break;
+        case HOME_ADVERT_FAILED: value = TR("Failed"); break;
+        default: break;
+    }
+    lv_label_set_text(s_homeCards.value[2], value);
+
+    char buf[40];
+    if (s_homeAdvertResult == HOME_ADVERT_NONE) {
+        snprintf(buf, sizeof(buf), "%s", TR("Hold: flood"));
+    } else {
+        const uint32_t mins = (millis() - s_homeAdvertMs) / 60000UL;
+        if (mins == 0)       snprintf(buf, sizeof(buf), "%s", TR("just now"));
+        else if (mins < 60)  snprintf(buf, sizeof(buf), TR("%lum ago"), (unsigned long)mins);
+        else                 snprintf(buf, sizeof(buf), TR("%luh ago"), (unsigned long)(mins / 60));
+    }
+    lv_label_set_text(s_homeCards.detail[2], buf);
+}
+
+static void homeDashSendAdvert(bool flood) {
+    const bool ok = s_radioReady && the_mesh.sendAdvert(flood);
+    Serial.printf("[home] %s advert %s\n", flood ? "flood" : "zero-hop", ok ? "sent" : "failed");
+    s_homeAdvertResult = !ok ? HOME_ADVERT_FAILED : (flood ? HOME_ADVERT_FLOOD : HOME_ADVERT_ZERO);
+    s_homeAdvertMs = millis();
+    paintHomeAdvertCard();
+}
+
+static void homeDashAdvertLongPressCb(lv_event_t *e) {
+    LV_UNUSED(e);
+    homeDashSetCursor(HOME_CURSOR_NONE);
+    homeDashSendAdvert(/*flood=*/true);
+}
+
 static void homeDashOpen(HomeDashCursor target) {
     switch (target) {
         case HOME_CURSOR_MESSAGES: openNavChatShortcut(/*allowChannelList=*/true, /*resetChannel=*/false); break;
         case HOME_CURSOR_CONTACTS: closeHomeDashboard(); openNodesModal(); break;
-        case HOME_CURSOR_RADIO:    closeHomeDashboard(); openCfgModal(); break;
+        case HOME_CURSOR_ADVERT:   homeDashSendAdvert(/*flood=*/false); break;
         default: break;
     }
 }
@@ -144,13 +186,7 @@ static void refreshHomeCards(bool force) {
     lv_label_set_text(s_homeCards.value[1], buf);
     lv_label_set_text(s_homeCards.detail[1], TR("known"));
 
-    McPrefs prefs;
-    mcPrefsLoad(prefs, "");
-    snprintf(buf, sizeof(buf), "%.3f", (double)prefs.freq);
-    lv_label_set_text(s_homeCards.value[2], buf);
-    snprintf(buf, sizeof(buf), "BW%.1f SF%u CR%u%s", (double)prefs.bw,
-             (unsigned)prefs.sf, (unsigned)prefs.cr, s_radioReady ? "" : " !");
-    lv_label_set_text(s_homeCards.detail[2], buf);
+    paintHomeAdvertCard();
 }
 
 static void buildHomeCard(lv_obj_t *row, int idx, const char *title, int cardW, int cardH) {
@@ -168,8 +204,13 @@ static void buildHomeCard(lv_obj_t *row, int idx, const char *title, int cardW, 
     lv_obj_set_style_pad_all(card, 4, 0);
     lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(card, homeDashCardClickCb, LV_EVENT_CLICKED,
+    // SHORT_CLICKED is not sent after a long press, so holding the Advert
+    // card sends only the flood advert.
+    lv_obj_add_event_cb(card, homeDashCardClickCb, LV_EVENT_SHORT_CLICKED,
                         (void *)(uintptr_t)(idx + 1));
+    if (idx + 1 == HOME_CURSOR_ADVERT) {
+        lv_obj_add_event_cb(card, homeDashAdvertLongPressCb, LV_EVENT_LONG_PRESSED, nullptr);
+    }
 
     lv_obj_t *head = lv_label_create(card);
     lv_obj_set_style_text_font(head, &lv_font_montserrat_12, 0);
@@ -261,7 +302,7 @@ static void openHomeDashboard() {
                               LV_FLEX_ALIGN_CENTER);
         buildHomeCard(row, 0, TR("Messages"), cardW, cardH);
         buildHomeCard(row, 1, TR("Contacts"), cardW, cardH);
-        buildHomeCard(row, 2, TR("Radio"), cardW, cardH);
+        buildHomeCard(row, 2, TR("Advert"), cardW, cardH);
     }
 
     s_homeGlanceMinuteKey = UINT32_MAX;
@@ -291,12 +332,16 @@ static bool homeDashCursorKey(char k) {
     if (!lvObjValid(s_homeCards.card[0])) return false;
     if (s_homeCursor == HOME_CURSOR_NONE) {
         if (down || left || right) {
-            homeDashSetCursor(right || down ? HOME_CURSOR_MESSAGES : HOME_CURSOR_RADIO);
+            homeDashSetCursor(right || down ? HOME_CURSOR_MESSAGES : HOME_CURSOR_ADVERT);
             return true;
         }
         return false;
     }
     if (enter) { homeDashOpen(s_homeCursor); return true; }
+    if (s_homeCursor == HOME_CURSOR_ADVERT && (k == 'f' || k == 'F')) {
+        homeDashSendAdvert(/*flood=*/true);
+        return true;
+    }
     if (left || right) {
         int next = (int)s_homeCursor + (right ? 1 : -1);
         if (next < 1) next = kHomeCardCount;
