@@ -366,12 +366,16 @@ static void wifiPromoteConnectedNetwork() {
 // their Wi-Fi off for good because the battery once ran low. Cleared by a
 // reboot, which is what happens after a charge.
 static bool s_powerWifiHold = false;
+// A Settings scan is in flight (22_settings.inc). An association attempt
+// started underneath it makes the scan fail, so the station stands back.
+static bool s_setWifiScanning = false;
 
 
 static void serviceWifiStation(uint32_t now) {
     // The low-battery shed must not see the station come back up underneath it.
     if (s_powerWifiHold) return;
     if (!s_cfg.wifiEnabled || !wifiHasActiveCreds()) return;
+    if (s_setWifiScanning) return;
     if (WiFi.status() == WL_CONNECTED) {
         // Associated: next disconnection gets a prompt retry again.
         s_wifiStaKickIntervalMs = kWifiKickMinMs;

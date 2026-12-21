@@ -726,7 +726,7 @@ static void wifiClearOverride() {
 // Picks from the known list map to these; anything >= 0 is a known-list slot.
 static constexpr int kSetWifiPickScan = -2;
 static int s_setWifiPickMap[kPickMenuMaxRows] = {};
-static bool s_setWifiScanning = false;
+static bool s_setWifiScanRetried = false;
 static bool s_setWifiScanWasOff = false;
 static uint32_t s_setWifiScanStartMs = 0;
 static char s_setWifiJoinSsid[33] = "";
@@ -776,15 +776,33 @@ static void startWifiScan() {
         openCfgActionMessageModal(TR("Wi-Fi is off to save the battery."), TR("Wi-Fi"));
         return;
     }
+    // A scan needs a station interface, and coming from OFF or AP-only it is
+    // not ready the moment the mode changes; an association attempt in flight
+    // makes the scan fail outright. Same steps as camillia-mt.
     s_setWifiScanWasOff = (WiFi.getMode() == WIFI_OFF);
-    if (s_setWifiScanWasOff) WiFi.mode(WIFI_STA);
-    else if (WiFi.getMode() == WIFI_AP) WiFi.mode(WIFI_AP_STA);
+    if (s_setWifiScanWasOff) {
+        WiFi.mode(WIFI_STA);
+        delay(150);
+    } else if (WiFi.getMode() == WIFI_AP) {
+        WiFi.mode(WIFI_AP_STA);
+        delay(150);
+    }
+    if (WiFi.status() != WL_CONNECTED) WiFi.disconnect(false);
     WiFi.scanDelete();
-    if (WiFi.scanNetworks(/*async=*/true) == WIFI_SCAN_FAILED) {
+    int rc = WiFi.scanNetworks(/*async=*/true);
+    if (rc == WIFI_SCAN_FAILED) {
+        Serial.printf("[wifi] scan start returned %d, retrying\n", rc);
+        WiFi.scanDelete();
+        delay(400);
+        rc = WiFi.scanNetworks(/*async=*/true);
+    }
+    if (rc == WIFI_SCAN_FAILED) {
+        Serial.printf("[wifi] scan start failed (%d)\n", rc);
         if (s_setWifiScanWasOff && !s_cfg.wifiEnabled) WiFi.mode(WIFI_OFF);
         openCfgActionMessageModal(TR("Wi-Fi scan failed."), TR("Wi-Fi"));
         return;
     }
+    s_setWifiScanRetried = false;
     s_setWifiScanning = true;
     s_setWifiScanStartMs = millis();
     openCfgActionMessageModal(TR("Scanning for networks..."), TR("Wi-Fi"));
@@ -847,6 +865,18 @@ static void serviceWifiScan(uint32_t now) {
         finishWifiScan(0);
         return;
     }
+    if (n == WIFI_SCAN_FAILED && !s_setWifiScanRetried) {
+        // Usually the driver still settling after a mode change. One retry
+        // beats telling the user there are no networks when we never looked.
+        Serial.println("[wifi] scan failed, retrying");
+        s_setWifiScanRetried = true;
+        WiFi.scanDelete();
+        if (WiFi.scanNetworks(/*async=*/true) != WIFI_SCAN_FAILED) {
+            s_setWifiScanStartMs = now;
+            return;
+        }
+    }
+    Serial.printf("[wifi] scan found %d network(s)\n", n);
     finishWifiScan(n < 0 ? 0 : n);
 }
 
