@@ -14,7 +14,9 @@
 
 #include "config_io.h"
 #include "config_store.h"
+#include "mc/mc_companion.h"
 #include "mc/mc_mesh.h"
+#include "mc/mc_opts.h"
 #include "mc/mc_radio.h"
 
 static WebServer sServer(80);
@@ -219,6 +221,18 @@ static void appendCheckbox(String &out, const char *name, const char *label, boo
     out += "</label>";
 }
 
+static void appendTelemSelect(String &out, const char *name, const char *label, uint8_t mode) {
+    out += "<label>";
+    out += label;
+    out += "</label><select name=";
+    out += name;
+    out += ">";
+    appendOption(out, "0", "Deny", mode == MC_TELEM_DENY);
+    appendOption(out, "1", "Per contact", mode == MC_TELEM_FLAGS);
+    appendOption(out, "2", "Everyone", mode == MC_TELEM_ALL);
+    out += "</select>";
+}
+
 static const char kPageHead[] PROGMEM =
     "<!doctype html><html><head><meta charset=utf-8>"
     "<meta name=viewport content='width=device-width,initial-scale=1'>"
@@ -238,7 +252,7 @@ static const char kPageHead[] PROGMEM =
 static void sendPage(const char *message, bool isError) {
     char buf[96];
     String page;
-    page.reserve(9000);
+    page.reserve(16000);
     page += FPSTR(kPageHead);
     if (message && message[0]) {
         page += isError ? "<p class='msg err'>" : "<p class=msg>";
@@ -300,7 +314,84 @@ static void sendPage(const char *message, bool isError) {
     page += "<fieldset><legend>Location</legend>";
     appendCheckbox(page, "gps", "GPS on", the_mesh.gpsEnabled());
     appendCheckbox(page, "share", "Share location in adverts", the_mesh.shareLocation());
+    McMeshOpts o;
+    the_mesh.meshOpts(o);
+    const bool hasPos = o.manual_lat != 0 || o.manual_lon != 0;
+    page += "<label>Manual latitude</label><input name=mlat type=number step=any min=-90 max=90 value=\"";
+    if (hasPos) { snprintf(buf, sizeof buf, "%.6f", o.manual_lat / 1e6); page += buf; }
+    page += "\"><label>Manual longitude</label><input name=mlon type=number step=any min=-180 max=180 value=\"";
+    if (hasPos) { snprintf(buf, sizeof buf, "%.6f", o.manual_lon / 1e6); page += buf; }
+    page += "\"><small>Used when GPS has no fix. Leave both empty for none.</small></fieldset>";
+
+    // Contacts
+    page += "<fieldset><legend>Contacts</legend><label>Auto-add</label><select name=aa_mode>";
+    appendOption(page, "0", "All", !o.manual_add);
+    appendOption(page, "1", "Selected types", o.manual_add);
+    page += "</select>";
+    appendCheckbox(page, "aa_chat", "Chat", o.autoadd_config & MC_AUTOADD_CHAT);
+    appendCheckbox(page, "aa_rptr", "Repeater", o.autoadd_config & MC_AUTOADD_REPEATER);
+    appendCheckbox(page, "aa_room", "Room", o.autoadd_config & MC_AUTOADD_ROOM);
+    appendCheckbox(page, "aa_sens", "Sensor", o.autoadd_config & MC_AUTOADD_SENSOR);
+    appendCheckbox(page, "aa_over", "Overwrite the oldest when full", o.autoadd_config & MC_AUTOADD_OVERWRITE);
+    page += "<label>Auto-add max hops</label><select name=aa_hops>";
+    for (int h = 0; h <= kMcAutoAddHopsMax; h++) {
+        char val[4];
+        snprintf(val, sizeof val, "%d", h);
+        if (h == 0) snprintf(buf, sizeof buf, "No limit");
+        else if (h == 1) snprintf(buf, sizeof buf, "Direct only");
+        else snprintf(buf, sizeof buf, "Up to %d hops", h - 1);
+        appendOption(page, val, buf, h == o.autoadd_max_hops);
+    }
+    page += "</select><small>Types apply when auto-add is set to selected types.</small></fieldset>";
+
+    // Telemetry
+    page += "<fieldset><legend>Telemetry</legend>";
+    appendTelemSelect(page, "tm_base", "Battery", o.telem_base);
+    appendTelemSelect(page, "tm_loc", "Location", o.telem_loc);
+    appendTelemSelect(page, "tm_env", "Environment", o.telem_env);
+    page += "<small>Per contact: only contacts you allow on the device.</small></fieldset>";
+
+    // Companion
+    page += "<fieldset><legend>Companion (phone app)</legend>";
+    appendCheckbox(page, "ble", "Bluetooth", mcCompanionBleOn());
+    snprintf(buf, sizeof buf, "%06lu", (unsigned long)mcCompanionPin());
+    page += "<label>Bluetooth PIN</label><input name=pin inputmode=numeric pattern='[1-9][0-9]{5}' maxlength=6 value=";
+    page += buf;
+    page += ">";
+    appendCheckbox(page, "usb", "USB companion", mcCompanionUsbOn());
     page += "</fieldset>";
+
+    // Advanced
+    page += "<fieldset><details><summary>MeshCore advanced</summary>";
+    snprintf(buf, sizeof buf, "%.1f", (double)o.airtime_factor);
+    page += "<label>Airtime factor (0 to 9)</label><input name=af type=number step=0.1 min=0 max=9 value=";
+    page += buf;
+    snprintf(buf, sizeof buf, "%.1f", (double)o.rx_delay_base);
+    page += "><label>RX delay base (0 to 20, 0 off)</label><input name=rxd type=number step=0.1 min=0 max=20 value=";
+    page += buf;
+    page += "><label>Extra ACKs</label><select name=acks>";
+    for (int i = 0; i <= kMcMultiAcksMax; i++) {
+        snprintf(buf, sizeof buf, "%d", i);
+        appendOption(page, buf, buf, i == o.multi_acks);
+    }
+    page += "</select><label>Path hash size</label><select name=ph>";
+    for (int i = 0; i <= kMcPathHashModeMax; i++) {
+        char val[4];
+        snprintf(val, sizeof val, "%d", i);
+        snprintf(buf, sizeof buf, "%d byte%s", i + 1, i ? "s" : "");
+        appendOption(page, val, buf, i == o.path_hash_mode);
+    }
+    page += "</select>";
+    appendCheckbox(page, "rxb", "RX boosted gain", o.rx_boost);
+    appendCheckbox(page, "crep", "Client repeat", o.client_repeat);
+    page += "<small>Client repeat works only on ";
+    for (int i = 0; i < kMcRepeatFreqCount; i++) {
+        snprintf(buf, sizeof buf, "%s%.3f", i ? ", " : "", kMcRepeatFreqs[i].lo_khz / 1000.0);
+        page += buf;
+    }
+    page += " MHz.</small><label>Flood scope</label><input name=scope maxlength=30 placeholder='none' value=\"";
+    appendEscaped(page, o.scope_name);
+    page += "\"></details></fieldset>";
 
     // Wi-Fi
     page += "<fieldset><legend>Wi-Fi</legend>";
@@ -507,6 +598,87 @@ static void handleSave() {
     }
     if (!scrKnown) scr = (long)s_cfg.screenOnSecs;
 
+    McMeshOpts o;
+    the_mesh.meshOpts(o);
+    long aaMode = 0, aaHops = 0, tmB = 0, tmL = 0, tmE = 0, acks = 0, ph = 0;
+    if (!argInt("aa_mode", aaMode) || !argInt("aa_hops", aaHops) || !argInt("tm_base", tmB)
+        || !argInt("tm_loc", tmL) || !argInt("tm_env", tmE) || !argInt("acks", acks)
+        || !argInt("ph", ph) || aaMode < 0 || aaMode > 1 || aaHops < 0
+        || aaHops > kMcAutoAddHopsMax || tmB < 0 || tmB > MC_TELEM_ALL || tmL < 0
+        || tmL > MC_TELEM_ALL || tmE < 0 || tmE > MC_TELEM_ALL || acks < 0
+        || acks > kMcMultiAcksMax || ph < 0 || ph > kMcPathHashModeMax) {
+        sendPage("MeshCore settings incomplete; nothing was saved.", true);
+        return;
+    }
+    o.manual_add = (uint8_t)aaMode;
+    o.autoadd_config = (sServer.hasArg("aa_chat") ? MC_AUTOADD_CHAT : 0)
+                     | (sServer.hasArg("aa_rptr") ? MC_AUTOADD_REPEATER : 0)
+                     | (sServer.hasArg("aa_room") ? MC_AUTOADD_ROOM : 0)
+                     | (sServer.hasArg("aa_sens") ? MC_AUTOADD_SENSOR : 0)
+                     | (sServer.hasArg("aa_over") ? MC_AUTOADD_OVERWRITE : 0);
+    o.autoadd_max_hops = (uint8_t)aaHops;
+    o.telem_base = (uint8_t)tmB;
+    o.telem_loc = (uint8_t)tmL;
+    o.telem_env = (uint8_t)tmE;
+    o.multi_acks = (uint8_t)acks;
+    o.path_hash_mode = (uint8_t)ph;
+    o.rx_boost = sServer.hasArg("rxb");
+    o.client_repeat = sServer.hasArg("crep");
+    {
+        const String &af = sServer.arg("af");
+        const String &rxd = sServer.arg("rxd");
+        char *e1 = nullptr, *e2 = nullptr;
+        const double afv = strtod(af.c_str(), &e1);
+        const double rxv = strtod(rxd.c_str(), &e2);
+        if (!e1 || e1 == af.c_str() || *e1 || !e2 || e2 == rxd.c_str() || *e2
+            || !(afv >= 0 && afv <= kMcAirtimeMax) || !(rxv >= 0 && rxv <= kMcRxDelayMax)) {
+            sendPage("Airtime factor or RX delay out of range; nothing was saved.", true);
+            return;
+        }
+        o.airtime_factor = (float)afv;
+        o.rx_delay_base = (float)rxv;
+    }
+    String scope = sServer.arg("scope");
+    scope.trim();
+    if (scope.length() > kMcScopeNameMax) {
+        sendPage("Flood scope is at most 30 bytes; nothing was saved.", true);
+        return;
+    }
+    snprintf(o.scope_name, sizeof o.scope_name, "%s", scope.c_str());
+    {
+        String la = sServer.arg("mlat"), lo = sServer.arg("mlon");
+        la.trim();
+        lo.trim();
+        if (la.isEmpty() && lo.isEmpty()) {
+            o.manual_lat = o.manual_lon = 0;
+        } else {
+            char *e1 = nullptr, *e2 = nullptr;
+            const double lat = strtod(la.c_str(), &e1);
+            const double lon = strtod(lo.c_str(), &e2);
+            if (!e1 || e1 == la.c_str() || *e1 || !e2 || e2 == lo.c_str() || *e2
+                || !(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) {
+                sendPage("Manual position needs both latitude and longitude; nothing was saved.", true);
+                return;
+            }
+            o.manual_lat = (int32_t)lround(lat * 1e6);
+            o.manual_lon = (int32_t)lround(lon * 1e6);
+        }
+    }
+    if (!mcOptsValid(o)) {
+        sendPage("MeshCore settings out of range; nothing was saved.", true);
+        return;
+    }
+    if (o.client_repeat && !mcRepeatFreqAllowed((uint32_t)lround(rp.freq * 1000.0))) {
+        sendPage("Client repeat is not allowed on this frequency; nothing was saved.", true);
+        return;
+    }
+    long pin = mcCompanionPin();
+    const String &pinText = sServer.arg("pin");
+    if (pinText.length() && (!argInt("pin", pin) || pinText.length() != 6 || pin < 100000)) {
+        sendPage("Bluetooth PIN must be six digits, not starting with 0; nothing was saved.", true);
+        return;
+    }
+
     // Apply.
     bool ok = the_mesh.setNodeName(trimmed.c_str());
     McRadioParams cur;
@@ -523,6 +695,14 @@ static void handleSave() {
     }
     const bool shareOn = sServer.hasArg("share");
     if (shareOn != the_mesh.shareLocation()) ok = the_mesh.setShareLocation(shareOn) && ok;
+    ok = the_mesh.setMeshOpts(o) && ok;
+    if (mcCompanionPin() != 0) {   // the companion only exists with a working radio
+        if ((uint32_t)pin != mcCompanionPin()) ok = mcCompanionSetPin((uint32_t)pin) && ok;
+        const bool bleOn = sServer.hasArg("ble");
+        if (bleOn != mcCompanionBleOn()) ok = mcCompanionSetBle(bleOn) && ok;
+        const bool usbOn = sServer.hasArg("usb");
+        if (usbOn != mcCompanionUsbOn()) mcCompanionSetUsb(usbOn);
+    }
 
     bool uiDirty = false;
     const uint8_t brightPct = cfgCoerceBrightness((int)bright);
