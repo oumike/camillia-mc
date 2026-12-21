@@ -18,7 +18,7 @@ static void handleComposeKey(char k) {
             break;
         case KEY_EMOJI_PICKER:
             // Insert mode: the glyph lands in the message being typed.
-            openEmojiPicker(/*sendMode=*/false);
+            if (!composeIsCommand()) openEmojiPicker(/*sendMode=*/false);
             break;
         case KEY_BACKSPACE:
         case KEY_BACKSPACE_HOLD:

@@ -395,6 +395,11 @@ static void showTextareaCursor(lv_obj_t *ta) {
     lv_textarea_set_cursor_pos(ta, LV_TEXTAREA_CURSOR_LAST);
 }
 
+// A CLI command to a repeater, rather than a message.
+static bool composeIsCommand() {
+    return s_composeTarget == COMPOSE_TARGET_DM && s_composeDmType == MC_TYPE_REPEATER;
+}
+
 // Names the destination channel in the composer's title row.
 static void composeSetTitle(bool isReply) {
     if (!lvObjValid(s_composeTitle)) return;
@@ -580,12 +585,24 @@ static void composeBuildModal(bool isReply, const char *mention) {
     }
     lv_obj_add_event_cb(s_composeInput, onComposeInputChanged, LV_EVENT_VALUE_CHANGED, nullptr);
 
-    s_composeEmojiBtn = lv_btn_create(composeInputRow);
+    // Sized to the emoji, its bottom level with the box's (the wrapper is as
+    // tall as the box). A repeater command has no use for emoji.
+    if (!composeIsCommand()) {
+        lv_obj_t *emojiCol = lv_obj_create(composeInputRow);
+        lv_obj_remove_style_all(emojiCol);
+        lv_obj_clear_flag(emojiCol, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_size(emojiCol, 30, composeInputH);
+        lv_obj_set_flex_flow(emojiCol, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(emojiCol, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER,
+                              LV_FLEX_ALIGN_CENTER);
+        s_composeEmojiBtn = lv_btn_create(emojiCol);
+    }
     if (s_composeEmojiBtn) {
         lv_obj_set_width(s_composeEmojiBtn, 30);
-        lv_obj_set_height(s_composeEmojiBtn, lv_pct(100));
+        lv_obj_set_height(s_composeEmojiBtn, LV_SIZE_CONTENT);
         lv_obj_set_style_radius(s_composeEmojiBtn, 5, 0);
         lv_obj_set_style_pad_all(s_composeEmojiBtn, 0, 0);
+        lv_obj_set_style_pad_ver(s_composeEmojiBtn, 1, 0);
         lv_obj_set_style_shadow_width(s_composeEmojiBtn, 0, 0);
         lv_obj_add_event_cb(s_composeEmojiBtn,
                             [](lv_event_t *) { openEmojiPicker(/*sendMode=*/false); },
