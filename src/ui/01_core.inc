@@ -1,0 +1,2282 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Adapted from camillia-mt (same author, GPL-3.0).
+// Part of main_lvgl.cpp: shared UI state, forward declarations and text helpers.
+// Included in order from main_lvgl.cpp as one translation unit; not built on its own.
+
+// LVGL runs entirely on the Arduino loopTask (lv_timer_handler below), and the
+// default 8 KB loopTask stack is not enough to rasterize an emoji under LVGL 9.
+//
+// Rendering a character the built-in Montserrat face lacks falls through to the
+// tiny_ttf/stb_truetype fallback (see emoji_font.*), which is by far the
+// deepest path in the firmware:
+//
+//   lv_timer_handler -> lv_display_refr_timer -> lv_obj_refr -> lv_obj_redraw
+//     -> lv_draw_label_iterate_characters (400B) -> lv_draw_unit_draw_letter
+//     -> ttf_get_glyph_bitmap_cb -> stbtt__rasterize_sorted_edges (672B)
+//     -> stbtt__tesselate_cubic, which self-recurses to depth 16 at 128B a
+//        frame = 2 KB of recursion on its own
+//
+// That is ~5-6 KB worst case. It fit under LVGL 8 only barely; v9's draw
+// pipeline (draw tasks/units) sits about 0.5-1 KB deeper and pushed it over,
+// which is why a DM containing an emoji aborted with a loopTask stack overflow
+// while plain ASCII — served from pre-rasterized Montserrat bitmaps, no stb
+// involvement at all — was fine.
+//
+// Costs 8 KB of internal RAM. Verify headroom with the stack high-water mark
+// reported by logLvglMemDiag().
+SET_LOOP_TASK_STACK_SIZE(16 * 1024);
+
+static LGFX_TDeck lcd;
+static TDeckKeyboard s_keyboard;
+
+// Notification volume as a multiplier on each board's established loudness.
+//
+// The scale is centred on 50%, not topped out at it: MY_VOLUME_PCT defaults to
+// 50 and must sound exactly as the firmware always has, so 50 -> 1.0x, 0 ->
+// silent, 100 -> 2.0x. Dividing by 100 instead would have made every device
+// half as loud as before the setting existed.
+//
+// Headroom checks for the 2.0x end: the Pager's 7800 and the T-Deck's 2800
+// sample amplitudes double to 15600 and 5600, both well inside int16. The
+// Cardputer's driver volume is a uint8_t, so its caller clamps.
+static inline float notifyVolumeScale() {
+    return (float)cfgCoerceVolume((int)s_cfg.volumePct) / (float)MY_VOLUME_PCT;
+}
+
+static auto &displayDev() {
+    return lcd;
+}
+
+// Moves a top-edge header's contents in from a rounded panel's corners (see
+// UI_CORNER_SAFE_X in board.h). Call after the header's own padding is set:
+// this adds to it. Children placed with lv_obj_align() or flex are positioned
+// inside the padding, so they all move; a centred title stays centred.
+static inline void cornerSafeHeader(lv_obj_t *header) {
+    (void)header;
+}
+
+// The P4's portrait status strip under the nav bar; see statusStripInit(). Here
+// rather than with it because the nav bar and header, far above that, have to
+// know to leave its readings out.
+#  define HAS_STATUS_STRIP 0
+
+// In LVGL pixels, which is what the draw buffer holds: panel pixels divided by
+// UI_PIXEL_SCALE (see board.h).
+static constexpr uint16_t kMaxHorRes =
+    ((DEVICE_LCD_LANDSCAPE_W > DEVICE_LCD_PORTRAIT_W) ? DEVICE_LCD_LANDSCAPE_W : DEVICE_LCD_PORTRAIT_W)
+    / UI_PIXEL_SCALE;
+static constexpr uint16_t kDrawBufLines = 40;
+// Allocated at UI init (heap_caps, internal RAM) rather than a static array.
+static uint8_t *s_drawBufMem = nullptr;
+static lv_display_t *s_lvDisplay = nullptr;
+// Sized MAX_CHANNELS so the Global tab (CHAN_GLOBAL) indexes them like a mesh
+// slot; the CHAN_DM/CHAN_LIVE entries in between stay null.
+static lv_obj_t *s_channelBtns[MAX_CHANNELS] = {};
+static lv_obj_t *s_channelLabels[MAX_CHANNELS] = {};
+static bool s_channelNeedsAttention[MAX_CHANNELS] = {};
+// The Global internet channel's tab: compiled in and not disabled.
+static inline bool globalTabShown() {
+    return false;
+}
+// A channel the chat screen can show: a mesh slot or the shown Global tab.
+static inline bool isChatTab(int idx) {
+    if (idx >= 0 && idx < MESH_CHANNELS) return true;
+    return false;
+}
+static inline bool isGlobalTab(int idx) {
+    LV_UNUSED(idx);
+    return false;
+}
+// The tab `delta` steps from `idx`, wrapping through Global when it is shown.
+static inline int stepChatTab(int idx, int delta) {
+    if (!isChatTab(idx)) idx = 0;
+    int next = idx + delta;
+    if (next < 0) next = MESH_CHANNELS - 1;
+    if (next >= MESH_CHANNELS) next = 0;
+    return next;
+}
+static void applyGlobalEnabledChange();
+// Anything unread on any channel, as against DMs.hasUnread() for the private
+// ones. Several boards had grown their own copy of this loop behind their own
+// feature gate (the Mesh Deck's LED, the keyboard backlight blink, the glance
+// overlay); this is the ungated one the unread indicators use.
+static inline bool anyChannelNeedsAttention() {
+    for (int i = 0; i < MAX_CHANNELS; i++) {
+        if (s_channelNeedsAttention[i]) return true;
+    }
+    return false;
+}
+static lv_obj_t *s_channelStrip = nullptr;
+static lv_obj_t *s_channelList = nullptr;
+// Where the channel list is a dropdown, it is a drawer now: pinned to the
+// left edge at the chat's full height, sliding in over the chat and back out.
+// Open is this flag, not the list's HIDDEN flag -- the list stays drawn while
+// it slides out, and every caller asking "is the list open" means the answer
+// the user just chose, not whether the last frame has left the screen yet.
+static bool s_channelDrawerOpen = false;
+// Dims the chat behind the open drawer and closes it on a tap, which is the
+// touch boards' way out now that the selector in the header is only a label.
+static lv_obj_t *s_channelDrawerScrim = nullptr;
+static lv_obj_t *s_channelSelectorBtn = nullptr;
+static lv_obj_t *s_channelSelectorLabel = nullptr;
+static lv_obj_t *s_channelSelectorCaretLabel = nullptr;
+static lv_coord_t s_channelSelectorFixedBtnW = 0;
+static lv_obj_t *s_chatHeaderBar = nullptr;
+static lv_obj_t *s_chatHeaderTime = nullptr;
+static lv_obj_t *s_chatHeaderGps = nullptr;
+static lv_obj_t *s_chatHeaderWifi = nullptr;
+// Blinking envelope icon shown left of the wifi icon whenever any DM
+// conversation has unread messages the user has not opened yet.
+static lv_obj_t *s_chatDmAlert = nullptr;
+// Unread channel traffic, immediately left of the DM envelope. The boards that
+// draw a nav bar blink the bar's Chats cell instead and never build this; see
+// refreshChatAlertIndicator().
+static lv_obj_t *s_chatChanAlert = nullptr;
+static lv_obj_t *s_chatHeaderBattText = nullptr;
+static lv_obj_t *s_chatHeaderBattBar = nullptr;
+
+// The chat header's measurements, recorded by buildUi() so that DMs, Nodes,
+// Config and Tools can draw the same bar (buildScreenHeader()): same height and
+// margin, same faces, the screen's name where the channel name goes. Rebuilt
+// with the UI, so a font or orientation change reaches both.
+struct ChatHeaderGeom {
+    int margin;                 // panelMargin: the bar's inset from the panel's sides
+    int top;                    // headerTop: the bar's inset from the top edge
+    int h;                      // chatHeaderH
+    int titleX;                 // where the channel name starts, inside the bar
+    int padX;                   // the battery's inset from the bar's right end
+    lv_coord_t textYOffset;     // the name's nudge down from centre
+    int battDotW, battDotH;
+    const lv_font_t *clockFont; // the clock, and the channel name
+    const lv_font_t *textFont;  // battery reading and GPS
+    const lv_font_t *iconFont;  // Wi-Fi (touch boards)
+};
+static ChatHeaderGeom s_chatHdrGeom = {};
+
+// One copy of the header per open screen. A slot frees itself when its bar is
+// deleted (onScreenHeaderDeleted()), so a screen closing without a word to the
+// header code cannot leave a dangling pointer for refreshHeaderStatus().
+struct ScreenHeader {
+    lv_obj_t *bar;
+    lv_obj_t *title;
+    lv_obj_t *time;
+    lv_obj_t *gps;
+    lv_obj_t *wifi;
+    lv_obj_t *battDot;
+    lv_obj_t *battText;
+    int barX;                   // the bar's left edge on the display
+    int barW;
+    // Kept here, not read back from the label: LONG_DOT can leave the label
+    // holding a shortened copy, and the fit is measured on the whole name.
+    char titleText[96];
+};
+static constexpr int kScreenHeaderSlots = 4;
+static ScreenHeader s_screenHeaders[kScreenHeaderSlots] = {};
+static lv_obj_t *s_chatPanel = nullptr;
+static lv_obj_t *s_chatList = nullptr;
+static lv_obj_t *s_chatNewMsgBtn = nullptr;
+static lv_obj_t *s_chatNewMsgLabel = nullptr;
+static lv_obj_t *s_chatActBtn = nullptr;
+// The row under the chat that holds Actions and New Message (touch-only builds).
+static lv_obj_t *s_chatBtnRow = nullptr;
+// The other action-button rows the On-screen Buttons setting hides
+// (applyOnScreenButtons()); each is nulled when its screen closes.
+static lv_obj_t *s_nodesTopBtnRow = nullptr;
+static lv_obj_t *s_liveActionRow = nullptr;
+static lv_obj_t *s_beaconsActionRow = nullptr;
+static lv_obj_t *s_mqttActionRow = nullptr;
+static bool onScreenButtonsHidden();
+static void applyOnScreenButtons();
+static lv_obj_t *s_chatShortcutBar = nullptr;
+static lv_obj_t *s_chatShortcutText = nullptr;
+static lv_obj_t *s_tdeckProSleepOverlay = nullptr;
+// The glance header: wordmark, node name and clock on the left, conditions
+// opposite, with the date/battery band above. Grouped into a struct because it
+// is built more than once -- the lock screen owns one, and on the M9 the home
+// screen owns another showing the same information while the device is awake.
+// Two copies of this block would drift the moment either was touched.
+struct GlanceHeader {
+    lv_obj_t *title;
+    lv_obj_t *node;
+    lv_obj_t *time;
+    lv_obj_t *date;
+    lv_obj_t *batt;
+    lv_obj_t *gps;      // status band, left of the battery
+    lv_obj_t *wifi;     // status band, between GPS and the battery
+    // What the two icons above are currently showing, from glanceStatusIcons-
+    // Key(). The clock and the battery are worth a repaint once a minute; GPS
+    // and Wi-Fi are worth one when they change, which is the whole reason to
+    // put them on a screen someone looks at to check exactly that. Zero means
+    // "nothing painted yet" — the key function never returns it.
+    uint16_t statusKey;
+    // Which palette this header was built in, so a later repaint reaches for
+    // the same one. The flag rather than a copy of the colours: one source of
+    // truth, and glancePalette() is a handful of field reads.
+    bool themed;
+};
+static GlanceHeader s_sleepGlance = {};
+// The home dashboard's own header. A second instance rather than a shared one:
+// both surfaces can exist at once — the idle timeout can put the lock screen up
+// over a dashboard that is still built underneath — and one set of pointers
+// would have the later build steal the earlier screen's labels.
+static GlanceHeader s_homeGlance = {};
+static uint32_t s_tdeckProSleepMinuteKey = UINT32_MAX;
+
+// The notification area under the date: newest unread message previews first.
+// Each first line uses separate labels for time/channel, sender and body so the
+// Wio lock screen can color those semantic fields independently.
+// How many messages the ring holds and the panel has labels for. Eight, because
+// eight one-line messages is the most the line budget below can display; a
+// screen full of two-line messages uses only four of them.
+static constexpr int kTdeckProSleepMsgSlots = 8;
+static lv_obj_t *s_tdeckProSleepMsgBold[kTdeckProSleepMsgSlots] = {nullptr};
+static lv_obj_t *s_tdeckProSleepMsgSender[kTdeckProSleepMsgSlots] = {nullptr};
+static lv_obj_t *s_tdeckProSleepMsgRest[kTdeckProSleepMsgSlots] = {nullptr};
+// The wrapped remainder, on its own label because it starts at a different x
+// than the first line's body does -- one label cannot indent its second line
+// differently from its first.
+static lv_obj_t *s_tdeckProSleepMsgCont[kTdeckProSleepMsgSlots] = {nullptr};
+// The carousel page the message rows live on, when the lock screen managed to
+// build one. nullptr means they are children of the overlay itself and carry
+// kTdeckProMsgTop in their own y -- which is what the Pro always does, and what
+// a band too short for a carousel falls back to.
+static lv_obj_t *s_lockMsgPage = nullptr;
+
+// Unread state the overlay is currently showing, plus the coalescing timer that
+// decides when a change is worth a panel refresh. See serviceTdeckProSleepClock.
+// 64-bit because the key now carries a message sequence number as well as the
+// unread counts -- see tdeckProSleepUnreadKey().
+static uint64_t s_tdeckProSleepUnreadKey = UINT64_MAX;
+static uint64_t s_tdeckProSleepUnreadPendingKey = UINT64_MAX;
+static uint32_t s_tdeckProSleepUnreadChangedMs = 0;
+
+// Neither Channels nor DMs can hand back "the last three messages". Both store
+// DisplayLine rows, which are rendered, word-wrapped display text: the prefix
+// ("14:32 [Alice] ") is baked into the first row's string and the body is split
+// across however many rows it needed. Recovering the four fields from that means
+// stripping a prefix whose length depends on the sender's name as it was when
+// the message arrived, then re-joining continuations -- brittle enough to reject.
+//
+// So keep them structured here instead, filled at the two points where an
+// inbound message actually lands. T-Deck Pro only: no other build draws the
+// overlay, and none pays the ~450 bytes.
+struct TdeckProRecentMsg {
+    uint32_t epoch;          // 0 = clock was unset when it arrived; row omits the time
+    uint32_t senderNodeId;
+    int8_t   chanIdx;        // -1 = DM
+    uint32_t packetId;       // 0 = none; the lock screen's long press acts on it
+    char     text[144];
+};
+static TdeckProRecentMsg s_tdeckProRecentMsgs[kTdeckProSleepMsgSlots];
+static uint8_t  s_tdeckProRecentMsgHead = 0;   // next slot to write
+static uint8_t  s_tdeckProRecentMsgCount = 0;
+// Monotonic, and the whole point of the repaint key change: a second message on
+// an already-unread channel moves no count and sets no new attention bit, so
+// nothing else in the unread state notices it.
+static uint32_t s_tdeckProRecentMsgSeq = 0;
+
+// ── Lock screen state ────────────────────────────────────────────────────────
+// A third display state, between the UI and a dark panel:
+//
+//   UI ──(screen-off gesture or idle timeout)──> LOCKED ──(dwell)──> ASLEEP
+//    ^                                               │                       │
+//    └────────────(allowed wake gesture)─────────────┘                       │
+//    └────────────────────(allowed wake gesture)─────────────────────────────┘
+//
+// LOCKED is a *lit* state, and that is the whole reason it cannot be modelled
+// the way the T-Deck Pro models its sleep clock. s_screenAsleep stays false
+// here: the backlight is on, LVGL has to keep running for the clock to tick,
+// and powerSaveShouldNap() must keep refusing to light-sleep — it already
+// requires s_screenAsleep, so it refuses on its own without a change.
+//
+// The cost of the state is why lockScreenOffSecs exists. Nothing about a lit
+// LCD is free, so the lock screen is deliberately a thing that ends.
+static bool     s_lockScreenActive = false;
+static uint32_t s_lockScreenSinceMs = 0;
+
+// Right-hand cluster of the bottom bar on builds where the nav buttons share it
+// with the GPS/WiFi/DM icons. nullptr everywhere else.
+static lv_obj_t *s_chatStatusBox = nullptr;
+// The same cluster on the copy of the bar that Config/DM/Nodes/Live carry. They
+// have to be their own objects rather than the chat screen's moved across: the
+// chat screen is still built underneath, and an object lives in exactly one
+// parent. Both sets are painted from one set of values in refreshHeaderStatus().
+static lv_obj_t *s_navStatusBox = nullptr;
+static lv_obj_t *s_navStatusGps = nullptr;
+static lv_obj_t *s_navStatusWifi = nullptr;
+static lv_obj_t *s_navStatusDm = nullptr;
+static lv_obj_t *s_navStatusChan = nullptr;
+
+// Called by every modal that carries a bar, as it closes. Explicit rather than
+// leaning on lv_obj_is_valid(): the modal takes these objects with it, and LVGL
+// hands the freed addresses straight back to whatever is allocated next, so a
+// stale pointer can come back "valid" as something else entirely.
+static inline void clearNavBarStatusIcons() {
+    s_navStatusBox = nullptr;
+    s_navStatusGps = nullptr;
+    s_navStatusWifi = nullptr;
+    s_navStatusDm = nullptr;
+    s_navStatusChan = nullptr;
+}
+
+// The backstop that makes forgetting the call above survivable. Every screen
+// carrying a bar has to null these as it closes, and that is a rule a new screen
+// can only obey by knowing about it: Weather has carried a bar since long before
+// Tools and Help did and never nulled them, and Tools and Help arrived with the
+// same omission. The symptom is not subtle — refreshHeaderStatus() runs a few
+// times a second and writes straight into the freed label, which is a
+// LoadProhibited panic within a second of closing the screen.
+//
+// LVGL raises LV_EVENT_DELETE while the object is still addressable, so this
+// fires before the allocator can hand the memory to anything else. That is what
+// distinguishes it from the lv_obj_is_valid() check the note above rules out.
+//
+// Guarded on identity rather than nulling unconditionally: if a new cluster is
+// ever built before the old one is deleted, the statics already point at the new
+// box, and an unconditional clear here would null the live pointers on the old
+// one's way out. Every current caller tears down before it builds, so this
+// guard costs a comparison and removes a whole ordering assumption.
+static void onNavStatusClusterDeleted(lv_event_t *e) {
+    if (lv_event_get_target_obj(e) == s_navStatusBox) clearNavBarStatusIcons();
+}
+static lv_obj_t *s_rootScreen = nullptr;
+static lv_obj_t *s_composeModal = nullptr;
+static lv_obj_t *s_composeInput = nullptr;
+static lv_obj_t *s_composeKeyboard = nullptr;
+static lv_obj_t *s_emojiPickerBackdrop = nullptr;
+static lv_obj_t *s_emojiPickerModal = nullptr;
+static int s_emojiPickerSelection = 0;
+// Send mode: picking fires a one-emoji message and closes the tray (the 'e'
+// browse shortcut on keyboard builds). Insert mode: picking appends to the open
+// compose box and keeps the tray up (the touch-only in-compose 😀 button).
+static bool s_emojiPickerSendMode = false;
+// Cells per row in the tray, computed when it is built (see openEmojiPicker), so
+// up/down step a row instead of a cell.
+static int s_emojiPickerCols = 1;
+// Cell edge in px, as openEmojiPicker() last built the tray; the page buttons
+// step in rows of this plus the 2 px row gap.
+static int s_emojiPickerCell = 30;
+// Hold-to-repeat: the direction the held key is stepping, and when it last
+// stepped. Driven from the loop because a held key produces no further key
+// events to hang this off; see serviceEmojiPickerRepeat.
+static int      s_emojiPickerRepeatDelta = 0;
+// Whether stepping runs off one end of the grid onto the other. Set when the
+// tray is built, from the board: it is a property of what is driving the
+// selection rather than of the tray itself. A wheel has no ends to stop at --
+// stopping dead at the last cell is the wheel telling you it is broken -- where
+// a d-pad's edges are real and running off them would lose your place.
+static bool     s_emojiPickerWrap = false;
+static uint32_t s_emojiPickerRepeatLastMs = 0;
+// Packet id the pick reacts to. Non-zero when the tray was opened in send mode
+// with the chat cursor sitting on a message: the pick then goes out as a tapback
+// (reply_id + emoji flag) on that message instead of a standalone message.
+static uint32_t s_emojiPickerTapbackId = 0;
+static lv_obj_t *s_composeCharCount = nullptr;
+// The emoji button that sits to the right of the message box, on every keyboard
+// build where something can aim at it. A tap is the whole story on the boards
+// with a touch panel.
+static lv_obj_t *s_composeEmojiBtn = nullptr;
+static lv_obj_t *s_cfgModal = nullptr;
+static lv_obj_t *s_cfgActionList = nullptr;
+static lv_obj_t *s_cfgInfoList = nullptr;
+// The title in Config's screen header, which also shows the armed filter.
+static lv_obj_t *s_cfgHeaderStatus = nullptr;
+// Config row filter, driven exactly like the Nodes one: the spacebar arms it,
+// printable keys narrow it, backspace edits and then disarms it. Rows are
+// matched on the label the user can actually see, so what they type is what
+// they are reading.
+static constexpr int kCfgFilterMax = 20;
+static char s_cfgFilter[kCfgFilterMax + 1] = {};
+static int  s_cfgFilterLen = 0;
+static bool s_cfgFilterOpen = false;
+// WiFi picker modal layered over CFG for selecting preferred known network.
+static lv_obj_t *s_cfgWifiBackdrop = nullptr;
+static lv_obj_t *s_cfgWifiModal = nullptr;
+static lv_obj_t *s_cfgWifiList = nullptr;
+// The shortcut line under the title. Doubles as the picker's status line: a
+// delete has no other place to report itself, and the row simply vanishing is
+// not feedback when the entry deleted was already "(not set)".
+static lv_obj_t *s_cfgWifiHint = nullptr;
+// Delete confirmation, layered over the picker. Its own dialog rather than
+// openCfgConfirmModal(): that one is keyed to CFG_ACTION ids and returns to the
+// CFG screen on either answer, which would tear down the picker underneath.
+static lv_obj_t *s_cfgWifiDelBackdrop = nullptr;
+static lv_obj_t *s_cfgWifiDelModal = nullptr;
+static lv_obj_t *s_cfgWifiScanBackdrop = nullptr;
+static lv_obj_t *s_cfgWifiScanModal = nullptr;
+static lv_obj_t *s_cfgWifiScanList = nullptr;
+static lv_obj_t *s_cfgWifiScanStatus = nullptr;
+static lv_obj_t *s_cfgWifiPassBackdrop = nullptr;
+static lv_obj_t *s_cfgWifiPassModal = nullptr;
+static lv_obj_t *s_cfgWifiPassInput = nullptr;
+static lv_obj_t *s_cfgWifiPassKeyboard = nullptr;
+static lv_obj_t *s_cfgWifiPassStatus = nullptr;
+static bool s_cfgWifiPickerOnboardingMode = false;
+// Node identity editor, opened from the Config screen. Both names live in one
+// modal because they are one setting: a short name is only ever chosen against
+// the long name it abbreviates, and the mesh learns the pair together.
+static lv_obj_t *s_cfgNodeNameBackdrop = nullptr;
+static lv_obj_t *s_cfgNodeNameModal = nullptr;
+static lv_obj_t *s_cfgNodeNameLongInput = nullptr;
+static lv_obj_t *s_cfgNodeNameShortInput = nullptr;
+static lv_obj_t *s_cfgNodeNameKeyboard = nullptr;
+static lv_obj_t *s_cfgNodeNameStatus = nullptr;
+// Which field the hardware keyboard types into: 0 = long name, 1 = short name.
+// Boards with a touch panel set it from the field that was tapped.
+static int s_cfgNodeNameFocus = 0;
+// Yes/No confirmation dialog layered over the CFG modal for destructive actions.
+static lv_obj_t *s_cfgConfirmBackdrop = nullptr;
+static lv_obj_t *s_cfgConfirmModal = nullptr;
+// The message box inside it. Held because the dialog's text is scrollable now --
+// the SD scan names the files it is about to delete and can run past the bottom
+// of the panel -- and the key path has to have something to scroll.
+static lv_obj_t *s_cfgConfirmScroll = nullptr;
+static lv_obj_t *s_otaPromptBackdrop = nullptr;
+static lv_obj_t *s_otaPromptModal = nullptr;
+static bool s_otaAutoCheckDone = false;     // one automatic check attempt per boot
+// Settle delay after the station associates, before the release check fires.
+static constexpr uint32_t kOtaAutoCheckSettleMs = 8000;
+static char s_otaAutoCheckTag[48] = {};     // release tag the prompt is offering
+// An explicit "check now", raised by a release-channel switch. Serviced by the
+// same loop routine as the boot check, but outside its policy: it runs whether
+// or not the boot check has been spent and whether or not the on-boot
+// preference is set, because the user has just asked for it by hand.
+static bool s_otaCheckRequested = false;
+static uint32_t s_otaCheckRequestedDueMs = 0;
+// How the release-channel row reports a check: " - checking...", then the
+// outcome. The row rather than a popup, because openCfgActionMessageModal() is
+// dismissed by *any* key (see the s_cfgActionMsgModal arm of the key pump), and
+// a check blocks loop() for as long as the HTTP request takes -- so keys
+// pressed at what looks like a frozen device drain the moment it resumes and
+// can take the popup with them. The row keeps saying it until something else
+// changes it.
+static char s_otaCheckRowNote[48] = "";
+// A request cannot run while a dialog is up. Rather than sit pending for the
+// rest of the boot with the row stuck on "checking...", it gives up after this.
+static uint32_t s_otaCheckDeadlineMs = 0;
+static constexpr uint32_t kOtaCheckRequestLifetimeMs = 30000;
+// The station is already associated when a request arrives, so this only has to
+// swallow a rapid double-toggle -- nothing like the boot path's 8 s DNS settle.
+// Every request re-arms it, so Stable -> Alpha -> Stable inside the window is
+// one check, against the channel the user actually landed on.
+static constexpr uint32_t kOtaManualCheckSettleMs = 1000;
+// Set from NVS at boot when the web-config save requested a check before
+// rebooting. Lets the boot check run even with "Check for Updates on Boot" off.
+static bool s_otaBootCheckForced = false;
+static int s_cfgConfirmPendingAction = -1;
+// Readable action-result popup over CFG; replaces truncated header notices.
+static lv_obj_t *s_cfgActionMsgBackdrop = nullptr;
+static lv_obj_t *s_cfgActionMsgModal = nullptr;
+static uint32_t s_cfgActionMsgOpenedMs = 0;
+// Own-message color picker (16 basic swatches), reachable from the CFG screen.
+static lv_obj_t *s_cfgBrightBackdrop = nullptr;
+static lv_obj_t *s_cfgBrightModal = nullptr;
+static lv_obj_t *s_cfgBrightSlider = nullptr;
+static lv_obj_t *s_cfgBrightValue = nullptr;
+static uint8_t   s_cfgBrightOriginal = 0;   // restored if the user cancels
+// The lock screen's own level, edited in the same modal. Two rows rather than
+// two modals because they are read against each other -- the useful question is
+// how much dimmer the glance surface is than the UI, which you cannot judge one
+// screen at a time.
+static lv_obj_t *s_cfgBrightLockSlider = nullptr;
+static lv_obj_t *s_cfgBrightLockValue = nullptr;
+static lv_obj_t *s_cfgBrightScreenLabel = nullptr;
+static lv_obj_t *s_cfgBrightLockLabel = nullptr;
+static uint8_t   s_cfgBrightLockOriginal = 0;
+static int       s_cfgBrightFocus = 0;      // 0 = screen, 1 = lock screen
+// Battery voltage trim, reachable from the CFG screen.
+static lv_obj_t *s_cfgBattCalBackdrop = nullptr;
+static lv_obj_t *s_cfgBattCalModal = nullptr;
+static lv_obj_t *s_cfgBattCalSlider = nullptr;
+static lv_obj_t *s_cfgBattCalValue = nullptr;   // live "4.05 V   82%"
+static lv_obj_t *s_cfgBattCalDetail = nullptr;  // untrimmed reading + trim
+static int16_t   s_cfgBattCalOriginal = 0;      // restored if the user cancels
+// Shared "pick one stop from an ordered list" modal. Two settings use it —
+// location precision and the light timeout — and both are a scale rather than a
+// set of unrelated choices, which is what makes a slider the right control and
+// a cycling row the wrong one. The slider's range is list indices, so it can
+// never land between two real values.
+// Deliberately outside HAS_VOLUME_CONTROL: neither setting is audio-gated, so
+// the boards without a volume control still build and use this.
+struct CfgSliderPicker {
+    const char *title;
+    int         count;
+    // Text for the big value label at the stop. Returns a pointer to storage
+    // owned by the callee — the label copies it immediately.
+    const char *(*labelFor)(int idx);
+    // Commit. Called only from the Save path, never while dragging.
+    void        (*apply)(int idx);
+    const char *leftEnd;    // caption under the low end
+    const char *rightEnd;   // caption under the high end
+    // Optional checkbox under the slider, for a yes/no that belongs to the
+    // same decision. Both null (the default for every spec that leaves them
+    // out) and there is no checkbox. Staged like the slider: *checkValue is
+    // written on Save, before apply() runs, and never on Cancel.
+    //
+    // With a checkbox and count 1 there is no slider at all: the picker is a
+    // checkbox under a value label, and labelFor() may read
+    // s_cfgSliderCheckStaged to show what the box changes.
+    const char *checkLabel;
+    bool       *checkValue;
+};
+
+static lv_obj_t *s_cfgSliderBackdrop = nullptr;
+static lv_obj_t *s_cfgSliderModal = nullptr;
+static lv_obj_t *s_cfgSliderCtl = nullptr;
+static lv_obj_t *s_cfgSliderValue = nullptr;
+static const CfgSliderPicker *s_cfgSliderSpec = nullptr;
+// Index while the slider is open. Staged rather than written straight into
+// s_cfg: for location precision a scheduled announce can fire mid-drag, and it
+// must go out at the value the user actually chose, not at whatever the knob
+// happens to be resting on.
+static int       s_cfgSliderStaged = 0;
+static lv_obj_t *s_cfgSliderCheck = nullptr;
+static bool      s_cfgSliderCheckStaged = false;
+
+static lv_obj_t *s_cfgVolBackdrop = nullptr;
+static lv_obj_t *s_cfgVolModal = nullptr;
+static lv_obj_t *s_cfgVolSlider = nullptr;
+static lv_obj_t *s_cfgVolValue = nullptr;
+static uint8_t   s_cfgVolOriginal = 0;      // restored if the user cancels
+static uint32_t  s_cfgVolLastPreviewMs = 0; // rate-limits the audible preview
+static lv_obj_t *s_cfgColorBackdrop = nullptr;
+static lv_obj_t *s_cfgColorModal = nullptr;
+static lv_obj_t *s_cfgColorGrid = nullptr;
+static int s_cfgColorSelection = 0;
+
+// Chat-style picker (Classic / Bubbles / Outline), reachable from the CFG screen.
+static lv_obj_t *s_chatStyleBackdrop = nullptr;
+static lv_obj_t *s_chatStyleModal = nullptr;
+static lv_obj_t *s_chatStyleRows[CHAT_STYLE_MAX + 1] = {};
+static int s_chatStyleSelection = 0;
+
+static lv_obj_t *s_alertSoundBackdrop = nullptr;
+static lv_obj_t *s_alertSoundModal = nullptr;
+static lv_obj_t *s_alertSoundRows[MSG_ALERT_SOUND_MAX + 1] = {};
+static int s_alertSoundSelection = 0;
+static uint8_t s_alertSoundOriginal = 0;   // restored if the picker is cancelled
+
+
+static lv_obj_t *s_chatNameBackdrop = nullptr;
+static lv_obj_t *s_chatNameModal = nullptr;
+static lv_obj_t *s_chatNameRows[CHAT_NAME_MAX + 1] = {};
+static int s_chatNameSelection = 0;
+
+static lv_obj_t *s_fontSizeBackdrop = nullptr;
+static lv_obj_t *s_fontSizeModal = nullptr;
+static lv_obj_t *s_fontSizeRows[FONT_SIZE_MAX + 1] = {};
+static int s_fontSizeSelection = 0;
+
+struct KnownWifiEntry {
+    char ssid[sizeof(McConfig::wifiSsid)];
+    char pass[sizeof(McConfig::wifiPass)];
+};
+
+struct ScannedWifiEntry {
+    char ssid[33];
+    int32_t rssi;
+    bool secure;
+};
+
+// Shared with the YAML importer's scratch array — see CFG_SAVED_WIFI_MAX.
+static constexpr int kKnownWifiExtraCount = CFG_SAVED_WIFI_MAX;
+// Configured network + the "AP" entry + the remembered ones. This was 1 + extras
+// and so one slot short: with the list full, populateKnownWifiEntries() ran out
+// of room and the last remembered network never appeared in the picker.
+static constexpr int kKnownWifiMaxCount = 2 + kKnownWifiExtraCount;
+// Never zero: a zero-length array is a GNU extension, and every loop below is
+// bounded by kKnownWifiExtraCount rather than by this, so the spare slot on
+// Cardputer is allocated but never written.
+static constexpr int kKnownWifiSlotAlloc =
+    (kKnownWifiExtraCount > 0) ? kKnownWifiExtraCount : 1;
+static constexpr int kScannedWifiMaxCount = 20;
+
+static KnownWifiEntry s_cfgKnownWifi[kKnownWifiMaxCount] = {};
+static int s_cfgKnownWifiCount = 0;
+static int s_cfgWifiSelection = 0;
+static int s_cfgWifiScanSelection = 0;
+// Sentinel SSID for the WiFi picker's "AP" entry. Selecting it doesn't join a
+// network — it forces the device's own SoftAP (see wifiForceApMode()).
+static const char kForceApSsid[] = "AP";
+static bool s_wifiUsingKnownOverride = false;
+// Networks remembered besides the configured one, so switching between them
+// does not forget where you were. Persisted (see saveKnownWifiNetworks): this
+// list used to be RAM only, which is why joining a second network lost the
+// first one on the next boot. Oldest is evicted when it fills up.
+static KnownWifiEntry s_cfgKnownWifiAdded[kKnownWifiSlotAlloc] = {};
+static int s_cfgKnownWifiAddedCount = 0;
+static void saveKnownWifiNetworks();
+static void loadKnownWifiNetworks();
+// Make `ssid` the configured network, remembering whichever one it replaces.
+static void wifiSetConfiguredNetwork(const char *ssid, const char *pass);
+// Next station reconnect attempt. Declared here with the other WiFi state
+// rather than beside serviceWifiStation(): the saved-network bridge below
+// clears it to re-associate promptly after a switch.
+static uint32_t s_wifiStaKickMs       = 0;
+static ScannedWifiEntry s_cfgScannedWifi[kScannedWifiMaxCount] = {};
+static int s_cfgScannedWifiCount = 0;
+static char s_cfgWifiPassTargetSsid[33] = {};
+static char s_wifiSelectedSsid[sizeof(McConfig::wifiSsid)] = {};
+static char s_wifiSelectedPass[sizeof(McConfig::wifiPass)] = {};
+
+static lv_obj_t *s_legendModal = nullptr;
+// What scrolls on Help: everything between its header and its nav bar. The
+// screen itself stays put, so its header does too.
+static lv_obj_t *s_legendScroll = nullptr;
+
+// Release notes for the running build, baked in at build time from
+// RELEASE_NOTES.md. Layered over the CFG modal, scrolled rather than selected.
+static lv_obj_t *s_releaseNotesBackdrop = nullptr;
+static lv_obj_t *s_releaseNotesModal = nullptr;
+// The scroll target is the body box, not the modal: the title and the key hint
+// sit outside it so they stay put while the notes move.
+static lv_obj_t *s_releaseNotesScroll = nullptr;
+
+// ── Message Actions ──────────────────────────────────────────────────────────
+// Off on the Cardputer. The modal would add seven emoji cells to a board with
+// no PSRAM and a 96 KB LVGL pool — the same headroom that caps its emoji tray at
+// 40 glyphs and compiles Discovery out entirely. Chat there keeps the plain node
+// menu; the quick-emoji tray on E is still the way to send a reaction.
+// Defined up here, ahead of the first #if that tests it: an undefined macro
+// reads as 0, which would silently compile the feature out everywhere.
+#define HAS_MESSAGE_ACTIONS 1
+
+// (I)nformation popup over the CFG modal — pager shows this in a side panel.
+static lv_obj_t *s_nodeInfoModal = nullptr;
+#if HAS_MESSAGE_ACTIONS
+// Message Info, from the message actions menu; see openMsgSenderInfoModal().
+static lv_obj_t *s_msgInfoModal = nullptr;
+#endif
+static lv_obj_t *s_liveModal = nullptr;
+static lv_obj_t *s_liveList = nullptr;
+static uint32_t s_liveClearFlashUntilMs = 0;
+
+// Hidden "system stats" screen: pressing (I) five times in a row on the CFG
+// screen reveals a live CPU/memory readout. Layered over the CFG modal; any
+// key dismisses it.
+static lv_obj_t *s_sysStatsModal = nullptr;
+// Column body labels: [0]=CPU, [1]=MEMORY, [2]=STORAGE. On narrow screens only
+// [0] is created and holds all sections in one scrollable list.
+static lv_obj_t *s_sysStatsCols[3] = {nullptr, nullptr, nullptr};
+static uint32_t  s_sysStatsOpenedMs = 0;
+static uint32_t  s_sysStatsLastRefreshMs = 0;
+// (I)-key streak state for the easter egg (reset by any other key / a pause).
+static uint8_t   s_cfgInfoKeyStreak = 0;
+static uint32_t  s_cfgInfoKeyLastMs = 0;
+// Loop-iteration rate, sampled once per second as a lightweight CPU-activity
+// proxy (there is no direct CPU-load counter under Arduino).
+static uint32_t  s_loopIterations = 0;
+static uint32_t  s_loopRateAnchorMs = 0;
+static uint32_t  s_loopRateAnchorCount = 0;
+static uint32_t  s_loopsPerSec = 0;
+
+// Live chart history (channel utilization + SNR/RSSI sparkline data).
+struct ChartHist {
+    static constexpr int CAP = 60;
+    float v[CAP] = {};
+    int count = 0;       // 0..CAP valid samples
+    int head = 0;        // index of oldest sample when count == CAP
+    uint32_t seq = 0;    // bumps on every push for change detection
+    float lastVal = 0.0f;
+    bool hasLast = false;
+};
+static ChartHist s_chUtilHist;
+static ChartHist s_airUtilHist;
+static ChartHist s_snrHist;
+static ChartHist s_rssiHist;
+
+// Declared up here with the modals rather than beside the rest of the dashboard:
+// chatScreenIsForeground() has to name it, and that is defined long before the
+// dashboard's own block.
+static lv_obj_t *s_homeDash = nullptr;
+static lv_obj_t *s_chUtilChartModal = nullptr;
+static lv_obj_t *s_chUtilChart = nullptr;
+static lv_chart_series_t *s_chUtilSeries = nullptr;
+static lv_chart_series_t *s_airUtilSeries = nullptr;
+static lv_obj_t *s_chUtilStatsLabel = nullptr;
+static uint32_t s_chUtilRenderedSeq = 0;
+static uint32_t s_airUtilRenderedSeq = 0;
+
+static lv_obj_t *s_snrChartModal = nullptr;
+static lv_obj_t *s_snrChart = nullptr;
+static lv_chart_series_t *s_snrSeries = nullptr;
+static lv_chart_series_t *s_rssiSeries = nullptr;
+static lv_obj_t *s_snrStatsLabel = nullptr;
+static uint32_t s_snrRenderedSeq = 0;
+static uint32_t s_rssiRenderedSeq = 0;
+
+static lv_obj_t *s_dmModal = nullptr;
+static lv_obj_t *s_dmConvPanel = nullptr;
+static lv_obj_t *s_dmConvList = nullptr;
+static lv_obj_t *s_dmMsgPanel = nullptr;
+static lv_obj_t *s_dmMsgList = nullptr;
+// The two panes' titles. With no frame round the panes, these are what show
+// which one has the keys (refreshDmPanelFocusStyles()).
+static lv_obj_t *s_dmConvTitle = nullptr;
+static lv_obj_t *s_dmMsgTitle = nullptr;
+static lv_obj_t *s_dmHintLabel = nullptr;
+// Where the conversations are a drawer (dmListIsDrawer()): the scrim behind it,
+// and the screen header's title, which names the conversation being read.
+// s_dmConvPanel is the drawer itself. Null on the two-pane layout.
+static lv_obj_t *s_dmDrawerScrim = nullptr;
+static lv_obj_t *s_dmHeaderTitle = nullptr;
+static bool s_dmDrawerOpen = false;
+// False until the screen's first placement, which is instant: the screen opens
+// with the drawer already where it belongs rather than sliding into it.
+static bool s_dmDrawerAnimReady = false;
+static lv_obj_t *s_dmNodePickerModal = nullptr;
+static lv_obj_t *s_dmNodePickerList = nullptr;
+static lv_obj_t *s_dmNodePickerTitle = nullptr;
+static lv_obj_t *s_dmNodePickerHint = nullptr;
+static lv_obj_t *s_dmNodePickerRows[MAX_NODES] = {};
+static lv_obj_t *s_dmDelBackdrop = nullptr;
+static lv_obj_t *s_dmDelModal = nullptr;
+enum DestructiveConfirmAction : uint8_t {
+    DESTRUCTIVE_CONFIRM_NONE = 0,
+    DESTRUCTIVE_CONFIRM_DM_DELETE,
+    DESTRUCTIVE_CONFIRM_LIVE_CLEAR,
+    DESTRUCTIVE_CONFIRM_NODE_DELETE,
+    // Not destructive to the node it names, but it can evict another to make
+    // room, which is exactly the kind of side effect this prompt exists to say
+    // out loud before it happens.
+    DESTRUCTIVE_CONFIRM_NODE_RESTORE,
+    // A node offered a different public key than the one pinned for it (see
+    // key_pin.h). Three outcomes rather than Y/N: Accept, Reject, or close to
+    // decide later -- so it has its own buttons and keys.
+    DESTRUCTIVE_CONFIRM_KEY_CHANGE,
+};
+static DestructiveConfirmAction s_destructiveConfirmAction = DESTRUCTIVE_CONFIRM_NONE;
+// Key-change review buttons, for the keyboard/D-pad cursor. 0 = Reject (the
+// default, being the safe one), 1 = Accept.
+static lv_obj_t *s_keyReviewBtns[2] = {};
+static int s_keyReviewSel = 0;
+// The full offered key the open review shows. Accept/Reject act on exactly this
+// key: a different one arriving while the dialog is up must not be what a click
+// installs.
+static uint8_t s_keyReviewKey[32] = {};
+// Render window, mirroring the Nodes screen (s_nodesRenderStart and friends).
+// Without it the picker built a button+label for every match — up to MAX_NODES
+// of them — and tore the whole lot down again on each arrow key, which is what
+// made the screen crawl on a populated mesh. Only the visible slice exists now,
+// and moving the highlight inside that slice restyles two rows instead of
+// rebuilding any.
+static int s_dmNodePickerRenderedIdx[MAX_NODES] = {};
+static int s_dmNodePickerRowCount = 0;
+static int s_dmNodePickerRenderStart = 0;
+
+static int s_activeChannel = 0;
+static int s_lastRenderedChannel = -1;
+static int s_lastRenderedCount = -1;
+// Chat redraw gate: channel-revision tracks message/ACK mutations; context
+// signature tracks UI-only state (style, selection, cursor mode).
+static uint32_t s_lastChatRenderedRevision = 0;
+static uint32_t s_lastChatContextSignature = 0;
+
+// ── Chat render windowing ──────────────────────────────────────────────────
+// refreshChatView rebuilds every message it emits, so rendering a whole channel
+// (up to MAX_MSG_LINES) made each teardown/rebuild scale with backlog — the chat
+// felt slower the more history you held. Instead we render only the most-recent
+// window of logical messages and grow it when the user scrolls to the top, so
+// steady-state cost stays bounded while full history stays reachable on demand.
+static constexpr int kChatWindowBaseMsgs = 40;   // messages a channel opens with
+static constexpr int kChatWindowGrowMsgs = 40;   // added each scroll-to-top load
+// Messages kept rendered around the Pager's message cursor. Every cursor step
+// rebuilds the list (the cursor index feeds the render context signature), so
+// this is the per-detent cost and wants to stay small — but large enough that
+// the selected message keeps context above and below it and lv_obj_scroll_to_view
+// has somewhere to move, rather than the list jumping a screenful each step.
+static constexpr int kChatCursorWindowMsgs = 24;
+static constexpr lv_coord_t kChatWindowGrowScrollMargin = 12;  // px-from-top that loads older
+static int      s_chatWindowChannel      = -1;   // channel the window below belongs to
+static int      s_chatRenderWindowMsgs   = kChatWindowBaseMsgs;
+static bool     s_chatWindowMoreAbove    = false; // older messages exist outside the window
+static bool     s_chatWindowGrowPending  = false; // scroll cb asked to load older history
+// True while refreshChatView is tearing down and re-adding rows. LVGL emits
+// LV_EVENT_SCROLL for programmatic scrolls and for the readjustment that follows
+// lv_obj_clean(), so without this the rebuild's own transient scroll-at-top state
+// looks exactly like the user scrolling up to load older history.
+static bool     s_chatRebuilding         = false;
+// The message at the top of the pre-grow window, so we can re-anchor the viewport
+// to it after prepending older history — otherwise the view snaps to the top,
+// which would immediately re-trigger another grow.
+static bool     s_chatWindowAnchorActive   = false;
+static uint32_t s_chatWindowAnchorPacketId = 0;
+static char     s_chatWindowAnchorText[MSG_CHARS + 1] = {0};
+static int s_lastRenderedLiveCount = -1;
+static int s_lastRenderedLiveScrollOff = -1;
+static int s_cfgSelection = 0;
+static int s_cfgActionCount = 0;
+static char s_cfgStatus[96] = "";
+static bool s_cfgOtaInstallArmed = false;
+static char s_cfgOtaLatestTag[48] = "";
+static int s_cfgConfirmAction = -1;
+// Set only by the callback form of openCfgConfirmModal(); null means the
+// pending answer belongs to a CFG_ACTION row.
+typedef void (*CfgConfirmFn)(int);
+static CfgConfirmFn s_cfgConfirmFn = nullptr;
+// An optional third answer, beside Yes and No. Only the SD scan uses it -- its
+// dialog offers Format as well as Delete -- and every other caller leaves it
+// null and gets the two-button dialog it always had. Here rather than up with
+// the other confirm-dialog handles, because CfgConfirmFn is not a type until
+// the line above.
+static CfgConfirmFn s_cfgConfirmAltFn = nullptr;
+static char         s_cfgConfirmAltLabel[16] = {0};
+static char         s_cfgConfirmAltKey = 0;
+static int          s_cfgConfirmFnArg = 0;
+// Copied rather than pointed at: the caller's buffer is usually a local.
+static char         s_cfgConfirmText[256] = {0};
+static uint32_t s_cfgConfirmMs = 0;
+static uint32_t s_cfgLastActivateMs = 0;
+// The Clear Messages/Nodes confirmation's options. All start unticked every
+// time the dialog opens, so the answer that needs no thought clears nothing, and
+// favorites and the SD archive survive unless asked for by name. Favorites and
+// archived only apply with Nodes ticked. One dialog for both, so clearing
+// messages and nodes together costs one reboot rather than two.
+static bool      s_clearMsgsSel          = false;
+static bool      s_clearNodesSel         = false;
+static bool      s_clearNodesInclFavs    = false;
+static bool      s_clearNodesInclArchive = false;
+static lv_obj_t *s_clearMsgsCheck        = nullptr;
+static lv_obj_t *s_clearNodesCheck       = nullptr;
+static lv_obj_t *s_clearNodesFavsCheck   = nullptr;
+static lv_obj_t *s_clearNodesArchCheck   = nullptr;
+// Which box Space toggles: 0 messages, 1 nodes, 2 favorites, 3 archived. Moved
+// by the board's up/down (M9 d-pad, Pager wheel, Cardputer ; and .), which in
+// this dialog steps between the boxes instead of scrolling the question.
+static int       s_clearNodesFocus       = 0;
+static uint32_t s_cfgLastScrollMs = 0;
+static uint32_t s_cfgEnterLockUntilMs = 0;
+static bool s_cfgAwaitEnterRelease = false;
+static bool s_cfgInfoPanelFocused = false;
+static bool s_cfgDebugLog = (MY_DEBUG_MONITOR != 0);
+static char s_otaWorkerBootNotice[160] = "";
+// Shown after the reboot when an update was too big for this device's app slot
+// (kOtaErrNeedsUsbInstall). Kept under the notice buffer's 160 bytes.
+static const char *const kOtaNoticeNeedsUsb = TR_NOOP(
+    "Please re-flash from Camillia's website for language support.");
+static uint32_t s_selectedMsgReplyPacketId = 0;
+// Sender of the message under the chat cursor, so Enter can act on the person
+// who wrote it. 0 means "nothing actionable": either no message is selected, or
+// the selected line is a local/system one with no sender (see
+// DisplayLine::senderNodeId). Set and cleared only through
+// setSelectedReplyContext(), alongside the reply context it travels with.
+static uint32_t s_selectedMsgSenderNodeId = 0;
+static constexpr size_t kReplyPreviewTextMax = 192;
+static char s_selectedMsgText[kReplyPreviewTextMax + 1] = "";
+// Sized for the flasher's `cfg logo data` lines (see handleCfgCommand()).
+struct SerialCmdInput {
+    char buf[256];
+    size_t len;
+    bool overflow;
+};
+static SerialCmdInput s_serialCmdUart = {};
+// The CrowPanel 3.5" console is UART0 (USB_CDC_ON_BOOT=0), but its USB-C can
+// reach the S3's own USB serial instead, which is where the web flasher then
+// talks. The CLI listens on both. Not on the 5": its native USB pins are the
+// radio's.
+// Where CLI replies go: the console the current command line came in on.
+static Stream *s_cliOut = &Serial;
+
+enum ComposeTarget : uint8_t {
+    COMPOSE_TARGET_CHANNEL = 0,
+    COMPOSE_TARGET_DM = 1,
+};
+
+enum HeltecNavTarget : uint8_t {
+    HELTEC_NAV_CFG = 0,
+    HELTEC_NAV_DM,
+    HELTEC_NAV_NODES,
+    HELTEC_NAV_LIVE,
+    HELTEC_NAV_TOOLS,
+    HELTEC_NAV_ACTIONS,
+    HELTEC_NAV_LEGEND,
+    // Home opens the dashboard. Chat is not a screen of its own — it is what is
+    // left when everything stacked on top of it is gone — so its cell closes
+    // rather than opens. Both tear down whatever is up first.
+    HELTEC_NAV_HOME,
+    HELTEC_NAV_CHAT,
+};
+
+// Height of the bar, and so of the strip the chat screen gives up for it.
+//
+// One number for every board that draws the bar. The keyboard boards ran 24
+// for a while, on the reasoning that their bar is a second way in beside the
+// keys — but a tap target is a tap target whoever is aiming at it, and the four
+// pixels come out of a message list that can spare them.
+static constexpr int kBottomNavHeight = 28;
+
+// Whether to draw the bottom nav bar at all. A touch-only board always does —
+// there is no keyboard to fall back on, so this is not a preference. Where the
+// board has both (HAS_NAV_BAR_TOGGLE), it is the user's call, and off restores
+// the key-hint strip the bar replaced.
+static inline bool bottomNavEnabled() {
+    return s_cfg.navBarEnabled;
+}
+
+static ComposeTarget s_composeTarget = COMPOSE_TARGET_CHANNEL;
+static uint32_t s_composeDmNodeId = 0;
+static lv_obj_t *s_composeTitle = nullptr;
+
+static uint32_t s_composeReplyPacketId = 0;
+static int s_composeChannelIdx = 0;
+static constexpr size_t kHeaderTimeBuf = LIVE_CLOCK_BUF;
+static char s_lastHeaderTime[kHeaderTimeBuf] = "";
+static uint8_t s_lastBattPct = 255;
+// Battery voltage in hundredths, cached alongside the percentage so the header
+// early-out notices a change in either. 0xFFFF is the "not yet drawn" sentinel,
+// matching s_lastBattPct's 255.
+static uint16_t s_lastBattCentiV = 0xFFFF;
+static uint8_t s_lastGpsSats = 255;
+static bool s_lastGpsEnabled = false;
+static bool s_lastGpsFix = false;
+static bool s_lastWifiConnected = false;
+static bool s_lastWifiApMode = false;
+static bool s_ntpConfigured = false;
+static char s_ntpServerActive[48] = "";
+static uint32_t s_ntpLastConfigureMs = 0;
+// Last GPS-driven clock set; 0 until one happens. Declared here because the
+// Time and Date modal clears it when handing the clock back to automatic.
+static uint32_t s_gpsClockSyncMs = 0;
+
+// Config backups: Export offers a timestamped copy while the clock is set, and
+// Import offers a choice while more than one backup is on the card.
+static bool cfgExportOffersStamp();
+static bool cfgImportHasChoice();
+
+// Record an inbound message for the sleeping panel's preview rows. Called from
+// the RX paths only -- deliberately not from the `chatseed` CLI helper, which
+// pushes synthetic traffic straight into Channels and has no business changing
+// what the lock screen claims arrived.
+//
+// chanIdx < 0 means a DM. Callers gate on what the user can currently see, not
+// on what the UI has selected: a channel that is not muted and is not the
+// conversation visible on screen right now. Behind the glance overlay nothing
+// is visible, so the ring holds the active channel's traffic too -- which is
+// usually the traffic most worth reporting.
+static void tdeckProNoteRecentMessage(int chanIdx, uint32_t fromNode, const char *text,
+                                      uint32_t packetId) {
+    TdeckProRecentMsg &slot = s_tdeckProRecentMsgs[s_tdeckProRecentMsgHead];
+    const time_t now = time(nullptr);
+    slot.epoch        = (now >= kClockSetEpoch) ? (uint32_t)now : 0;
+    slot.senderNodeId = fromNode;
+    slot.chanIdx      = (chanIdx >= 0 && chanIdx < MESH_CHANNELS) ? (int8_t)chanIdx : -1;
+    slot.packetId     = packetId;
+    utf8util::copyTruncate(slot.text, sizeof(slot.text), text ? text : "");
+    // A preview row is one line by construction, and a label given a newline
+    // draws a second one straight through the row underneath it. Flatten the
+    // control characters here rather than at render time, so every reader of
+    // the ring gets a single-line string.
+    for (char *c = slot.text; *c; c++) {
+        if ((uint8_t)*c < 0x20 || *c == 0x7F) *c = ' ';
+    }
+
+    s_tdeckProRecentMsgHead = (uint8_t)((s_tdeckProRecentMsgHead + 1) % kTdeckProSleepMsgSlots);
+    if (s_tdeckProRecentMsgCount < kTdeckProSleepMsgSlots) s_tdeckProRecentMsgCount++;
+    s_tdeckProRecentMsgSeq++;
+}
+static uint32_t s_lastChannelGlowAnimMs = 0;
+// s_webCfgEnabled and s_vncEnabled are core/config_store.h's: saved with the settings.
+// Web config is wanted but waiting for the station (webCfgStartDeferred()).
+static bool s_webCfgAwaitStation = false;
+static bool s_screenAsleep = false;
+
+// True while the user cannot see the chat view: the lit lock screen is up, or
+// the panel is out (which on T-Deck Pro is where the glance overlay lives).
+// Neither state is anyone reading a conversation, so nothing arriving during
+// them may be treated as already seen just because its channel or DM happens to
+// be the one the UI has selected underneath.
+// Defined with the dashboard, far below. Declared here because the check just
+// under this line runs from the RX paths, which sit between the two.
+static inline bool homeDashboardVisible();
+static inline bool glanceOverlayHidesUi() {
+    if (s_lockScreenActive) return true;
+    // The dashboard belongs here for the same reason the lock screen does: it
+    // is an opaque surface over the chat screen, so the conversation the UI has
+    // selected underneath is not one anyone is reading. Left out, traffic on
+    // the active channel was marked seen while the user sat on the dashboard —
+    // no unread mark, and nothing recorded for the surfaces that report what
+    // arrived. Declared below with the dashboard itself; this runs from the RX
+    // paths, long after both exist.
+    if (homeDashboardVisible()) return true;
+    return s_screenAsleep;
+}
+
+// The DM conversation the UI currently has open, or 0 for none. No DM screen
+// until Task 7.
+static uint32_t openDmPeerNodeId() {
+    return 0;
+}
+
+// True only while the user can actually see that conversation. One definition,
+// so the RX gates and the resume path cannot disagree about what counts as
+// read -- a disagreement there is exactly what strands an unread badge.
+static bool dmConversationOnScreen(uint32_t nodeId) {
+    return nodeId != 0 && openDmPeerNodeId() == nodeId && !glanceOverlayHidesUi();
+}
+
+static uint32_t s_lastActivityMs = 0;
+// Quiet gap after the last keypress/touch before a debounced transcript
+// snapshot is allowed to take the SPI bus. Comfortably longer than the gap
+// between scroll detents during a fast scroll, so a continuous scroll reads as
+// "still interacting" rather than repeatedly opening a window for a write.
+static constexpr uint32_t kPersistInputIdleMs = 250UL;
+static constexpr uint32_t kScreenWakeInputDelayMs = 3000UL;
+static constexpr uint32_t kScreenSleepHoldMs = 2000UL;
+static uint32_t s_screenWakeBlockedUntilMs = 0;
+
+// ── Wake button ──────────────────────────────────────────────────────────────
+// Compiled on every board, unlike the servicing below it (HAS_WAKE_BUTTON):
+// powerSaveShouldNap() reads the count, and a board with no wake button simply
+// never moves it off zero.
+//
+// Debounce and hold timing for a board's dedicated screen/wake button. One
+// instance per physical button, handed the raw level each poll by
+// serviceWakeButton(), which decides between the tap and the hold and
+// dispatches to wakeButtonTap()/wakeButtonHold().
+//
+// Declared up here with the rest of the screen state rather than beside that
+// code: the Mesh Deck polls its button off an I2C expander from a function that
+// sits well above where the servicing lives, and it needs the complete type to
+// keep an instance.
+struct WakeButtonPoll {
+    bool     rawPressed    = false;
+    bool     stablePressed = false;
+    uint32_t changedMs     = 0;
+    uint32_t holdStartMs   = 0;   // 0 while the button is up
+    bool     claimed       = false;   // this press has already been acted on
+};
+// Long enough to reject contact bounce, short enough that the Mesh Deck's 40 ms
+// expander poll confirms a press on its very next read rather than the one
+// after.
+static constexpr uint32_t kWakeButtonDebounceMs = 25UL;
+
+// How many wake buttons are down right now. powerSaveShouldNap() refuses while
+// this is non-zero, because the hold has to be *timed* and the loop has to be
+// awake to do it. A nap is up to NAP_MAX_MS (1500 ms), so one landing mid-hold
+// stretches the two seconds to three and a half -- long enough that the user
+// lets go first and the gesture appears not to work.
+//
+// The GPIO buttons are covered twice over: enterLightNap() already refuses to
+// sleep on an asserted wake line. The expander buttons are why this exists --
+// reading them is what clears their shared interrupt line, so it is back to
+// idle while the button is still down and nothing else would hold the CPU up.
+// A count rather than a flag because more than one board has two of them.
+static uint8_t s_wakeButtonsHeld = 0;
+#if defined(DEVICE_TDECK) && HAS_TRACKBALL && (TBALL_CLICK >= 0)
+static bool s_tdeckTrackballHoldActive = false;
+static bool s_tdeckTrackballHoldTriggered = false;
+static uint32_t s_tdeckTrackballHoldStartMs = 0;
+static bool s_tdeckSuppressRollerClick = false;
+#endif
+// A UI rebuild asked for from inside an LVGL event callback — the nav-bar
+// toggle, or a theme change arriving from web config — has to wait for the
+// loop: the widget the callback is running on is one of the things the rebuild
+// deletes.
+static bool s_uiRebuildPending = false;
+static bool s_uiRebuildReopenCfg = false;
+static constexpr bool kPagerWheelChatNav = false;
+static constexpr bool kUseScrollKeysForMainNav = false;
+static constexpr bool kModalCloseUsesEscape = false;
+static const lv_font_t *kMainScreenFont = &lv_font_montserrat_10;
+static constexpr int kMainScreenChannelBtnHeight = 22;
+// The Mesh Deck's panel is 320x240, the same as the T-Deck's, so it takes the
+// T-Deck's roomier chat font rather than the small-screen default.
+static const lv_font_t *kChannelChatFont = &lv_font_montserrat_12;
+
+// Relative chat/DM sizes keep Medium at the caller's base and step Small down
+// one face, including 10 -> 8 px. Boards below use fixed, display-specific sizes.
+
+static const lv_font_t *scaledChatFontBase(const lv_font_t *base) {
+    const lv_font_t *out = base;
+    switch (s_cfg.fontSize) {
+        case FONT_SIZE_SMALL:
+            if (base == &lv_font_montserrat_10)      out = &lv_font_montserrat_8;
+            else if (base == &lv_font_montserrat_12) out = &lv_font_montserrat_10;
+            else if (base == &lv_font_montserrat_14) out = &lv_font_montserrat_12;
+            break;
+        case FONT_SIZE_LARGE:
+            if (base == &lv_font_montserrat_10)      out = &lv_font_montserrat_12;
+            else if (base == &lv_font_montserrat_12) out = &lv_font_montserrat_14;
+            else if (base == &lv_font_montserrat_14) out = &lv_font_montserrat_16;
+            break;
+        case FONT_SIZE_XLARGE:
+            if (base == &lv_font_montserrat_10)      out = &lv_font_montserrat_14;
+            else if (base == &lv_font_montserrat_12) out = &lv_font_montserrat_16;
+            else if (base == &lv_font_montserrat_14) out = &lv_font_montserrat_18;
+            else if (base == &lv_font_montserrat_16) out = &lv_font_montserrat_18;
+            break;
+        default:
+            break;
+    }
+    return out;
+}
+
+// Chat/DM text face, emoji-enabled. Every chat, DM, name, and preview label
+// funnels its font through here, so attaching the emoji fallback at this one
+// point is what makes received emoji render everywhere — including inside
+// chatFitBubbleLabel(), which measures with this same face so bubble widths
+// account for emoji glyphs too.
+static const lv_font_t *scaledChatFont(const lv_font_t *base) {
+    return emojiFont(scaledChatFontBase(base));
+}
+
+
+static const char *fontSizeName(uint8_t size) {
+    switch (size) {
+        case FONT_SIZE_SMALL:  return TR("Small");
+        case FONT_SIZE_LARGE:  return TR("Large");
+        case FONT_SIZE_XLARGE: return TR("Extra Large");
+        case FONT_SIZE_MEDIUM:
+        default:               return TR("Medium");
+    }
+}
+static bool s_pagerChatCursorMode = false;
+static int s_pagerChatCursorDisplayIndex = -1;
+// One-shot: after leaving chat cursor mode, reopen plain chat at latest.
+static bool s_chatScrollToLatestOnce = false;
+static int s_cardputerDropdownSelection = -1;
+
+#if LV_USE_LOG
+// LVGL's warnings, on the same wire as everything else. Without this they are
+// discarded, and a failed image decode looks identical to a blank image.
+static void lvglLogToSerial(lv_log_level_t level, const char *buf) {
+    if (!buf) return;
+    const char *tag = (level >= LV_LOG_LEVEL_ERROR) ? "ERROR"
+                    : (level >= LV_LOG_LEVEL_WARN)  ? "warn" : "info";
+    Serial.printf("[lvgl:%s] %s", tag, buf);
+    size_t n = strlen(buf);
+    if (n == 0 || buf[n - 1] != '\n') Serial.println();
+}
+#endif
+
+static inline bool isBackspaceKey(char k) {
+    // KEY_BACK_BTN is the M9's dedicated Back button, split out from
+    // KEY_BACKSPACE so the compose box can treat the two differently. It is
+    // counted here on purpose: every other caller wants the old behaviour, and
+    // only the compose switches, which match exact case values, see it apart.
+    return k == KEY_BACKSPACE || k == KEY_BACKSPACE_HOLD || k == KEY_BACK_BTN;
+}
+
+static inline bool isModalCloseKey(char k) {
+    if (kModalCloseUsesEscape) {
+        return k == KEY_ESCAPE;
+    }
+    return isBackspaceKey(k) || k == KEY_ESCAPE;
+}
+
+static inline const char *modalCloseKeyLabel() {
+    return kModalCloseUsesEscape ? "Esc" : "Bksp";
+}
+
+// Configures a vertical scroll container that locks to its content edges:
+// disabling SCROLL_ELASTIC removes the rubber-band overscroll so a touch drag
+// (or momentum fling) can't pull the first/last item away from the edge into
+// empty space. Use everywhere we'd otherwise call lv_obj_set_scroll_dir(VER).
+static void setupVScroll(lv_obj_t *obj) {
+    if (!obj) return;
+    lv_obj_set_scroll_dir(obj, LV_DIR_VER);
+    lv_obj_clear_flag(obj, LV_OBJ_FLAG_SCROLL_ELASTIC);
+}
+
+static inline bool lvObjValid(lv_obj_t *obj) {
+    return obj && lv_obj_is_valid(obj);
+}
+
+static inline bool lvObjAlive(lv_obj_t *obj) {
+    return lvObjValid(obj) && (lv_obj_get_disp(obj) != nullptr);
+}
+
+static inline void lvObjDeleteSafe(lv_obj_t *&obj) {
+    if (lvObjValid(obj)) {
+        lv_obj_del(obj);
+    }
+    obj = nullptr;
+}
+
+// ── New-message dots ─────────────────────────────────────────────────────────
+// A received message carries a small dot in the theme accent until its
+// conversation counts as read (serviceFreshMarks()): between the time and the
+// sender in the classic and IRC styles, beside the bubble in the bubble styles.
+// The chat and DM views register each dot as they build it, and reading the
+// conversation clears the lot without a rebuild. Three kinds, one per style:
+//  - IRC: an object in a slot every row reserves, so text keeps one column;
+//    cleared by going transparent, which keeps the slot.
+//  - Bubbles: an object beside the bubble; cleared by hiding it, which moves
+//    the bubble back into line with the rest.
+//  - Classic: a span in the line's span group; cleared by emptying it.
+// Messages never blink: the dot is the whole cue.
+enum FreshDotKind : uint8_t { FRESH_DOT_SLOT, FRESH_DOT_OBJ, FRESH_DOT_SPAN };
+struct FreshDotSet {
+    lv_obj_t    *objs[48];    // the dot, or for FRESH_DOT_SPAN the span group
+    lv_span_t   *spans[48];
+    FreshDotKind kinds[48];
+    int          count;
+    uint32_t     owner;   // the channel index / DM peer the rows were built for
+};
+static FreshDotSet s_chatDots = {};
+static FreshDotSet s_dmDots = {};
+
+// Room for one more. A row is only given a dot it can register, since an
+// unregistered one would outlive the conversation being read.
+static inline bool freshDotRoom(const FreshDotSet &set) {
+    return set.count < (int)(sizeof(set.objs) / sizeof(set.objs[0]));
+}
+
+static void freshDotTrack(FreshDotSet &set, lv_obj_t *obj, FreshDotKind kind,
+                          lv_span_t *span = nullptr) {
+    if (!obj || !freshDotRoom(set)) return;
+    set.objs[set.count] = obj;
+    set.spans[set.count] = span;
+    set.kinds[set.count] = kind;
+    set.count++;
+}
+
+// The view is about to delete the rows it registered and build new ones for
+// `owner`.
+static inline void freshDotsForget(FreshDotSet &set, uint32_t owner) {
+    set.count = 0;
+    set.owner = owner;
+}
+
+// `owner` was read: if the rows on screen are still its rows (the view may
+// already have rebuilt for the next conversation), their dots go.
+static void freshDotsClear(FreshDotSet &set, uint32_t owner) {
+    if (set.owner != owner) return;
+    for (int i = 0; i < set.count; i++) {
+        lv_obj_t *o = set.objs[i];
+        if (!lvObjValid(o)) continue;
+        switch (set.kinds[i]) {
+            case FRESH_DOT_SLOT:
+                lv_obj_set_style_bg_opa(o, LV_OPA_TRANSP, 0);
+                break;
+            case FRESH_DOT_OBJ:
+                lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+                break;
+            case FRESH_DOT_SPAN:
+                lv_spangroup_set_span_text(o, set.spans[i], "");
+                lv_spangroup_refresh(o);
+                break;
+        }
+    }
+    set.count = 0;
+}
+
+// Scrolls a list vertically by dy, clamped to the remaining scroll range so the
+// first/last item stays pinned to the edge. lv_obj_scroll_by(LV_ANIM_OFF) is
+// unbounded in LVGL 8.3 and will otherwise scroll past the content into empty
+// space. Positive dy reveals content above; negative dy reveals content below.
+static void scrollListClamped(lv_obj_t *obj, lv_coord_t dy) {
+    if (!obj || dy == 0) return;
+    lv_coord_t top = lv_obj_get_scroll_top(obj);        // room to scroll up (dy>0)
+    lv_coord_t bottom = lv_obj_get_scroll_bottom(obj);  // room to scroll down (dy<0)
+    if (top < 0) top = 0;
+    if (bottom < 0) bottom = 0;
+    if (dy > top) dy = top;
+    if (dy < -bottom) dy = -bottom;
+    if (dy != 0) lv_obj_scroll_by(obj, 0, dy, LV_ANIM_OFF);
+}
+
+
+// Mesh Deck builds touch-only but its keyboard is optional, so it keeps j/k;
+// so does the CardputerZero's desktop window, which always has its keyboard.
+static inline char remapJkUiKey(char k, bool allowScrollRemap) {
+    if (!allowScrollRemap) return k;
+    // This firmware's convention is j=up, k=down — deliberately NOT vim's
+    // j=down/k=up. Every screen is expected to match it, so j folds onto
+    // KEY_SCROLL_UP and k onto KEY_SCROLL_DN and the tokens mean what they say.
+    if (k == 'j' || k == 'J') return KEY_SCROLL_UP;
+    if (k == 'k' || k == 'K') return KEY_SCROLL_DN;
+    return k;
+}
+
+static void refreshChatView(bool force = false);
+static uint32_t chatDateBucket(uint32_t epoch);
+static void formatChatDateLabel(uint32_t epoch, char *out, size_t len);
+static void formatChatClock(uint32_t epoch, char *out, size_t len);
+static void chatParsePrefix(const char *line, char *iconOut, size_t iconLen,
+                            char *timeOut, size_t timeLen);
+static void chatComposeBubbleMeta(const char *icon, const char *clock,
+                                  char *out, size_t len);
+static void insertChatDateMarker(lv_obj_t *parent, uint32_t epoch,
+                                 const lv_font_t *font);
+static void refreshHeaderTime(bool force = false);
+static void refreshHeaderStatus(bool force = false);
+static void refreshDmAlertIndicator();
+static void refreshChatAlertIndicator();
+static bool chatPanelInFront();
+static void layoutHeaderInlineItems();
+static lv_obj_t *buildScreenHeader(lv_obj_t *modal, const char *text);
+static void layoutScreenHeader(ScreenHeader &h);
+static void labelSingleLine(lv_obj_t *label);
+static void screenHeaderSetTitle(lv_obj_t *title, const char *text);
+static lv_obj_t *buildSecondaryHeader(lv_obj_t *modal);
+static lv_obj_t *secondaryHeaderBtn(lv_obj_t *row, const char *text, lv_event_cb_t cb);
+static void refreshChannelGlow(bool force = false);
+static void pumpKeyboardInput();
+static void openComposePrompt(uint32_t replyPacketId = 0,
+                              const char *replyText = nullptr,
+                              bool allowSelectedReplyFallback = true);
+static void closeComposePrompt();
+static void sendComposeMessage();
+static void onChatNewMessagePressed(lv_event_t *e);
+static void onComposeKeyboardEvent(lv_event_t *e);
+static void onComposeSendPressed(lv_event_t *e);
+static void onComposeCancelPressed(lv_event_t *e);
+static void onComposeInputChanged(lv_event_t *e);
+static void updateComposeCharCount();
+static void refreshChatComposeButtonState();
+static void openEmojiPicker(bool sendMode = false, bool symbolTray = false);
+static void closeEmojiPicker();
+static void onChatMessagePressed(lv_event_t *e);
+static void initCfgActions();
+static void refreshCfgModal();
+// Repaints the existing rows for a moved selection, without rebuilding them.
+static void refreshCfgSelection();
+static void openCfgModal();
+static void closeCfgModal();
+static void activateCfgSelection();
+static void performCfgAction(int actionId);
+// A confirm that is not about a Config row: `text` is shown verbatim and `fn`
+// runs on Yes instead of performCfgAction(). Everything that reboots as a
+// result of a config change goes through this, whether it started as a row or
+// as a selection inside a picker.
+//
+// Answering No leaves whatever is underneath alone, which is what lets a picker
+// stay open behind the dialog -- the reason the WiFi delete above had to build
+// a dialog of its own rather than use this one.
+static void openCfgConfirmModal(int actionId, const char *text = nullptr,
+                                CfgConfirmFn fn = nullptr, int fnArg = 0,
+                                const char *altLabel = nullptr,
+                                CfgConfirmFn altFn = nullptr);
+static void closeCfgConfirmModal();
+// `title` overrides the default "Action Result" heading, for the callers that
+// are not reporting the result of a Config action -- the OTA boot notice, and
+// the SD card warning below it.
+static void openCfgActionMessageModal(const char *msg, const char *title = nullptr);
+static void closeCfgActionMessageModal();
+static void onCfgActionMessageBackdropPressed(lv_event_t *e);
+static void onCfgActionRowPressed(lv_event_t *e);
+static void openCfgColorPickerModal();
+static void openCfgNodeNameModal();
+static void closeCfgNodeNameModal();
+static void closeCfgPresetModal();
+static void closeCfgNavAlignModal();
+static void openCfgNavAlignModal();
+static void openCfgPresetModal();
+static void openCfgCommunityModal();
+static void closeCfgCommunityModal();
+static void communityPresetSummary(int idx, char *out, size_t outLen);
+static const char *communityPresetApply(int idx);
+static void openCfgBrightnessModal();
+static void openCfgScreenTimeoutModal();
+static const char *screenTimeoutName(uint32_t secs);
+// Both are wanted by the config row renderer, which sits well above where the
+// lock-screen picker is defined — beside the screen-timeout picker it copies.
+static void openCfgLockScreenOffModal();
+static const char *lockScreenOffName(uint32_t secs);
+static void closeCfgBrightnessModal();
+static void openCfgVolumeModal();
+static void closeCfgVolumeModal();
+static void revertCfgVolumePreview();
+static void closeCfgSliderModal();
+static void cancelCfgSlider();
+static void stepCfgVolume(int steps);
+static void cancelCfgVolume();
+static void applyCfgVolume();
+static void revertCfgBrightnessPreview();
+static const char *battTrimText(int trim, char *buf, size_t bufLen);
+static void openCfgBattCalModal();
+static void closeCfgBattCalModal();
+static void revertCfgBattCalPreview();
+static void refreshCfgBattCalReadout(bool force);
+static void stepCfgBattCal(int steps);
+static void cancelCfgBattCal();
+static void applyCfgBattCal();
+static void applyBrightness();
+static void onCfgBrightSliderChanged(lv_event_t *e);
+static void onCfgBrightBackdropPressed(lv_event_t *e);
+static void closeCfgColorPickerModal();
+static void refreshCfgColorPickerModal();
+static void applyCfgColorSelection(int idx);
+static void onCfgColorRowPressed(lv_event_t *e);
+static void onCfgColorBackdropPressed(lv_event_t *e);
+static void openAlertSoundModal();
+static void closeAlertSoundModal();
+static void refreshAlertSoundSelection();
+static void applyAlertSoundSelection(int mode);
+static void onAlertSoundRowPressed(lv_event_t *e);
+static void onAlertSoundBackdropPressed(lv_event_t *e);
+static void openChatStyleModal();
+static void closeChatStyleModal();
+static void refreshChatStyleSelection();
+static void applyChatStyleSelection(int style);
+static void onChatStyleRowPressed(lv_event_t *e);
+static void onChatStyleBackdropPressed(lv_event_t *e);
+static lv_color_t tftColorToLv(uint16_t c);
+static void openThemeModal();
+static void closeThemeModal();
+static void refreshThemeSelection();
+static void applyThemeSelection(int idx);
+static void onThemeRowPressed(lv_event_t *e);
+static void onThemeBackdropPressed(lv_event_t *e);
+static void openCfgWifiPickerModal(bool forOnboarding = false);
+static void closeCfgWifiPickerModal();
+static void refreshCfgWifiPickerModal();
+static void onCfgWifiRowPressed(lv_event_t *e);
+static void onCfgWifiBackdropPressed(lv_event_t *e);
+static void applyCfgWifiSelection(int idx);
+static void openCfgWifiScanModal();
+static void closeCfgWifiScanModal();
+static void refreshCfgWifiScanModal(bool runScan);
+static void openCfgWifiPassModal(int scanIdx);
+static void closeCfgWifiPassModal();
+static void cfgWifiConnectFromPassModal();
+static void openNodeInfoModal();
+static void closeNodeInfoModal();
+#if HAS_MESSAGE_ACTIONS
+static void openMsgSenderInfoModal(uint32_t from, uint32_t packetId);
+static void closeMsgSenderInfoModal();
+#endif
+static void openLegendModal();
+static void closeLegendModal();
+static void openReleaseNotesModal();
+static void closeReleaseNotesModal();
+// Clock plumbing lives down with the NTP code, but the Time and Date modal sits
+// well above it.
+static void applyTimezoneFromConfig();
+static bool applyManualClock(int year, int mon, int day, int hour, int minute);
+static void openLiveModal();
+static void closeLiveModal();
+static void openSysStatsModal();
+static void closeSysStatsModal();
+static void refreshSysStatsModal(bool force);
+static void buildSysStatsColumns(char *cpuOut, char *memOut, char *stoOut, size_t sz);
+static inline bool channelIsMuted(int chanIdx);
+static void openChannelActionsModal();
+static void closeChannelActionsModal();
+static void refreshChannelActionsModal();
+static void toggleActiveChannelMute();
+static void toggleActiveChannelShareLocation();
+static void toggleGlobalJoinMessages();
+static void onChannelActionMutePressed(lv_event_t *e);
+static void onChannelActionSharePressed(lv_event_t *e);
+static void logLvglMemDiag(const char *tag);
+static void onHeltecBottomNavPressed(lv_event_t *e);
+// Closes whichever screen Tools opened is up (all of them are null-safe), and
+// Live too when `closeLive`. Defined after the last of them.
+static void closeToolScreens(bool closeLive);
+static void populateHeltecBottomNav(lv_obj_t *bar, int activeTarget);
+static void appendHeltecBottomNav(lv_obj_t *parent, int activeTarget);
+static void refreshLiveView(bool force = false);
+static void openChUtilChartModal();
+static void closeChUtilChartModal();
+static void refreshChUtilChart(bool force = false);
+static void openSnrRssiChartModal();
+static void closeSnrRssiChartModal();
+static void refreshSnrRssiChart(bool force = false);
+// Defined with the dashboard itself, far below; the touch nav bar's Home cell
+// is built long before that and has to be able to name them.
+static void openHomeDashboard();
+static void closeHomeDashboard();
+// The lock screen's copy of the dashboard's carousel. Declared here for the
+// same reason: showTdeckProSleepClock() builds the overlay thousands of lines
+// before the page builders, the node collector and the card styling it needs
+// all exist. See the block below openHomeDashboard() for what these do.
+static lv_obj_t *buildLockCarousel(lv_obj_t *overlay, int top, int height);
+static void      resetLockCarousel();
+static void      refreshLockCarouselPage();
+static void      serviceLockCarousel(uint32_t nowMs);
+static void openLiveToolsModal();
+static void closeLiveToolsModal();
+static void openLiveFilterModal();
+static void closeLiveFilterModal();
+static void refreshLiveFilterHeader();
+static void openBeaconsModal();
+static void closeBeaconsModal();
+static void refreshBeaconsModal(bool force = false);
+static void chartPushSample(ChartHist &h, float value);
+static void openDmModal();
+static void closeDmModal();
+static void refreshDmModal(bool force = false);
+static void refreshDmPanelFocusStyles();
+// allowCompose=false stops at focusing the message panel (Enter); the compose
+// dialog is only opened when true (Space).
+static void activateDmSelection(bool allowCompose = true);
+static void chatComposeFromButton();
+static void emojiPickerActivate(int idx);
+
+// Bubble chat helpers (defined further down, but also used by the DM renderer
+// so DMs can share the Bubbles style).
+static const char *chatStripPrefix(const char *line);
+static const lv_font_t *chatAckMarkerFont(const lv_font_t *chatFont);
+static void chatSetAckedLineText(lv_obj_t *sg, const char *line, const lv_font_t *chatFont);
+static void chatSetLineSpans(lv_obj_t *sg, const char *line, const lv_font_t *chatFont,
+                             bool ackMark, const lv_font_t *nameFont,
+                             lv_span_t **outFreshDot = nullptr);
+static void chatBubbleBeginRender(lv_obj_t *list);
+static inline void stylePaperMessageRow(lv_obj_t *row) {
+    LV_UNUSED(row);
+}
+
+// Per-row helper text under an option's name in the CFG picker modals. The
+// Cardputer's 240x135 panel can't spare the ~13px per row it costs — three
+// styles' worth pushed the last option off the modal entirely — so there it
+// renders names only.
+static constexpr bool kModalRowDescriptions = true;
+
+// Chat style helpers. Filled Bubble can be omitted by a board while Default
+// and Outline retain their renderer meanings.
+static const char *chatStyleName(uint8_t style) {
+    switch (style) {
+        case CHAT_STYLE_BUBBLES: return TR("Bubbles");
+        case CHAT_STYLE_OUTLINE: return TR("Outline");
+        case CHAT_STYLE_IRC:     return "IRC";   // a name, so not translated
+        default:
+            return TR("Classic");
+    }
+}
+static inline bool chatStyleUsesBubbles(uint8_t style) {
+    return style == CHAT_STYLE_BUBBLES || style == CHAT_STYLE_OUTLINE;
+}
+static int chatStyleStepSelection(int current, int delta) {
+    if (delta == 0) return current;
+    int next = current + (delta < 0 ? -1 : 1);
+    while (next >= CHAT_STYLE_CLASSIC && next <= CHAT_STYLE_MAX
+           && !cfgChatStyleAllowed(next)) {
+        next += (delta < 0 ? -1 : 1);
+    }
+    return cfgChatStyleAllowed(next) ? next : current;
+}
+static const char *chatNameStyleName(uint8_t style) {
+    return (style == CHAT_NAME_LONG) ? TR("Long") : TR("Short");
+}
+// Resolve the sender label shown in chat, honoring the Chat Names setting.
+// Long style uses the node's advertised long name when known; otherwise (and
+// for Short style) it falls back to the standard short-name/hex label.
+static void chatSenderLabel(uint32_t nodeId, char *out, size_t outLen) {
+    if (!out || outLen == 0) return;
+    // Contact names arrive with Tasks 6/7; until then the sender's id.
+    snprintf(out, outLen, "%08lX", (unsigned long)nodeId);
+}
+
+static void closeDmDeleteConfirm();
+static void dmRequestDeleteSelectedConversation();
+static void onDmConversationPressed(lv_event_t *e);
+static void onDmConversationPressState(lv_event_t *e);
+static void openDmNodePicker();
+static void closeDmNodePicker();
+static void refreshDmNodePicker(bool force = false);
+static void snapshotNodesForDmPicker();
+static void activateDmNodePickerSelection();
+static void dmNodePickerApplyFilter();
+static bool dmNodePickerContainsNoCase(const char *text, const char *needle);
+static bool shouldHideChatLine(const char *text);
+static void openNodesModal();
+static void closeNodesModal();
+static void snapshotNodesForModal();
+static void nodesApplyFilter();
+static void applyNodesFilterText(const char *text);
+static void openNodesFilterDialog();
+static void closeNodesFilterDialog();
+static void onNodesFilterButtonPressed(lv_event_t *e);
+static void nodesSearchButtonActivate();
+static void refreshNodesSearchButton();
+static void onNodesFilterKeyboardEvent(lv_event_t *e);
+static void onNodesFilterInputEvent(lv_event_t *e);
+static void nodesClampRenderWindow();
+static lv_obj_t *selectedNodesRowObj();
+static void refreshNodesHint();
+static void refreshNodesListRows();
+static void refreshNodesListSelection();
+static void refreshNodesDetails();
+static void refreshNodesPanelFocusStyles();
+static void onNodeSnapshotPressed(lv_event_t *e);
+static void onNodesActionRowPressed(lv_event_t *e);
+static void openNodesActionMenu();
+#if NODES_INFO_AS_MODAL
+static void openNodesInfoDlg();
+static void closeNodesInfoDlg();
+#endif
+static void openNodesActionMenuFor(uint32_t nodeId, bool msgMode = false,
+                                   uint32_t packetId = 0);
+// Defined down with the action menu, but the Locate modal above it wants the
+// same name-for-a-node rule (long name, short name on the narrow panel, else id).
+static void nodesActionTitleLabel(uint32_t nodeId, char *out, size_t outLen);
+// Defined with the DM/Live confirmations it shares a dialog with; the node
+// action menu, which is built well above them, opens it for Delete Node.
+static void openDestructiveConfirm(DestructiveConfirmAction action, uint32_t nodeId);
+// Message Actions: the same modal with the tapback/Reply rows, acting on a chat
+// message. Falls back to the node menu when there is no packet id.
+static void openMessageActionMenu(uint32_t packetId, uint32_t senderNodeId);
+static void closeNodesActionMenu();
+static void refreshNodesActionMenuSelection();
+static void executeNodesActionSelection();
+static void openTracerouteProgressModal(uint32_t nodeId, uint32_t packetId);
+static void closeTracerouteProgressModal();
+static void onTracerouteBackdropPressed(lv_event_t *e);
+static void tracerouteProgressSetStatus(const char *status, lv_color_t color);
+static void tracerouteProgressSetTxResult(bool ok);
+static void tracerouteProgressOnRouting(uint32_t fromNode, uint32_t requestId, uint32_t errorReason,
+                                        const uint8_t *routeReplyPayload = nullptr,
+                                        size_t routeReplyLen = 0,
+                                        bool viaMqtt = false);
+static void serviceSerialCommands();
+static void handleSerialCommandLine(char *line);
+static void normalizeSerialCommand(char *line, bool lower = true);
+static void applyTimezoneFromConfig();
+static void setOtaWorkerBootNotice(const char *msg);
+static void syncWifiCredsToPrefs();
+// Installed at the end of setup(); defined beside the loop service it drives.
+static void powerInstallHooks();
+static void persistWebCfgEnabled();
+static void persistWifiForceAp();
+static void requestSkipWebAutoStartOnce();
+static bool consumeSkipWebAutoStartOnce();
+static bool requestOtaWorkerModeOnce();
+static bool isOtaWorkerModeRequestedRtc();
+static bool consumeOtaWorkerModeRtcOnce();
+static bool isOtaWorkerModeRequestedOnce();
+static bool consumeOtaWorkerModeOnce();
+static bool runOtaWorkerModeIfRequested();
+static bool nodesPanelCanDownloadTiles();
+static void nodesPanelWifiEnter();
+static void nodesPanelWifiRestore();
+static void nodesMapInitFsDriver();
+static bool nodesMapEnsureDir(const char *path);
+static void nodesQueueDetailMapOnDemand(float lat, float lon, const char *detailKey,
+                                        int detailLodTarget);
+static void serviceDetailMapOnDemand(uint32_t nowMs);
+static void bootstrapStateMapsIfMissing();
+static int nodesMapRenderTiles(float lat, float lon, int x0, int y0, int w, int h,
+                               int &markerX, int &markerY,
+                               int detailLodTarget = 1);
+static void sdRmDirRecursive(const char *path);
+static bool clearNodeDbOnSd(bool includeArchive = true);
+static bool clearNodeArchiveOnSd();
+
+static bool pagerSelectChatCursorIndex(int displayIndex);
+static void pagerExitChatCursorMode(bool clearSelection = true);
+static void setActiveChannel(int channelIdx);
+static const char *channelName(int idx);
+static void sizeChannelButtonToLabel(int idx);
+static bool isChannelDropdownVisible();
+static void setChannelDropdownVisible(bool visible);
+static void onChannelSelectorPressed(lv_event_t *e);
+static void refreshChannelSelectorLabel();
+static void drawBootSplash();
+// Boot-progress line on the splash. Defined with drawBootSplash(); declared here
+// because the station-connect wait in bootTimeNtpSyncDirectSta() sits above it
+// and pumps the tick so the dots keep moving through the wait.
+static void bootSplashStatus(const char *msg);
+static void bootSplashTick();
+static void bootSplashStatusEnd();
+static bool useCompactVerticalHeltecSelector();
+static bool pollUserButton(uint32_t nowMs);
+static bool tryWakeScreenFromInput(uint32_t nowMs);
+// Same arrangement as meshDeckLedNotify above: defined further down with the
+// keyboard-backlight code, called from triggerMessageAlert().
+static void kbBlinkNotify(bool isDm);
+static void wakeScreen();
+static void openComposePromptForDm(uint32_t nodeId);
+static void rebuildUiForThemeChange(bool reopenCfg);
+static void scheduleUiRebuild(bool reopenCfg);
+static void processPendingUiRebuild();
+static void applyChannelButtonTheme();
+// The footer's key-hint line. Defined with the bar it belongs to, far below;
+// the home dashboard borrows that label and has to put the hints back.
+static const char *chatShortcutHintText();
+
+#ifndef LV_SYMBOL_CLOSE
+// Same defensive shape as LV_SYMBOL_GPS below: a plain X renders in montserrat
+// on any build, where a missing symbol would draw a tofu box.
+#define LV_SYMBOL_CLOSE "X"
+#endif
+#ifndef LV_SYMBOL_GPS
+#define LV_SYMBOL_GPS LV_SYMBOL_DRIVE
+#endif
+
+#ifndef LV_SYMBOL_RADIO_TINY
+#define LV_SYMBOL_RADIO_TINY LV_SYMBOL_VOLUME_MAX
+#endif
+
+#ifndef LV_SYMBOL_GLOBE_TINY
+#define LV_SYMBOL_GLOBE_TINY LV_SYMBOL_WIFI
+#endif
+
+// The chat view's LoRa/MQTT mark, in front of every received message. One place
+// that picks it, so Message Info (message actions) says it the same way.
+static inline const char *msgTransportIcon(bool viaMqtt) {
+    return viaMqtt ? LV_SYMBOL_GLOBE_TINY : LV_SYMBOL_RADIO_TINY;
+}
+
+
+static size_t decodeUtf8Codepoint(const char *src, size_t avail, uint32_t &cp) {
+    cp = 0;
+    if (!src || avail == 0) return 0;
+
+    const uint8_t b0 = (uint8_t)src[0];
+    if (b0 < 0x80) {
+        cp = b0;
+        return 1;
+    }
+
+    if ((b0 & 0xE0) == 0xC0) {
+        if (avail < 2) return 0;
+        const uint8_t b1 = (uint8_t)src[1];
+        if ((b1 & 0xC0) != 0x80) return 0;
+        cp = ((uint32_t)(b0 & 0x1F) << 6) | (uint32_t)(b1 & 0x3F);
+        return 2;
+    }
+
+    if ((b0 & 0xF0) == 0xE0) {
+        if (avail < 3) return 0;
+        const uint8_t b1 = (uint8_t)src[1];
+        const uint8_t b2 = (uint8_t)src[2];
+        if ((b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80) return 0;
+        cp = ((uint32_t)(b0 & 0x0F) << 12)
+           | ((uint32_t)(b1 & 0x3F) << 6)
+           | (uint32_t)(b2 & 0x3F);
+        return 3;
+    }
+
+    if ((b0 & 0xF8) == 0xF0) {
+        if (avail < 4) return 0;
+        const uint8_t b1 = (uint8_t)src[1];
+        const uint8_t b2 = (uint8_t)src[2];
+        const uint8_t b3 = (uint8_t)src[3];
+        if ((b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 || (b3 & 0xC0) != 0x80) return 0;
+        cp = ((uint32_t)(b0 & 0x07) << 18)
+           | ((uint32_t)(b1 & 0x3F) << 12)
+           | ((uint32_t)(b2 & 0x3F) << 6)
+           | (uint32_t)(b3 & 0x3F);
+        return 4;
+    }
+
+    return 0;
+}
+
+static bool isEmojiCodepoint(uint32_t cp) {
+    if (cp >= 0x1F300 && cp <= 0x1FAFF) return true;
+    if (cp >= 0x2600 && cp <= 0x27BF) return true;
+    if (cp >= 0x1F1E6 && cp <= 0x1F1FF) return true; // flag letters
+    return false;
+}
+
+static bool isEmojiJoinerOrModifier(uint32_t cp) {
+    if (cp == 0x200D || cp == 0xFE0F || cp == 0x20E3) return true; // ZWJ, VS16, keycap
+    if (cp >= 0x1F3FB && cp <= 0x1F3FF) return true; // skin tones
+    return false;
+}
+
+static const char *emojiAliasForCodepoint(uint32_t cp) {
+    switch (cp) {
+        case 0x1F600: case 0x1F601: case 0x1F602: case 0x1F603:
+        case 0x1F604: case 0x1F606: case 0x1F60A: case 0x1F642:
+        case 0x263A:
+            return ":)";
+        case 0x1F614: case 0x1F622: case 0x1F62D:
+            return ":(";
+        case 0x1F44D:
+            return "[+]";
+        case 0x1F44E:
+            return "[-]";
+        case 0x2764:
+            return "<3";
+        case 0x1F525:
+            return "[hot]";
+        case 0x1F389:
+            return "[party]";
+        case 0x2705:
+            return "[ok]";
+        case 0x274C:
+            return "[x]";
+        case 0x26A0:
+            return "[!]";
+        case 0x1F64F:
+            return "[pray]";
+        case 0x1F914:
+            return "[?]";
+        case 0x1F440:
+            return "[eyes]";
+        case 0x1F680:
+            return "[go]";
+        case 0x1F4CD:
+            return "[pin]";
+        default:
+            return nullptr;
+    }
+}
+
+static size_t appendTextLiteral(char *dst, size_t dstLen, size_t writePos, const char *lit) {
+    if (!dst || dstLen == 0 || !lit) return writePos;
+    while (*lit && writePos + 1 < dstLen) {
+        dst[writePos++] = *lit++;
+    }
+    dst[writePos] = '\0';
+    return writePos;
+}
+
+// Codepoints that carry ordinary punctuation meaning but sit outside what the
+// Montserrat faces can draw: ASCII, Latin-1, Latin Extended-A, bullet and the
+// euro sign (src/fonts/latin/, issue #99 -- accented letters render as they
+// are and need no folding). Curly quotes, dashes and the ellipsis are not in it.
+// The emoji fallback face is no help — it holds emoji, not Latin punctuation —
+// so anything left in this range reaches LVGL's missing-glyph box. Phone
+// keyboards and desktop autocorrect emit these constantly: an iOS "..." becomes
+// a single U+2026, and quotes are curled on the way out.
+//
+// An empty replacement drops the codepoint, which is what the zero-width
+// formatting marks deserve — they have no visible width to preserve, and a box
+// is the worst possible rendering of a character meant to be invisible.
+struct AsciiFold {
+    uint32_t cp;
+    const char *ascii;
+};
+static const AsciiFold kAsciiFolds[] = {
+    // Apostrophes / single quotes / prime
+    {0x2018, "'"}, {0x2019, "'"}, {0x02BC, "'"}, {0xFF07, "'"}, {0x2032, "'"},
+    {0x201A, "'"}, {0x201B, "'"},
+    // Double quotes / double prime
+    {0x201C, "\""}, {0x201D, "\""}, {0x201E, "\""}, {0x201F, "\""},
+    {0x2033, "\""}, {0xFF02, "\""},
+    // Em dash and horizontal bar read as a break, so they get two hyphens.
+    {0x2014, "--"}, {0x2015, "--"},
+    // Every other dash-like mark is a single hyphen.
+    {0x2010, "-"}, {0x2011, "-"}, {0x2012, "-"}, {0x2013, "-"},
+    {0x2212, "-"}, {0xFE58, "-"}, {0xFE63, "-"}, {0xFF0D, "-"},
+    // Ellipsis — one codepoint, three dots.
+    {0x2026, "..."},
+    // Spaces that are not U+0020.
+    {0x00A0, " "}, {0x2002, " "}, {0x2003, " "}, {0x2007, " "}, {0x2009, " "},
+    {0x202F, " "}, {0x3000, " "},
+    // Zero-width marks: drop entirely.
+    {0x200B, ""}, {0x200C, ""}, {0x2060, ""}, {0xFEFF, ""},
+};
+
+static const char *asciiFoldFor(uint32_t cp) {
+    for (const AsciiFold &f : kAsciiFolds) {
+        if (f.cp == cp) return f.ascii;
+    }
+    return nullptr;
+}
+
+static void renderEmojiSafeText(const char *src, char *dst, size_t dstLen) {
+    if (!dst || dstLen == 0) return;
+    dst[0] = '\0';
+    if (!src) return;
+
+    size_t writePos = 0;
+    size_t i = 0;
+    size_t srcLen = strlen(src);
+    while (i < srcLen && writePos + 1 < dstLen) {
+        uint32_t cp = 0;
+        size_t n = decodeUtf8Codepoint(src + i, srcLen - i, cp);
+        if (n == 0) {
+            dst[writePos++] = src[i++];
+            dst[writePos] = '\0';
+            continue;
+        }
+
+        if (isEmojiJoinerOrModifier(cp)) {
+            i += n;
+            continue;
+        }
+
+        // Normalize punctuation the text face cannot draw. One table for quotes,
+        // dashes, the ellipsis and exotic spaces — see kAsciiFolds.
+        if (const char *fold = asciiFoldFor(cp)) {
+            writePos = appendTextLiteral(dst, dstLen, writePos, fold);
+            i += n;
+            continue;
+        }
+
+        // Collapse regional-indicator pairs (flags) into a readable country code.
+        if (cp >= 0x1F1E6 && cp <= 0x1F1FF) {
+            uint32_t cp2 = 0;
+            size_t n2 = decodeUtf8Codepoint(src + i + n, srcLen - (i + n), cp2);
+            if (n2 > 0 && cp2 >= 0x1F1E6 && cp2 <= 0x1F1FF) {
+                char cc[5];
+                cc[0] = '[';
+                cc[1] = (char)('A' + (int)(cp - 0x1F1E6));
+                cc[2] = (char)('A' + (int)(cp2 - 0x1F1E6));
+                cc[3] = ']';
+                cc[4] = '\0';
+                writePos = appendTextLiteral(dst, dstLen, writePos, cc);
+                i += n + n2;
+                continue;
+            }
+        }
+
+#if !LV_USE_TINY_TTF
+        // No emoji font compiled in: fall back to ASCII stand-ins for the
+        // handful we have aliases for. With the emoji font present (the default)
+        // this is skipped and the codepoint passes through to be drawn.
+        const char *alias = emojiAliasForCodepoint(cp);
+        if (alias) {
+            writePos = appendTextLiteral(dst, dstLen, writePos, alias);
+            i += n;
+            continue;
+        }
+#endif
+
+        // Pass the codepoint through untouched. The chat/DM/name/preview labels
+        // draw with an emoji-enabled face (see emojiFont / scaledChatFont), so
+        // any emoji in the font renders inline; the rest show LVGL's fallback
+        // box, same as before.
+        if (writePos + n >= dstLen) break;
+        memcpy(dst + writePos, src + i, n);
+        writePos += n;
+        dst[writePos] = '\0';
+        i += n;
+    }
+}
+
+static void setLabelTextEmojiSafe(lv_obj_t *label, const char *text) {
+    if (!label || !lv_obj_is_valid(label)) return;
+    static char safeBuf[768];
+    renderEmojiSafeText(text, safeBuf, sizeof(safeBuf));
+    lv_label_set_text(label, safeBuf);
+}
+
+// ── Table-driven Config rows ────────────────────────────────────────────────
+// Settings that are a plain value on s_cfg -- an on/off, a choice from a list,
+// or a line of text -- and need nothing bespoke to edit. Each is one entry in
+// kCfgGenRows (see cfgGenRow()), which says how to read, change and apply it;
+// the row's label, its section, the editor it opens and what happens after a
+// change are all driven from there. They sit in CfgActionId as one contiguous
+// run, CFG_ACTION_GEN_FIRST + id, so the list, the filter and the section grid
+// treat them exactly like every other row.
+//
+// Every id exists on every board, because the McConfig fields behind them
+// do; whether a board lists a row is decided in initCfgActions(), the same as
+// for the hand-written rows.
+enum CfgGenId : int {
+    // Radio & Identity
+    CFG_GEN_REGION = 0,
+    CFG_GEN_TX_POWER,
+    CFG_GEN_HOP_LIMIT,
+    CFG_GEN_ROLE,
+    CFG_GEN_CUSTOM_MODEM,
+    CFG_GEN_CUSTOM_BW,
+    CFG_GEN_CUSTOM_SF,
+    CFG_GEN_CUSTOM_CR,
+    CFG_GEN_CUSTOM_SLOT,
+    CFG_GEN_RX_BOOST,
+    CFG_GEN_NODEID_PUBKEY,
+    CFG_GEN_NODEID_OVERRIDE,
+    // Connections
+    CFG_GEN_WEB_AUTH,
+    CFG_GEN_WEB_PASS,
+    CFG_GEN_WEB_IDLE,
+    CFG_GEN_MQTT_SERVER,
+    CFG_GEN_MQTT_PORT,
+    CFG_GEN_MQTT_USER,
+    CFG_GEN_MQTT_PASS,
+    CFG_GEN_MQTT_ROOT,
+    CFG_GEN_MQTT_ENCRYPT,
+    CFG_GEN_MQTT_MAP_REPORT,
+    CFG_GEN_OK_TO_MQTT,
+    CFG_GEN_IGNORE_MQTT,
+    // Location
+    CFG_GEN_POS_INTERVAL,
+    CFG_GEN_GPS_POLL,
+    CFG_GEN_GPS_DUTY,
+    CFG_GEN_FIXED_LAT,
+    CFG_GEN_FIXED_LON,
+    CFG_GEN_FIXED_ALT,
+    // Mesh Services
+    CFG_GEN_REBROADCAST,
+    CFG_GEN_NODEINFO_INTERVAL,
+    CFG_GEN_TEL_DEVICE,
+    CFG_GEN_TEL_ENV,
+    CFG_GEN_TEL_INTERVAL,
+    CFG_GEN_NEIGHBOR_INTERVAL,
+    CFG_GEN_NEIGHBOR_LORA,
+    CFG_GEN_AUTOFAV,
+    CFG_GEN_AUTOFAV_RANGE,
+    CFG_GEN_LOS_SERVER,
+    CFG_GEN_WEATHER_SERVER,
+    // Device & Firmware
+    CFG_GEN_TIMEZONE,
+    CFG_GEN_NTP_SERVER,
+    CFG_GEN_POWER_SAVING,
+    CFG_GEN_OTA_BOOT_CHECK,
+    CFG_GEN_OTA_AUTO_UPDATE,
+    CFG_GEN_DEBUG_LOG,
+    CFG_GEN__COUNT,
+};
+
+enum CfgActionId {
+    CFG_ACTION_WEBCFG = 0,
+    CFG_ACTION_NODE_NAME,
+    CFG_ACTION_PRESET,
+    CFG_ACTION_COMMUNITY_PRESET,
+#if HAS_WEB_FILES
+    CFG_ACTION_WEB_FILES,      // the web config Files tab
+#endif
+    CFG_ACTION_WIFI_TOGGLE,
+    CFG_ACTION_CHOOSE_WIFI,
+    CFG_ACTION_GPS_TOGGLE,
+#if HAS_FILE_STORAGE
+    CFG_ACTION_WARDRIVE,
+#endif
+    CFG_ACTION_SHARE_LOCATION,
+    CFG_ACTION_POSITION_PRECISION,
+    CFG_ACTION_SIG_POLICY,     // which signed/unsigned packets to accept
+    CFG_ACTION_EXPORT,
+    CFG_ACTION_IMPORT,
+    CFG_ACTION_THEME,
+    CFG_ACTION_OWNER_COLOR,
+    CFG_ACTION_UNITS,
+    CFG_ACTION_CHAT_STYLE,
+    CFG_ACTION_CHAT_NAMES,
+    CFG_ACTION_CHAT_COLORS,
+    CFG_ACTION_FONT_SIZE,
+    CFG_ACTION_ORIENTATION,
+    CFG_ACTION_LANGUAGE,       // UI language (issue #99)
+    CFG_ACTION_BRIGHTNESS,
+    CFG_ACTION_SCREEN_TIMEOUT,
+    CFG_ACTION_LOCK_SCREEN,
+    CFG_ACTION_LOCK_SCREEN_OFF,
+    CFG_ACTION_BATT_DISPLAY,
+    CFG_ACTION_INVERT_SCROLL,
+    CFG_ACTION_NAV_BAR,
+    CFG_ACTION_ON_SCREEN_BUTTONS,
+    CFG_ACTION_NAV_ALIGN,
+    CFG_ACTION_BATT_CAL,
+    CFG_ACTION_NEIGHBOR_INFO,
+    CFG_ACTION_MESH_BEACON,
+    CFG_ACTION_CS_MODE,
+    CFG_ACTION_CS_SERVER,
+    CFG_ACTION_MQTT_TOGGLE,
+    CFG_ACTION_VOLUME,
+    CFG_ACTION_MSG_ALERT,
+    CFG_ACTION_KB_BLINK,
+    CFG_ACTION_KB_BLINK_CHAN_FLASHES,
+    CFG_ACTION_KB_BLINK_DM_FLASHES,
+    CFG_ACTION_NOTIFY_LIGHT_TIMEOUT,
+    CFG_ACTION_KB_BACKLIGHT_LEVEL,
+    CFG_ACTION_KB_LIGHT_TIMEOUT,
+    CFG_ACTION_SPLASH_MELODY,
+    CFG_ACTION_OTA_UPDATE,
+    CFG_ACTION_OTA_CHANNEL,
+    CFG_ACTION_RELEASE_NOTES,
+    CFG_ACTION_TIME_DATE,
+    CFG_ACTION_CLOCK_FORMAT,
+    CFG_ACTION_CHANNEL_CFG,
+    CFG_ACTION_RESET_CHAT_COLORS,
+    CFG_ACTION_ARCHIVE_NODES,
+    CFG_ACTION_SHOW_ARCHIVED,
+    CFG_ACTION_CLEAR_NODES,
+    CFG_ACTION_FACTORY_RESET,
+    // The table-driven rows, one per CfgGenId. Keep these last but one.
+    CFG_ACTION_GEN_FIRST,
+    CFG_ACTION_GEN_END = CFG_ACTION_GEN_FIRST + CFG_GEN__COUNT,
+    // Sizes s_cfgActions. Not an action — keep it last.
+    CFG_ACTION__COUNT = CFG_ACTION_GEN_END,
+};
+
+static constexpr bool cfgGenIsAction(int actionId) {
+    return actionId >= CFG_ACTION_GEN_FIRST && actionId < CFG_ACTION_GEN_END;
+}
+// Defined with the table, further down.
+static const char *cfgGenLabel(int genId, char *buf, size_t bufLen);
+static int  cfgGenSection(int genId);
+static bool cfgGenDisabled(int genId, const char **why);
+static bool cfgGenNeedsConfirm(int genId);
+static void cfgGenConfirmSentence(int genId, char *buf, size_t bufLen);
+static void cfgGenPerform(int genId);
+
+// Sized by the enum rather than by a hand-picked number. initCfgActions()
+// appends without a bounds check, and every previous size here was headroom
+// guessed against a count that kept growing — the comment this replaces was
+// already stale by fourteen entries.
+//
+// The enum is a genuine upper bound, not a generous one: each action is
+// appended at most once, and most are behind a board #if, so no build can
+// reach even this. Adding an action now grows the array with it, which is the
+// property the old number could not have.
+static int s_cfgActions[CFG_ACTION__COUNT] = {};
+
+// ── Config sections ─────────────────────────────────────────────────────────
+// Config opens on a grid of these, two or three to a row, and a tap or Enter
+// lists one section's rows. The sections follow the runs initCfgActions() already lays the list out
+// in, so the order inside each is the order the full list has. A section with
+// no rows on this board is left off the grid.
+enum CfgSectionId : int8_t {
+    CFG_SEC_RADIO = 0,
+    CFG_SEC_CONNECT,
+    CFG_SEC_LOCATION,
+    CFG_SEC_CHANNELS,
+    CFG_SEC_DISPLAY,
+    CFG_SEC_CHAT,
+    CFG_SEC_SOUND,
+    CFG_SEC_MESH,
+    CFG_SEC_DEVICE,
+    CFG_SEC_DATA,
+    CFG_SEC__COUNT,
+};
+
+struct CfgSectionInfo {
+    const char *icon;
+    const char *name;   // English key; translated where it is drawn
+};
+
+static const CfgSectionInfo kCfgSections[CFG_SEC__COUNT] = {
+    { LV_SYMBOL_HOME,      TR_NOOP("Radio & Identity") },
+    { LV_SYMBOL_WIFI,      TR_NOOP("Connections") },
+    { LV_SYMBOL_GPS,       TR_NOOP("Location") },
+    { LV_SYMBOL_EYE_CLOSE, TR_NOOP("Channels & Security") },
+    { LV_SYMBOL_IMAGE,     TR_NOOP("Display") },
+    { LV_SYMBOL_ENVELOPE,  TR_NOOP("Chat") },
+    { LV_SYMBOL_BELL,      TR_NOOP("Sound & Alerts") },
+    { LV_SYMBOL_LOOP,      TR_NOOP("Mesh Services") },
+    { LV_SYMBOL_SETTINGS,  TR_NOOP("Device & Firmware") },
+    { LV_SYMBOL_TRASH,     TR_NOOP("Data & Reset") },
+};
+
+// The open section, or -1 for the grid. Kept while Config is up, so a picker
+// that closes lands back in the section it was opened from; openCfgModal()
+// starts at the grid again.
+static int s_cfgSection = -1;
+// The grid's sections present on this board, in order, and the one the
+// keyboard highlight is on.
+static int8_t s_cfgGridSections[CFG_SEC__COUNT] = {};
+static int s_cfgGridCount = 0;
+static int s_cfgGridSelection = 0;
+// Buttons per row, as buildCfgGrid() last laid them out.
+static int s_cfgGridCols = 2;
+// "‹ Back" in the secondary header: shown inside a section, hidden on the grid.
+static lv_obj_t *s_cfgBackBtn = nullptr;
+// "Info" beside it on touch-only builds: the other way round, on the grid only.
+// It is about the device as a whole, not about the section's rows.
+static lv_obj_t *s_cfgInfoBtn = nullptr;
+
+// Which section a row is listed under. The cases carry the same #if guards as
+// CfgActionId, since an action a build leaves out has no enumerator to name.
+static int cfgActionSection(int actionId) {
+    if (cfgGenIsAction(actionId)) return cfgGenSection(actionId - CFG_ACTION_GEN_FIRST);
+    switch (actionId) {
+        case CFG_ACTION_NODE_NAME:
+        case CFG_ACTION_PRESET:
+        case CFG_ACTION_COMMUNITY_PRESET:
+            return CFG_SEC_RADIO;
+
+        case CFG_ACTION_WIFI_TOGGLE:
+        case CFG_ACTION_CHOOSE_WIFI:
+        case CFG_ACTION_WEBCFG:
+#if HAS_WEB_FILES
+        case CFG_ACTION_WEB_FILES:
+#endif
+        case CFG_ACTION_MQTT_TOGGLE:
+            return CFG_SEC_CONNECT;
+
+        case CFG_ACTION_GPS_TOGGLE:
+#if HAS_FILE_STORAGE
+        case CFG_ACTION_WARDRIVE:
+#endif
+        case CFG_ACTION_SHARE_LOCATION:
+        case CFG_ACTION_POSITION_PRECISION:
+            return CFG_SEC_LOCATION;
+
+        case CFG_ACTION_CHANNEL_CFG:
+        case CFG_ACTION_SIG_POLICY:
+            return CFG_SEC_CHANNELS;
+
+        case CFG_ACTION_THEME:
+        case CFG_ACTION_FONT_SIZE:
+        case CFG_ACTION_BRIGHTNESS:
+        case CFG_ACTION_KB_BACKLIGHT_LEVEL:
+        case CFG_ACTION_KB_LIGHT_TIMEOUT:
+        case CFG_ACTION_NAV_BAR:
+        case CFG_ACTION_ON_SCREEN_BUTTONS:
+        case CFG_ACTION_NAV_ALIGN:
+        case CFG_ACTION_SCREEN_TIMEOUT:
+        case CFG_ACTION_LOCK_SCREEN:
+        case CFG_ACTION_LOCK_SCREEN_OFF:
+        case CFG_ACTION_ORIENTATION:
+        case CFG_ACTION_LANGUAGE:
+        case CFG_ACTION_INVERT_SCROLL:
+            return CFG_SEC_DISPLAY;
+
+        case CFG_ACTION_CHAT_STYLE:
+        case CFG_ACTION_CHAT_NAMES:
+        case CFG_ACTION_CHAT_COLORS:
+        case CFG_ACTION_OWNER_COLOR:
+        case CFG_ACTION_RESET_CHAT_COLORS:
+            return CFG_SEC_CHAT;
+
+        case CFG_ACTION_VOLUME:
+        case CFG_ACTION_SPLASH_MELODY:
+        case CFG_ACTION_MSG_ALERT:
+        case CFG_ACTION_KB_BLINK:
+        case CFG_ACTION_KB_BLINK_CHAN_FLASHES:
+        case CFG_ACTION_KB_BLINK_DM_FLASHES:
+        case CFG_ACTION_NOTIFY_LIGHT_TIMEOUT:
+            return CFG_SEC_SOUND;
+
+        case CFG_ACTION_NEIGHBOR_INFO:
+        case CFG_ACTION_MESH_BEACON:
+        case CFG_ACTION_CS_MODE:
+        case CFG_ACTION_CS_SERVER:
+            return CFG_SEC_MESH;
+
+        case CFG_ACTION_ARCHIVE_NODES:
+        case CFG_ACTION_SHOW_ARCHIVED:
+        case CFG_ACTION_CLEAR_NODES:
+        case CFG_ACTION_EXPORT:
+        case CFG_ACTION_IMPORT:
+        case CFG_ACTION_FACTORY_RESET:
+            return CFG_SEC_DATA;
+
+        // Time and date, clock format, units, battery display and calibration,
+        // and the firmware rows. Also where an action added without a case
+        // lands, so it shows up somewhere rather than nowhere.
+        default:
+            return CFG_SEC_DEVICE;
+    }
+}
+
+// The grid is up: no section open, and no filter armed (a filter searches every
+// row, so it shows them as one list whatever section is open).
+static inline bool cfgGridShown() {
+    return s_cfgSection < 0 && !s_cfgFilterOpen;
+}
+static void refreshCfgGridSelection();
+static void cfgOpenSection(int sec);
+static void cfgShowGrid();
+
+#include "../ui_theme_presets.h"   // UiThemePresetLite, kUiThemePresets, rgb565()
+
+// ── Stand-in screens (mc_pending.inc) ────────────────────────────────────────
+// Slots and entry points for the screens later tasks bring back. Declared here
+// because the navigation, sleep and keyboard code above mc_pending.inc names
+// them.
+static lv_obj_t *s_nodesModal = nullptr;
+static lv_obj_t *s_liveToolsModal = nullptr;
+static lv_obj_t *s_channelActionsModal = nullptr;
+static void openNodesModal();
+static void closeNodesModal();
+static void openCfgModal();
+static void closeCfgModal();
+static void openLegendModal();
+static void closeLegendModal();
+static void openChannelActionsModal();
+static void closeChannelActionsModal();
+static void openComposePrompt(int initialChar, const char *prefill);
+static void closeComposePrompt();
+static int  mcPendingDmUnreadCount();
+static void mcPendingChannelLabel(int idx, char *out, size_t outLen);
+static bool mcPendingAnyOpen();
+static void mcPendingCloseAll();
+static void clearSelectedMsgContext();
+
+// ── MeshCore events ──────────────────────────────────────────────────────────
+// Drained once per loop pass on the UI task. Nothing acts on individual events
+// yet (Tasks 6-11 do); for now any event marks the mesh-backed views dirty.
+static bool serviceMcEvents() {
+    bool any = false;
+    McEvent ev;
+    for (int i = 0; i < 32 && mcPollEvent(ev); i++) any = true;
+    return any;
+}
