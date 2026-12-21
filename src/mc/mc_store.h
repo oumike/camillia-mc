@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Message history for channels and DMs, with the ACK state of sent DMs.
+// Plain C++ (no Arduino, no meshcomod) so it runs under the host tests.
+// Not thread-safe: McMesh guards every call with one mutex.
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+enum class McAck : uint8_t { None, Pending, Acked, Failed };
+
+// A channel thread uses channel_idx; a DM thread uses the contact's 6-byte
+// public-key prefix. The unused field is ignored when comparing keys.
+struct McThreadKey {
+  bool is_channel;
+  uint8_t channel_idx;
+  uint8_t pub_prefix[6];
+};
+
+struct McMsg {
+  uint32_t ts;            // sender's timestamp; 0 if no clock
+  uint32_t seq;           // assigned by add(); increases in add order
+  bool outgoing;
+  McAck ack;
+  uint32_t expected_ack;
+  uint8_t attempt;        // 0 = first send
+  uint8_t hops;
+  char sender[32];
+  char text[161];
+};
+
+// A sent DM whose ACK deadline passed with attempts left: resend it.
+struct McDue {
+  McThreadKey key;
+  uint32_t seq;
+  uint8_t attempt;        // the attempt that timed out
+};
+
+class McStore {
+ public:
+  static constexpr int kMaxPerThread = 64;
+  static constexpr int kMaxAttempts = 3;
+  // When all threads are in use, add() to a new thread drops the thread
+  // with the oldest last message.
+  static constexpr int kMaxThreads = 48;
+
+  McStore();
+  ~McStore();
+  McStore(const McStore&) = delete;
+  McStore& operator=(const McStore&) = delete;
+
+  uint32_t add(const McThreadKey& key, const McMsg& msg);  // returns seq
+  bool onAck(uint32_t expected_ack);                       // Pending/Failed -> Acked
+  void setDeadline(uint32_t seq, uint32_t deadline_ms);
+  // Pending past its deadline: attempts left -> written to out for a resend
+  // (the caller then calls rearm); none left -> Failed. Returns entries written.
+  int tick(uint32_t now_ms, McDue* out, int max_out);
+  bool rearm(uint32_t seq, uint8_t attempt, uint32_t expected_ack, uint32_t deadline_ms);
+  int count(const McThreadKey& key) const;
+  const McMsg* at(const McThreadKey& key, int idx) const;  // 0 = oldest
+  int unread(const McThreadKey& key) const;
+  void markRead(const McThreadKey& key);
+  void forgetContact(const uint8_t pub_prefix[6]);         // drops that DM thread
+  bool dirty() const { return dirty_; }                    // changed since last save
+  size_t serialize(uint8_t* out, size_t cap);              // 0 if cap too small; clears dirty
+  bool deserialize(const uint8_t* in, size_t len);         // false on a bad blob, store left empty
+
+ private:
+  struct Slot;
+  struct Thread;
+
+  void clear();
+  Thread* find(const McThreadKey& key) const;
+  Thread* findOrCreate(const McThreadKey& key);
+  Slot* slotAt(const Thread& t, int idx) const;
+  Slot* findSeq(uint32_t seq) const;
+
+  Thread* threads_ = nullptr;
+  uint32_t next_seq_ = 1;
+  bool dirty_ = false;
+};
+
+// Byte length of `in`, cut to at most max_bytes at a whole UTF-8 code point.
+size_t mcUtf8Cap(const char* in, size_t max_bytes);
+// Room left for channel text: MeshCore sends "<name>: <text>" in 160 bytes.
+size_t mcChannelTextCap(size_t node_name_len);
