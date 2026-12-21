@@ -60,6 +60,17 @@ class McMesh : public BaseChatMesh {
   // Bytes one direct message carries (meshcomod MAX_TEXT_LEN).
   size_t directTextCap() const { return MAX_TEXT_LEN; }
   void nodeName(char* out, size_t cap);
+  // Our own position, degrees x 1e6 as in adverts; 0/0 clears it. Fed from
+  // the GPS by loop(); kept in RAM only, so a reboot starts without one.
+  void setSelfPosition(int32_t lat_e6, int32_t lon_e6);
+  bool selfPosition(int32_t& lat_e6, int32_t& lon_e6);
+  // Whether sendAdvert() carries the self position (default off). Saved.
+  bool shareLocation();
+  bool setShareLocation(bool on);
+  // Whether the GPS receiver should run (default on). Saved; the caller
+  // powers the receiver.
+  bool gpsEnabled();
+  bool setGpsEnabled(bool on);
   // Saves whatever is dirty now; call before a deliberate reboot.
   void saveNow();
 
@@ -102,10 +113,13 @@ class McMesh : public BaseChatMesh {
   McStore store_;
   McDataStore ds_;
   McPrefs prefs_{};
+  bool prefs_loaded_ = false;
   uint8_t* history_buf_ = nullptr;
   uint32_t pending_login_ = 0;
   uint32_t contacts_save_at_ = 0;   // 0 = nothing to save
   uint32_t history_saved_at_ = 0;
+  int32_t self_lat_ = 0;   // degrees x 1e6; 0/0 = no position
+  int32_t self_lon_ = 0;
 };
 
 extern McMesh& the_mesh;

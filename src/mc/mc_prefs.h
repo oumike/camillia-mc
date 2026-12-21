@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Node settings in NVS (namespace "cmc"). NVS needs no filesystem, so these
-// survive a Launcher install.
+// Node settings in NVS (namespace "cmc"), one key each, so a field added
+// later reads its default on a device that saved before it existed. NVS needs
+// no filesystem, so these survive a Launcher install.
 #pragma once
 
 #include <stdint.h>
@@ -12,6 +13,10 @@ struct McPrefs {
   uint8_t sf;
   uint8_t cr;
   int8_t tx_power;
+  // Put our GPS position in adverts (companion_radio's advert_loc_policy).
+  bool share_loc;
+  // The GPS receiver is powered and parsed.
+  bool gps_on;
 };
 
 // Defaults come from the env's LORA_* flags; default_name when none is saved.

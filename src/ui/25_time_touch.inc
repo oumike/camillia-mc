@@ -55,6 +55,34 @@ static int64_t daysFromCivil(int y, unsigned m, unsigned d) {
     return (int64_t)era * 146097 + (int64_t)doe - 719468;
 }
 
+// The GPS clock (camillia-mt's serviceGpsTimeSync): sets the system clock from
+// a fix, then again hourly. The mesh clock is the system clock, so adverts and
+// messages get the time too.
+static void serviceGpsTimeSync(uint32_t now) {
+    if (!clockIsOursToSet()) return;
+    if (!gpsIsEnabled() || !gpsHasFix()) return;
+    const bool clockSet = time(nullptr) >= kClockSetEpoch;
+    if (clockSet && s_gpsClockSyncMs != 0 && (now - s_gpsClockSyncMs) < 3600000UL) return;
+
+    int y = 0, mo = 0, d = 0, h = 0, mi = 0, s = 0;
+    if (!gpsUtcDateTime(y, mo, d, h, mi, s)) return;
+    if (y < 2020 || y > 2099) return;
+
+    const int64_t epoch = daysFromCivil(y, (unsigned)mo, (unsigned)d) * 86400LL
+                        + (int64_t)h * 3600 + (int64_t)mi * 60 + s;
+    if (epoch < (int64_t)kClockSetEpoch) return;
+
+    struct timeval tv = {};
+    tv.tv_sec = (time_t)epoch;
+    tv.tv_usec = 0;
+    if (settimeofday(&tv, nullptr) != 0) return;
+
+    applyTimezoneFromConfig();
+    s_gpsClockSyncMs = now ? now : 1;
+    Serial.printf("[time] GPS clock sync: %04d-%02d-%02d %02d:%02d:%02d UTC\n",
+                  y, mo, d, h, mi, s);
+}
+
 static bool wifiHasInternetTimePath() {
     if (!clockIsOursToSet()) return false;   // nothing may overwrite a set clock
     if (WiFi.status() != WL_CONNECTED) return false;

@@ -1339,9 +1339,7 @@ extern int VISIBLE_LINES;   // visible rows at LINE_H spacing
 #undef  HAS_NODE_LOS
 #define HAS_NODE_LOS 0                 // later plan
 #undef  HAS_STATE_MAPS
-#define HAS_STATE_MAPS 0               // T8 (map)
-#undef  HAS_GPS
-#define HAS_GPS 0                      // later plan
+#define HAS_STATE_MAPS 0               // Nodes mini-map: not ported (T8 took Locate + map)
 #undef  HAS_SPELLCHECK
 #define HAS_SPELLCHECK 0               // later plan
 #undef  HAS_BLE_KEYBOARD

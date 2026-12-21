@@ -19,6 +19,8 @@ void mcPrefsLoad(McPrefs& out, const char* default_name) {
   out.sf = LORA_SF;
   out.cr = LORA_CR;
   out.tx_power = LORA_TX_POWER;
+  out.share_loc = false;
+  out.gps_on = true;
 
   Preferences p;
   if (!p.begin("cmc", true)) return;
@@ -28,6 +30,8 @@ void mcPrefsLoad(McPrefs& out, const char* default_name) {
   out.sf = clampv<uint8_t>(p.getUChar("sf", out.sf), 5, 12);
   out.cr = clampv<uint8_t>(p.getUChar("cr", out.cr), 5, 8);
   out.tx_power = clampv<int8_t>(p.getChar("tx_power", out.tx_power), -9, LORA_TX_POWER);
+  out.share_loc = p.getBool("share_loc", out.share_loc);
+  out.gps_on = p.getBool("gps_on", out.gps_on);
   p.end();
   if (!out.node_name[0]) strncpy(out.node_name, default_name, sizeof out.node_name - 1);
 }
@@ -41,6 +45,8 @@ bool mcPrefsSave(const McPrefs& in) {
   ok = p.putUChar("sf", in.sf) > 0 && ok;
   ok = p.putUChar("cr", in.cr) > 0 && ok;
   ok = p.putChar("tx_power", in.tx_power) > 0 && ok;
+  ok = p.putBool("share_loc", in.share_loc) > 0 && ok;
+  ok = p.putBool("gps_on", in.gps_on) > 0 && ok;
   p.end();
   return ok;
 }

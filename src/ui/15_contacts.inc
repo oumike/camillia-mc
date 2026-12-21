@@ -19,6 +19,7 @@ struct ContactRow {
     uint8_t flags;
     uint8_t pathLen;
     uint32_t lastmod;
+    int32_t latE6, lonE6;   // from its adverts; 0/0 when it sent none
 };
 
 static constexpr int kContactsMax = MAX_CONTACTS;
@@ -77,6 +78,8 @@ static void contactsSnapshot() {
         r.flags = ci.flags;
         r.pathLen = ci.out_path_len;
         r.lastmod = ci.lastmod;
+        r.latE6 = ci.gps_lat;
+        r.lonE6 = ci.gps_lon;
     }
     // Insertion sort: the list is mostly in order already between snapshots.
     for (int i = 1; i < s_contactsCount; i++) {
@@ -129,13 +132,19 @@ static void refreshContactsDetail() {
     contactPrefixHex(r->prefix, key, sizeof(key));
     mcFormatAge(the_mesh.rtcNow(), r->lastmod, age, sizeof(age));
     mcFormatRoute(r->pathLen, route, sizeof(route));
-    char text[200];
-    snprintf(text, sizeof(text), "%s\n%s: %s\n%s: %s\n%s: %s\n%s: %s%s",
+    char pos[48] = "";
+    if (mapPosE6Valid(r->latE6, r->lonE6)) {
+        snprintf(pos, sizeof(pos), "\n%s: %.5f, %.5f", TR("Position"),
+                 mapE6ToDeg(r->latE6), mapE6ToDeg(r->lonE6));
+    }
+    char text[256];
+    snprintf(text, sizeof(text), "%s\n%s: %s\n%s: %s\n%s: %s\n%s: %s%s%s%s",
              r->name[0] ? r->name : "?",
              TR("Type"), TR(mcContactTypeName(r->type)),
              TR("Key"), key,
              TR("Heard"), age,
              TR("Route"), route,
+             pos,
              (r->flags & 0x01) ? "\n" : "", (r->flags & 0x01) ? TR("Favourite") : "");
     setLabelTextEmojiSafe(s_contactsDetail, text);
 }
@@ -263,6 +272,7 @@ enum : int {
     CONTACT_ACTION_PATH,
     CONTACT_ACTION_RESET,
     CONTACT_ACTION_FAV,
+    CONTACT_ACTION_LOCATE,
     CONTACT_ACTION_DELETE,
     CONTACT_ACTION_COUNT
 };
@@ -319,6 +329,12 @@ static void contactRunAction(int action) {
             s_contactsDirty = true;
             refreshNodesModal(true);
             break;
+        case CONTACT_ACTION_LOCATE:
+            if (!openNodeLocateModal(s_contactActionPrefix)) {
+                openCfgActionMessageModal(TR("No position in this contact's adverts."),
+                                          TR("Locate"));
+            }
+            break;
         case CONTACT_ACTION_DELETE: {
             static char title[64];
             snprintf(title, sizeof(title), "%s\n%s", TR("Delete contact?"), ci.name);
@@ -344,8 +360,9 @@ static void openContactActions() {
     labels[CONTACT_ACTION_PATH] = TR("Show (p)ath");
     labels[CONTACT_ACTION_RESET] = TR("(R)eset path");
     labels[CONTACT_ACTION_FAV] = (r->flags & 0x01) ? TR("Un(f)avourite") : TR("(F)avourite");
+    labels[CONTACT_ACTION_LOCATE] = TR("(L)ocate");
     labels[CONTACT_ACTION_DELETE] = TR("(X) Delete");
-    openPickMenu(title, labels, CONTACT_ACTION_COUNT, "dprfx", contactRunAction);
+    openPickMenu(title, labels, CONTACT_ACTION_COUNT, "dprflx", contactRunAction);
 }
 
 static void onContactRowPressed(lv_event_t *e) {
@@ -360,6 +377,9 @@ static void onContactRowPressed(lv_event_t *e) {
 // ── Screen ───────────────────────────────────────────────────────────────────
 static void closeNodesModal() {
     if (s_pickMenuModal) closePickMenu();
+    // The map is opened from here and goes with it, so every path that
+    // leaves Contacts (nav bar, Home, close) takes it down too.
+    if (s_nodeLocateModal) closeNodeLocateModal();
     lvObjDeleteSafe(s_nodesModal);
     s_nodesModal = nullptr;
     s_contactsTitle = nullptr;
@@ -463,7 +483,7 @@ static void openNodesModal() {
     lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(hint, lv_color_hex(0xA7C7FF), 0);
     lv_label_set_long_mode(hint, LV_LABEL_LONG_DOT);
-    lv_label_set_text_fmt(hint, TR("Enter=Actions  D=DM  F=Fav  P=Path  %s=Back"),
+    lv_label_set_text_fmt(hint, TR("Enter=Actions  D=DM  L=Locate  M=Map  G=GPS  %s=Back"),
                           modalCloseKeyLabel());
 
     s_contactsDirty = true;
@@ -489,6 +509,10 @@ static bool handleNodesKey(int k) {
     } else if (k == 'h' || k == 'H') {
         closeNodesModal();
         openHomeDashboard();
+    } else if (k == 'm' || k == 'M') {
+        openNodesMapModal();
+    } else if (k == 'g' || k == 'G') {
+        openLocationMenu();
     } else if (r) {
         memcpy(s_contactActionPrefix, r->prefix, 6);
         switch (k) {
@@ -496,6 +520,7 @@ static bool handleNodesKey(int k) {
             case 'p': case 'P': contactRunAction(CONTACT_ACTION_PATH); break;
             case 'r': case 'R': contactRunAction(CONTACT_ACTION_RESET); break;
             case 'f': case 'F': contactRunAction(CONTACT_ACTION_FAV); break;
+            case 'l': case 'L': contactRunAction(CONTACT_ACTION_LOCATE); break;
             case 'x': case 'X': contactRunAction(CONTACT_ACTION_DELETE); break;
             default: break;
         }

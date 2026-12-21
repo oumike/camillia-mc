@@ -73,6 +73,7 @@ void McMesh::begin() {
   snprintf(default_name, sizeof default_name, "%02X%02X%02X%02X", self_id.pub_key[0],
            self_id.pub_key[1], self_id.pub_key[2], self_id.pub_key[3]);
   mcPrefsLoad(prefs_, default_name);
+  prefs_loaded_ = true;
 
   resetContacts();
   ds_.loadContacts(*this);
@@ -233,7 +234,11 @@ bool McMesh::sendDirectText(const uint8_t pub_prefix[6], const char* text) {
 
 bool McMesh::sendAdvert(bool flood) {
   Lock lock(mu_);
-  mesh::Packet* pkt = createSelfAdvert(prefs_.node_name);
+  // As companion_radio does with advert_loc_policy: the position only when
+  // sharing is on, and only once there is one to share.
+  const bool with_loc = prefs_.share_loc && (self_lat_ != 0 || self_lon_ != 0);
+  mesh::Packet* pkt = with_loc ? createSelfAdvert(prefs_.node_name, self_lat_ / 1e6, self_lon_ / 1e6)
+                               : createSelfAdvert(prefs_.node_name);
   if (!pkt) return false;
   if (flood) {
     sendFlood(pkt);
@@ -241,6 +246,42 @@ bool McMesh::sendAdvert(bool flood) {
     sendZeroHop(pkt);
   }
   return true;
+}
+
+void McMesh::setSelfPosition(int32_t lat_e6, int32_t lon_e6) {
+  Lock lock(mu_);
+  self_lat_ = lat_e6;
+  self_lon_ = lon_e6;
+}
+
+bool McMesh::selfPosition(int32_t& lat_e6, int32_t& lon_e6) {
+  Lock lock(mu_);
+  lat_e6 = self_lat_;
+  lon_e6 = self_lon_;
+  return self_lat_ != 0 || self_lon_ != 0;
+}
+
+bool McMesh::shareLocation() {
+  Lock lock(mu_);
+  return prefs_.share_loc;
+}
+
+bool McMesh::setShareLocation(bool on) {
+  Lock lock(mu_);
+  prefs_.share_loc = on;
+  // Before begin() prefs_ holds no settings, and saving it would wipe them.
+  return prefs_loaded_ && mcPrefsSave(prefs_);
+}
+
+bool McMesh::gpsEnabled() {
+  Lock lock(mu_);
+  return prefs_.gps_on;
+}
+
+bool McMesh::setGpsEnabled(bool on) {
+  Lock lock(mu_);
+  prefs_.gps_on = on;
+  return prefs_loaded_ && mcPrefsSave(prefs_);
 }
 
 bool McMesh::resetPath(const uint8_t pub_prefix[6]) {

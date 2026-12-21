@@ -27,6 +27,9 @@ LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 #include <WiFi.h>
 #include <Preferences.h>
 #include <lvgl.h>
+// lv_image_cache_drop(): Locate drops its tile from the image cache when
+// it rewrites the file.
+#include <src/misc/cache/instance/lv_image_cache.h>
 #include <time.h>
 #include <sys/time.h>   // settimeofday() for the manual clock path
 #include <math.h>
@@ -45,6 +48,10 @@ LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 #include <esp_partition.h>
 #include <esp_ota_ops.h>
 #include "storage.h"
+#include "gps.h"
+#include "map_tiles.h"
+#include "map_math.h"
+#include <HTTPClient.h>
 #include <driver/i2s.h>
 #include <esp_sleep.h>
 #include <driver/gpio.h>
@@ -74,6 +81,7 @@ LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 #include "ui/29_chat_view.inc"
 #include "ui/13_sysstats_nav.inc"
 #include "ui/19_home.inc"
+#include "ui/16_map.inc"
 #include "ui/15_contacts.inc"
 #include "ui/21_dm.inc"
 #include "ui/23_nav.inc"
@@ -307,6 +315,9 @@ void setup() {
     } else {
         Serial.println("MC: radio FAILED");
     }
+    // After the mesh: the GPS on/off pref is loaded by the_mesh.begin(). With no
+    // radio there are no prefs, and the GPS still gives the clock and the map.
+    gpsSetEnabled(s_radioReady ? the_mesh.gpsEnabled() : true);
 
     bootSplashStatus("Starting interface");
     buildUi();
@@ -567,6 +578,8 @@ void loop() {
     // panel: lv_timer_handler() below and the radio never overlap. Before the
     // screen-sleep return, so receiving keeps working with the display off.
     if (s_radioReady) LOOP_PHASE("mesh", the_mesh.loop());
+    LOOP_PHASE("gps", serviceGpsPosition(now));
+    LOOP_PHASE("gpstime", serviceGpsTimeSync(now));
     const bool meshChanged = serviceMcEvents();
     LOOP_PHASE("timesync", serviceAutoTimeSync(now));
     LOOP_PHASE("emoji:rpt", serviceEmojiPickerRepeat(now));
@@ -620,6 +633,7 @@ void loop() {
         if (!powerSaveShouldNap() || !enterLightNap()) delay(5);
         return;   // loop re-enters and polls input/RX/announces on wake
     }
+    LOOP_PHASE("map", serviceNodeLocateLiveMap(now));
 
     // The refresh helpers below all dirty-check internally, but running them
     // ~200x a second still burns a pile of comparisons per pass for a UI that

@@ -10,12 +10,12 @@ static void paintStatusIcons(lv_obj_t *gpsLabel, lv_obj_t *wifiLabel,
                              bool wifiApMode, bool wifiConnected,
                              const StatusIconInk &ink);
 
-// GPS as the status icons show it. No GPS module in this build yet, so it reads
-// as off and the icon stays hidden.
+// GPS as the status icons show it, read live (camillia-mt holds it a minute
+// only on the P4).
 static void gpsUiReading(bool &enabled, bool &fix, uint8_t &sats) {
-    enabled = false;
-    fix = false;
-    sats = 0;
+    enabled = gpsIsEnabled();
+    fix = enabled && gpsHasFix();
+    sats = enabled ? gpsSats() : 0;
 }
 
 static uint32_t tdeckProSleepClockMinuteKey() {
