@@ -169,6 +169,13 @@ McStore::Slot* McStore::slotAt(const Thread& t, int idx) const {
   return const_cast<Slot*>(&t.slots[(t.head + idx) % kMaxPerThread]);
 }
 
+bool McStore::ackOf(uint32_t seq, McAck& out) const {
+  const Slot* s = findSeq(seq);
+  if (!s) return false;
+  out = s->m.ack;
+  return true;
+}
+
 McStore::Slot* McStore::findSeq(uint32_t seq) const {
   if (!threads_ || seq == 0) return nullptr;
   for (int i = 0; i < kMaxThreads; i++) {
@@ -205,7 +212,7 @@ uint32_t McStore::add(const McThreadKey& key, const McMsg& msg) {
   return s->m.seq;
 }
 
-bool McStore::onAck(uint32_t expected_ack, McThreadKey* key_out) {
+bool McStore::onAck(uint32_t expected_ack, McThreadKey* key_out, uint32_t* seq_out) {
   if (!threads_) return false;
   for (int i = 0; i < kMaxThreads; i++) {
     const Thread& t = threads_[i];
@@ -218,6 +225,7 @@ bool McStore::onAck(uint32_t expected_ack, McThreadKey* key_out) {
         s->has_deadline = false;
         dirty_ = true;
         if (key_out) *key_out = t.key;
+        if (seq_out) *seq_out = s->m.seq;
         return true;
       }
     }

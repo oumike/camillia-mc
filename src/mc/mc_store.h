@@ -55,9 +55,12 @@ class McStore {
   McStore& operator=(const McStore&) = delete;
 
   uint32_t add(const McThreadKey& key, const McMsg& msg);  // returns seq
-  // Pending/Failed -> Acked; key_out (optional) gets the message's thread.
-  bool onAck(uint32_t expected_ack, McThreadKey* key_out = nullptr);
+  // Pending/Failed -> Acked; key_out / seq_out (optional) get the message's
+  // thread and seq.
+  bool onAck(uint32_t expected_ack, McThreadKey* key_out = nullptr, uint32_t* seq_out = nullptr);
   void setDeadline(uint32_t seq, uint32_t deadline_ms);
+  // The ACK state of message seq; false when it is no longer stored.
+  bool ackOf(uint32_t seq, McAck& out) const;
   // Pending past its deadline: attempts left -> written to out for a resend
   // (the caller then calls rearm); none left -> Failed, counted in failed_out.
   // Returns entries written.

@@ -17,6 +17,13 @@ struct McPrefs {
   bool share_loc;
   // The GPS receiver is powered and parsed.
   bool gps_on;
+  // Companion link (MeshCore phone app). Both off by default: BLE costs heap
+  // and power, and USB framing would clutter the serial log.
+  bool ble_on;
+  bool usb_companion;
+  // 6-digit BLE pairing PIN; 0 = not chosen yet (the companion picks a random
+  // one on first use and saves it).
+  uint32_t ble_pin;
 };
 
 // Defaults come from the env's LORA_* flags; default_name when none is saved.

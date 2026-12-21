@@ -65,11 +65,17 @@ static void test_ring_drops_oldest() {
 
 static void test_ack_pending_to_acked() {
   McThreadKey k = dmKey(1);
-  s->add(k, pending("hi", 0xABCD));
+  uint32_t seq = s->add(k, pending("hi", 0xABCD));
   McThreadKey got{};
-  TEST_ASSERT_TRUE(s->onAck(0xABCD, &got));
+  uint32_t got_seq = 0;
+  TEST_ASSERT_TRUE(s->onAck(0xABCD, &got, &got_seq));
   TEST_ASSERT_TRUE(memcmp(&got, &k, sizeof k) == 0);
+  TEST_ASSERT_EQUAL_UINT32(seq, got_seq);
   TEST_ASSERT_EQUAL(McAck::Acked, s->at(k, 0)->ack);
+  McAck st = McAck::None;
+  TEST_ASSERT_TRUE(s->ackOf(seq, st));
+  TEST_ASSERT_EQUAL(McAck::Acked, st);
+  TEST_ASSERT_FALSE(s->ackOf(seq + 1, st));
   TEST_ASSERT_FALSE(s->onAck(0xFFFF));
 }
 

@@ -722,7 +722,8 @@ static void serviceSerialInput(Stream &port, SerialCmdInput &in) {
 
 // Called once per loop().
 static void serviceSerialCommands() {
-    serviceSerialInput(Serial, s_serialCmdUart);
+    // With the USB companion on, the phone app's frames own the port's input.
+    if (!mcCompanionUsbActive()) serviceSerialInput(Serial, s_serialCmdUart);
 #if SOC_USB_SERIAL_JTAG_SUPPORTED && ARDUINO_USB_MODE && (ARDUINO_USB_CDC_ON_BOOT || CLI_ON_NATIVE_USB)
     // Core 2.0.17's HWCDC can strand output: a write made while it thinks the
     // host is away arms the TX-empty interrupt before queueing, and if that

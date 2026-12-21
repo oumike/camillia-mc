@@ -19,6 +19,35 @@
 #include "mc/mc_radio.h"
 #include "mc/mc_store.h"
 
+// The companion link's feed (mc_companion). Every call runs on loopTask under
+// the mesh lock, after the UI's own event for the same thing is posted.
+class McCompanionSink {
+ public:
+  virtual ~McCompanionSink() = default;
+  // txt_type is meshcomod's TXT_TYPE_*; extra is the 4-byte author prefix of a
+  // room post (TXT_TYPE_SIGNED_PLAIN), else null.
+  virtual void onContactMsg(const ContactInfo& from, uint8_t txt_type, const mesh::Packet* pkt,
+                            uint32_t ts, const uint8_t* extra, uint8_t extra_len, const char* text) = 0;
+  // text is the raw "sender: body" the channel carries.
+  virtual void onChannelMsg(uint8_t idx, const mesh::Packet* pkt, uint32_t ts, const char* text) = 0;
+  // A DM in the store (by McMsg::seq) was ACKed.
+  virtual void onAcked(uint32_t seq) = 0;
+  virtual void onAdvert(const ContactInfo& c, bool is_new) = 0;
+  virtual void onPathUpdated(const ContactInfo& c) = 0;
+  // A contact pushed out to make room for a new one.
+  virtual void onContactDeleted(const uint8_t* pub_key) = 0;
+  // resp is the server's answer (null when the login timed out).
+  virtual void onLoginResult(const uint8_t* pub_key, bool ok, const uint8_t* resp, uint8_t len) = 0;
+};
+
+// What sendDirectText() sent, for a caller that has to report it (the phone).
+struct McSendInfo {
+  uint32_t seq;          // McMsg::seq in the store
+  uint32_t expected_ack;
+  uint32_t timeout_ms;
+  bool flood;
+};
+
 class McMesh : public BaseChatMesh {
  public:
   McMesh(mesh::Radio& radio, mesh::MillisecondClock& ms, mesh::RNG& rng,
@@ -32,7 +61,7 @@ class McMesh : public BaseChatMesh {
   bool sendChannelText(uint8_t ch_idx, const char* text);
   // False, with nothing stored, when the contact is gone or the radio refused
   // the packet, so the composer can keep the text.
-  bool sendDirectText(const uint8_t pub_prefix[6], const char* text);
+  bool sendDirectText(const uint8_t pub_prefix[6], const char* text, McSendInfo* info = nullptr);
   bool sendAdvert(bool flood);
   bool resetPath(const uint8_t pub_prefix[6]);
   int contactCount();
@@ -55,7 +84,7 @@ class McMesh : public BaseChatMesh {
   // Repeater / room. The answer is a LoginResult event: arg bit 0 ok, bit 1
   // admin. A server says nothing to a wrong password, so no answer within the
   // reply wait also posts LoginResult failed.
-  bool login(const uint8_t pub_prefix[6], const char* password);
+  bool login(const uint8_t pub_prefix[6], const char* password, uint32_t* timeout_ms = nullptr);
   // A CLI line to a repeater or room server we are admin on. It is kept in
   // the contact's DM thread (no ACK) and the reply lands there as a MsgAdded.
   bool sendCli(const uint8_t pub_prefix[6], const char* cmd);
@@ -106,6 +135,36 @@ class McMesh : public BaseChatMesh {
   // stops saving anything more; the caller erases NVS and reboots.
   void factoryErase();
 
+  // --- Companion link (mc_companion) ---
+  // One sink at a time; null detaches it.
+  void setCompanionSink(McCompanionSink* sink);
+  bool contactByKey(const uint8_t pub_key[32], ContactInfo& out);
+  // ACK state of a stored message by seq (McSendInfo::seq); false if gone.
+  bool msgAck(uint32_t seq, McAck& out);
+  // The phone's copy of a contact: updates the one we have (keeping its key)
+  // or adds it. False when the table is full.
+  bool addOrUpdateContact(const ContactInfo& c);
+  // A raw channel slot: a 16-byte secret and its name. An empty name and a
+  // zero secret clear the slot. A slot set to what it already holds is left
+  // alone, so its history survives.
+  bool setChannelSecret(int idx, const char* name, const uint8_t secret[16]);
+  // Our RTC; refuses to go backwards (as companion_radio does).
+  bool setRtcTime(uint32_t epoch_secs);
+  // The raw advert packet of a contact, or of ourselves when pub_key is null;
+  // 0 when we hold none. out must take MAX_TRANS_UNIT bytes.
+  size_t exportContact(const uint8_t* pub_key, uint8_t* out);
+  bool importContact(const uint8_t* data, size_t len);
+  bool shareContact(const uint8_t pub_key[32]);
+  bool hasConnection(const uint8_t pub_key[32]);
+  void logout(const uint8_t pub_key[32]);
+  bool bleOn();
+  bool usbCompanionOn();
+  uint32_t blePin();
+  bool setBleOn(bool on);
+  bool setUsbCompanionOn(bool on);
+  // 0 or 100000..999999.
+  bool setBlePin(uint32_t pin);
+
   static McThreadKey dmKey(const uint8_t* pub_key);
   static McThreadKey channelKey(uint8_t idx);
 
@@ -125,6 +184,8 @@ class McMesh : public BaseChatMesh {
   void onChannelMessageRecv(const mesh::GroupChannel& channel, mesh::Packet* pkt, uint32_t timestamp, const char* text) override;
   uint8_t onContactRequest(const ContactInfo& contact, uint32_t sender_timestamp, const uint8_t* data, uint8_t len, uint8_t* reply) override;
   void onContactResponse(const ContactInfo& contact, const uint8_t* data, uint8_t len) override;
+  int getBlobByKey(const uint8_t key[], int key_len, uint8_t dest_buf[]) override;
+  bool putBlobByKey(const uint8_t key[], int key_len, const uint8_t src_buf[], int len) override;
 
  private:
   class Lock {
@@ -164,6 +225,18 @@ class McMesh : public BaseChatMesh {
   uint32_t history_saved_at_ = 0;
   int32_t self_lat_ = 0;   // degrees x 1e6; 0/0 = no position
   int32_t self_lon_ = 0;
+  McCompanionSink* sink_ = nullptr;
+  // The last raw advert of recently heard contacts (RAM, PSRAM), for contact
+  // export / share. Oldest entry replaced first.
+  struct AdvertBlob {
+    uint8_t key[PUB_KEY_SIZE];
+    uint32_t stamp;
+    uint8_t len;
+    uint8_t data[MAX_TRANS_UNIT];
+  };
+  static constexpr int kAdvertBlobs = 32;
+  AdvertBlob* blobs_ = nullptr;
+  uint32_t blob_stamp_ = 0;
 };
 
 extern McMesh& the_mesh;

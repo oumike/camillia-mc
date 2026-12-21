@@ -62,6 +62,7 @@ LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 // talks to the mesh through mc_mesh.h and mc_events.h.
 #include "mc/mc_target.h"
 #include "mc/mc_mesh.h"
+#include "mc/mc_companion.h"
 #include "mc/mc_events.h"
 #include "mc/mc_channel_util.h"
 
@@ -314,6 +315,7 @@ void setup() {
         fast_rng.begin(radio_driver.getRngSeed());
         bootSplashStatus("Mesh");
         the_mesh.begin();
+        mcCompanionBegin(the_mesh);
         Serial.println("MC: radio ok");
     } else {
         Serial.println("MC: radio FAILED");
@@ -592,6 +594,7 @@ void loop() {
     // panel: lv_timer_handler() below and the radio never overlap. Before the
     // screen-sleep return, so receiving keeps working with the display off.
     if (s_radioReady) LOOP_PHASE("mesh", the_mesh.loop());
+    if (s_radioReady) LOOP_PHASE("companion", mcCompanionLoop());
     LOOP_PHASE("gps", serviceGpsPosition(now));
     LOOP_PHASE("gpstime", serviceGpsTimeSync(now));
     const bool meshChanged = serviceMcEvents();

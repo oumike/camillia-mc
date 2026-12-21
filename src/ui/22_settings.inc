@@ -239,6 +239,9 @@ enum SetRowId : int8_t {
     SET_WIFI,
     SET_WIFI_NET,
     SET_WEBCFG,
+    SET_BLE,
+    SET_BLE_PIN,
+    SET_USB_COMP,
     SET_GPS,
     SET_SHARE,
     SET_THEME,
@@ -273,6 +276,10 @@ static const SetRowSpec kSetRows[] = {
     {SET_WIFI,        TR_NOOP("Wi-Fi")},
     {SET_WIFI_NET,    TR_NOOP("Wi-Fi network")},
     {SET_WEBCFG,      TR_NOOP("Web config")},
+    {SET_HEADER,      TR_NOOP("Companion (phone app)")},
+    {SET_BLE,         TR_NOOP("Bluetooth")},
+    {SET_BLE_PIN,     TR_NOOP("Bluetooth PIN")},
+    {SET_USB_COMP,    TR_NOOP("USB companion")},
     {SET_HEADER,      TR_NOOP("Location")},
     {SET_GPS,         TR_NOOP("GPS")},
     {SET_SHARE,       TR_NOOP("Share location")},
@@ -363,6 +370,17 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
         case SET_WEBCFG:
             if (!webCfgRunning()) snprintf(out, cap, "%s", TR("Off"));
             else snprintf(out, cap, "%s %s", TR("PIN"), webCfgPin());
+            break;
+        case SET_BLE:
+            snprintf(out, cap, "%s%s", onOff(mcCompanionBleOn()),
+                     mcCompanionBleConnected() ? " " LV_SYMBOL_OK : "");
+            break;
+        case SET_BLE_PIN:
+            snprintf(out, cap, "%06lu", (unsigned long)mcCompanionPin());
+            break;
+        case SET_USB_COMP:
+            snprintf(out, cap, "%s%s", onOff(mcCompanionUsbOn()),
+                     mcCompanionUsbConnected() ? " " LV_SYMBOL_OK : "");
             break;
         case SET_GPS:
             snprintf(out, cap, "%s", onOff(the_mesh.gpsEnabled()));
@@ -556,6 +574,61 @@ static bool commitTx(const char *text, char *err, size_t errCap) {
     rp.tx_power = (int8_t)v;
     setApplyRadio(rp);
     return true;
+}
+
+// ── Companion ────────────────────────────────────────────────────────────────
+static void setToggleBle() {
+    if (!s_radioReady) {
+        openCfgActionMessageModal(TR("No radio: the phone app has nothing to drive."), TR("Bluetooth"));
+        return;
+    }
+    const bool on = !mcCompanionBleOn();
+    if (!mcCompanionSetBle(on)) {
+        openCfgActionMessageModal(TR("Not enough free memory to start Bluetooth. Turn Wi-Fi off "
+                                     "and try again."),
+                                  TR("Bluetooth"));
+    }
+}
+
+static void setToggleUsbCompanion() {
+    if (!s_radioReady) return;
+    const bool on = !mcCompanionUsbOn();
+    mcCompanionSetUsb(on);
+    if (on) {
+        openCfgActionMessageModal(TR("The phone app can now connect over USB. The serial console "
+                                     "stops taking commands until this is off."),
+                                  TR("USB companion"));
+    }
+}
+
+static bool commitBlePin(const char *text, char *err, size_t errCap) {
+    char *end = nullptr;
+    const unsigned long v = strtoul(text, &end, 10);
+    if (!end || end == text || *end != '\0' || strlen(text) != 6 || v < 100000
+        || !mcCompanionSetPin((uint32_t)v)) {
+        snprintf(err, errCap, "%s", TR("Six digits, not starting with 0"));
+        return false;
+    }
+    return true;
+}
+
+static void onBlePinPicked(int idx) {
+    if (idx == 0) {
+        char buf[8];
+        snprintf(buf, sizeof buf, "%06lu", (unsigned long)mcCompanionPin());
+        openSetTextModal(TR("Bluetooth PIN"), buf, 6, false, "123456", commitBlePin);
+    } else {
+        mcCompanionSetPin(0);
+    }
+    refreshCfgRows();
+}
+
+static void openBlePinMenu() {
+    if (!s_radioReady) return;
+    static const char *labels[2];
+    labels[0] = TR("(C)hange PIN");
+    labels[1] = TR("(N)ew random PIN");
+    openPickMenu(TR("Bluetooth PIN"), labels, 2, "cn", onBlePinPicked);
 }
 
 // Left/right on a radio row: one step, applied at once.
@@ -1225,6 +1298,9 @@ static void setActivateRow(int rowIdx) {
         case SET_WIFI:      setWifiEnabled(!s_cfg.wifiEnabled); break;
         case SET_WIFI_NET:  openWifiNetMenu(); break;
         case SET_WEBCFG:    activateWebCfgRow(); break;
+        case SET_BLE:       setToggleBle(); break;
+        case SET_BLE_PIN:   openBlePinMenu(); break;
+        case SET_USB_COMP:  setToggleUsbCompanion(); break;
         case SET_GPS: {
             const bool on = !the_mesh.gpsEnabled();
             the_mesh.setGpsEnabled(on);
@@ -1272,7 +1348,7 @@ static void setAdjustRow(int rowIdx, int dir) {
         case SET_BRIGHT:    setStepBrightness(dir); break;
         case SET_SCREEN_TO: setStepScreenTimeout(dir); break;
         case SET_WIFI: case SET_GPS: case SET_SHARE: case SET_CLOCK: case SET_UNITS:
-        case SET_INCLUDE_KEY:
+        case SET_INCLUDE_KEY: case SET_BLE: case SET_USB_COMP:
             setActivateRow(rowIdx);
             break;
         default:

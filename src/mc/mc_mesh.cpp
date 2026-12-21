@@ -94,6 +94,9 @@ void McMesh::begin() {
     ds_.saveChannels(*this);
   }
 
+  if (!blobs_) {
+    blobs_ = (AdvertBlob*)heap_caps_calloc(kAdvertBlobs, sizeof(AdvertBlob), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  }
   history_buf_ = (uint8_t*)heap_caps_malloc(McStore::kMaxBlob, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (history_buf_) {
     size_t n = ds_.readFile(kHistoryFile, history_buf_, McStore::kMaxBlob);
@@ -220,7 +223,7 @@ bool McMesh::sendChannelText(uint8_t ch_idx, const char* text) {
   return true;
 }
 
-bool McMesh::sendDirectText(const uint8_t pub_prefix[6], const char* text) {
+bool McMesh::sendDirectText(const uint8_t pub_prefix[6], const char* text, McSendInfo* info) {
   Lock lock(mu_);
   ContactInfo* c = lookupContactByPubKey(pub_prefix, 6);
   if (!c || !text || !*text) return false;
@@ -234,7 +237,8 @@ bool McMesh::sendDirectText(const uint8_t pub_prefix[6], const char* text) {
   m.text[len] = '\0';
 
   uint32_t ack = 0, timeout = 0;
-  if (sendMessage(*c, m.ts, 0, m.text, ack, timeout) == MSG_SEND_FAILED) return false;
+  const int r = sendMessage(*c, m.ts, 0, m.text, ack, timeout);
+  if (r == MSG_SEND_FAILED) return false;
   m.ack = McAck::Pending;
   m.expected_ack = ack;
   McThreadKey key = dmKey(c->id.pub_key);
@@ -242,6 +246,12 @@ bool McMesh::sendDirectText(const uint8_t pub_prefix[6], const char* text) {
   store_.setDeadline(seq, nowMs() + timeout);
   store_.markRead(key);
   post(McEvt::MsgAdded, key, seq);
+  if (info) {
+    info->seq = seq;
+    info->expected_ack = ack;
+    info->timeout_ms = timeout;
+    info->flood = r == MSG_SEND_SENT_FLOOD;
+  }
   return true;
 }
 
@@ -375,7 +385,7 @@ bool McMesh::resetPath(const uint8_t pub_prefix[6]) {
   return true;
 }
 
-bool McMesh::login(const uint8_t pub_prefix[6], const char* password) {
+bool McMesh::login(const uint8_t pub_prefix[6], const char* password, uint32_t* timeout_ms) {
   Lock lock(mu_);
   ContactInfo* c = lookupContactByPubKey(pub_prefix, 6);
   if (!c) return false;
@@ -384,6 +394,7 @@ bool McMesh::login(const uint8_t pub_prefix[6], const char* password) {
   memcpy(&pending_login_, c->id.pub_key, 4);
   memcpy(pending_login_key_, c->id.pub_key, 6);
   login_deadline_ = nowMs() + serverReplyWaitMs(timeout);
+  if (timeout_ms) *timeout_ms = timeout;
   return true;
 }
 
@@ -458,6 +469,11 @@ void McMesh::expireServerWaits() {
   if (pending_login_ && (int32_t)(now - login_deadline_) >= 0) {
     pending_login_ = 0;
     post(McEvt::LoginResult, dmKey(pending_login_key_), 0, 0);
+    if (sink_) {
+      uint8_t key[PUB_KEY_SIZE] = {};
+      memcpy(key, pending_login_key_, 6);
+      sink_->onLoginResult(key, false, nullptr, 0);
+    }
   }
   if (req_kind_ != McReq::None && (int32_t)(now - req_deadline_) >= 0) {
     const McReq kind = req_kind_;
@@ -619,20 +635,24 @@ static uint8_t hopsOf(const mesh::Packet* pkt) {
 void McMesh::onContactOverwrite(const uint8_t* pub_key) {
   store_.forgetContact(pub_key);
   post(McEvt::ContactRemoved, dmKey(pub_key));
+  if (sink_) sink_->onContactDeleted(pub_key);
   contacts_save_at_ = nowMs() + kContactsSaveDelayMs;
 }
 
 void McMesh::onDiscoveredContact(ContactInfo& contact, bool is_new, uint8_t, const uint8_t*) {
   contacts_save_at_ = nowMs() + kContactsSaveDelayMs;
   post(McEvt::ContactChanged, dmKey(contact.id.pub_key), 0, is_new ? 1 : 0);
+  if (sink_) sink_->onAdvert(contact, is_new);
 }
 
 ContactInfo* McMesh::processAck(const uint8_t* data) {
   uint32_t ack;
   memcpy(&ack, data, 4);
   McThreadKey key;
-  if (store_.onAck(ack, &key)) {
+  uint32_t seq = 0;
+  if (store_.onAck(ack, &key, &seq)) {
     post(McEvt::AckChanged, key, 0, (int32_t)ack);
+    if (sink_) sink_->onAcked(seq);
     // BaseChatMesh uses the contact for the path retry and to stop retransmits.
     return lookupContactByPubKey(key.pub_prefix, 6);
   }
@@ -642,16 +662,19 @@ ContactInfo* McMesh::processAck(const uint8_t* data) {
 void McMesh::onContactPathUpdated(const ContactInfo& contact) {
   contacts_save_at_ = nowMs() + kContactsSaveDelayMs;
   post(McEvt::PathChanged, dmKey(contact.id.pub_key));
+  if (sink_) sink_->onPathUpdated(contact);
 }
 
 void McMesh::onMessageRecv(const ContactInfo& contact, mesh::Packet* pkt, uint32_t sender_timestamp, const char* text) {
   addIncoming(dmKey(contact.id.pub_key), contact.name, sender_timestamp, hopsOf(pkt), text);
+  if (sink_) sink_->onContactMsg(contact, TXT_TYPE_PLAIN, pkt, sender_timestamp, nullptr, 0, text);
 }
 
 // CLI replies from a repeater or room server, into its thread (the admin
 // screen draws that thread as its console).
 void McMesh::onCommandDataRecv(const ContactInfo& contact, mesh::Packet* pkt, uint32_t sender_timestamp, const char* text) {
   addIncoming(dmKey(contact.id.pub_key), contact.name, sender_timestamp, hopsOf(pkt), text);
+  if (sink_) sink_->onContactMsg(contact, TXT_TYPE_CLI_DATA, pkt, sender_timestamp, nullptr, 0, text);
 }
 
 void McMesh::onCLICommandRecv(const ContactInfo&, mesh::Packet*, uint32_t, const char*, char* reply) {
@@ -670,6 +693,7 @@ void McMesh::onSignedMessageRecv(const ContactInfo& contact, mesh::Packet* pkt, 
              sender_prefix[2], sender_prefix[3]);
   }
   addIncoming(dmKey(contact.id.pub_key), sender, sender_timestamp, hopsOf(pkt), text);
+  if (sink_) sink_->onContactMsg(contact, TXT_TYPE_SIGNED_PLAIN, pkt, sender_timestamp, sender_prefix, 4, text);
 }
 
 uint32_t McMesh::calcFloodTimeoutMillisFor(uint32_t pkt_airtime_millis) const {
@@ -692,6 +716,7 @@ void McMesh::onChannelMessageRecv(const mesh::GroupChannel& channel, mesh::Packe
   char sender[32];
   const char* body = mcSplitSender(text, sender, sizeof sender);
   addIncoming(channelKey((uint8_t)idx), sender, timestamp, hopsOf(pkt), body);
+  if (sink_) sink_->onChannelMsg((uint8_t)idx, pkt, timestamp, text);
 }
 
 uint8_t McMesh::onContactRequest(const ContactInfo&, uint32_t, const uint8_t*, uint8_t, uint8_t*) { return 0; }
@@ -728,6 +753,188 @@ void McMesh::onContactResponse(const ContactInfo& contact, const uint8_t* data, 
     }
   }
   post(McEvt::LoginResult, dmKey(contact.id.pub_key), 0, (ok ? 1 : 0) | (admin ? 2 : 0));
+  if (sink_) sink_->onLoginResult(contact.id.pub_key, ok, data, len);
+}
+
+// --- Companion link -------------------------------------------------------------
+
+void McMesh::setCompanionSink(McCompanionSink* sink) {
+  Lock lock(mu_);
+  sink_ = sink;
+}
+
+bool McMesh::contactByKey(const uint8_t pub_key[32], ContactInfo& out) {
+  Lock lock(mu_);
+  ContactInfo* c = lookupContactByPubKey(pub_key, PUB_KEY_SIZE);
+  if (!c) return false;
+  out = *c;
+  return true;
+}
+
+bool McMesh::msgAck(uint32_t seq, McAck& out) {
+  Lock lock(mu_);
+  return store_.ackOf(seq, out);
+}
+
+bool McMesh::addOrUpdateContact(const ContactInfo& in) {
+  Lock lock(mu_);
+  ContactInfo* c = lookupContactByPubKey(in.id.pub_key, PUB_KEY_SIZE);
+  bool is_new = false;
+  if (c) {
+    c->type = in.type;
+    c->flags = in.flags;
+    c->out_path_len = in.out_path_len;
+    memcpy(c->out_path, in.out_path, sizeof c->out_path);
+    memcpy(c->name, in.name, sizeof c->name);
+    c->name[sizeof c->name - 1] = '\0';
+    c->last_advert_timestamp = in.last_advert_timestamp;
+    c->gps_lat = in.gps_lat;
+    c->gps_lon = in.gps_lon;
+    c->lastmod = in.lastmod;
+  } else {
+    ContactInfo n = in;
+    n.sync_since = 0;
+    n.shared_secret_valid = false;
+    if (!addContact(n)) return false;
+    is_new = true;
+  }
+  contacts_save_at_ = nowMs() + kContactsSaveDelayMs;
+  post(McEvt::ContactChanged, dmKey(in.id.pub_key), 0, is_new ? 1 : 0);
+  return true;
+}
+
+bool McMesh::setChannelSecret(int idx, const char* name, const uint8_t secret[16]) {
+  Lock lock(mu_);
+  if (idx < 0 || idx >= MAX_GROUP_CHANNELS || !name || !secret) return false;
+  ChannelDetails ch;
+  memset(&ch, 0, sizeof ch);
+  snprintf(ch.name, sizeof ch.name, "%s", name);
+  memcpy(ch.channel.secret, secret, 16);
+  ChannelDetails cur;
+  if (getChannel(idx, cur) && strcmp(cur.name, ch.name) == 0 &&
+      memcmp(cur.channel.secret, ch.channel.secret, sizeof ch.channel.secret) == 0)
+    return true;
+  if (!BaseChatMesh::setChannel(idx, ch)) return false;
+  store_.forgetThread(channelKey((uint8_t)idx));
+  ds_.saveChannels(*this);
+  post(McEvt::ChannelsChanged);
+  return true;
+}
+
+bool McMesh::setRtcTime(uint32_t epoch_secs) {
+  Lock lock(mu_);
+  if (epoch_secs < getRTCClock()->getCurrentTime()) return false;
+  getRTCClock()->setCurrentTime(epoch_secs);
+  return true;
+}
+
+size_t McMesh::exportContact(const uint8_t* pub_key, uint8_t* out) {
+  Lock lock(mu_);
+  if (!out) return 0;
+  if (!pub_key) {
+    const bool with_loc = prefs_.share_loc && (self_lat_ != 0 || self_lon_ != 0);
+    mesh::Packet* pkt = with_loc ? createSelfAdvert(prefs_.node_name, self_lat_ / 1e6, self_lon_ / 1e6)
+                                 : createSelfAdvert(prefs_.node_name);
+    if (!pkt) return 0;
+    pkt->header |= ROUTE_TYPE_FLOOD;  // as it would normally travel
+    const size_t n = pkt->writeTo(out);
+    releasePacket(pkt);
+    return n;
+  }
+  ContactInfo* c = lookupContactByPubKey(pub_key, PUB_KEY_SIZE);
+  return c ? BaseChatMesh::exportContact(*c, out) : 0;
+}
+
+bool McMesh::importContact(const uint8_t* data, size_t len) {
+  Lock lock(mu_);
+  return data && len <= MAX_TRANS_UNIT && BaseChatMesh::importContact(data, (uint8_t)len);
+}
+
+bool McMesh::shareContact(const uint8_t pub_key[32]) {
+  Lock lock(mu_);
+  ContactInfo* c = lookupContactByPubKey(pub_key, PUB_KEY_SIZE);
+  return c && shareContactZeroHop(*c);
+}
+
+bool McMesh::hasConnection(const uint8_t pub_key[32]) {
+  Lock lock(mu_);
+  return hasConnectionTo(pub_key);
+}
+
+void McMesh::logout(const uint8_t pub_key[32]) {
+  Lock lock(mu_);
+  stopConnection(pub_key);
+}
+
+bool McMesh::bleOn() {
+  Lock lock(mu_);
+  return prefs_.ble_on;
+}
+
+bool McMesh::usbCompanionOn() {
+  Lock lock(mu_);
+  return prefs_.usb_companion;
+}
+
+uint32_t McMesh::blePin() {
+  Lock lock(mu_);
+  return prefs_.ble_pin;
+}
+
+bool McMesh::setBleOn(bool on) {
+  Lock lock(mu_);
+  prefs_.ble_on = on;
+  return prefs_loaded_ && mcPrefsSave(prefs_);
+}
+
+bool McMesh::setUsbCompanionOn(bool on) {
+  Lock lock(mu_);
+  prefs_.usb_companion = on;
+  return prefs_loaded_ && mcPrefsSave(prefs_);
+}
+
+bool McMesh::setBlePin(uint32_t pin) {
+  if (pin != 0 && (pin < 100000 || pin > 999999)) return false;
+  Lock lock(mu_);
+  if (!prefs_loaded_) return false;
+  prefs_.ble_pin = pin;
+  return mcPrefsSave(prefs_);
+}
+
+// Called by BaseChatMesh under the lock (advert received, export, share).
+int McMesh::getBlobByKey(const uint8_t key[], int key_len, uint8_t dest_buf[]) {
+  if (!blobs_ || key_len <= 0 || key_len > PUB_KEY_SIZE) return 0;
+  for (int i = 0; i < kAdvertBlobs; i++) {
+    if (blobs_[i].len && memcmp(blobs_[i].key, key, key_len) == 0) {
+      memcpy(dest_buf, blobs_[i].data, blobs_[i].len);
+      return blobs_[i].len;
+    }
+  }
+  return 0;
+}
+
+bool McMesh::putBlobByKey(const uint8_t key[], int key_len, const uint8_t src_buf[], int len) {
+  if (!blobs_ || key_len != PUB_KEY_SIZE || len <= 0 || len > MAX_TRANS_UNIT) return false;
+  int slot = -1;
+  for (int i = 0; i < kAdvertBlobs && slot < 0; i++) {
+    if (blobs_[i].len && memcmp(blobs_[i].key, key, PUB_KEY_SIZE) == 0) slot = i;
+  }
+  if (slot < 0) {
+    slot = 0;
+    for (int i = 0; i < kAdvertBlobs; i++) {
+      if (!blobs_[i].len) {
+        slot = i;
+        break;
+      }
+      if (blobs_[i].stamp < blobs_[slot].stamp) slot = i;
+    }
+  }
+  AdvertBlob& b = blobs_[slot];
+  memcpy(b.key, key, PUB_KEY_SIZE);
+  b.stamp = ++blob_stamp_;
+  b.len = (uint8_t)len;
+  memcpy(b.data, src_buf, len);
+  return true;
 }
 
 // The mesh object is large (the contact sort array lives inside it), so it goes
