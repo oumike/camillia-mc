@@ -76,6 +76,45 @@ request runs [`.github/workflows/build.yml`](../.github/workflows/build.yml):
 - **Build:** `python3 tools/i18n_audit.py`, then `pio run` for every env in
   `RELEASE_ENVS`, then the flash headroom check (fails under 64 KB free).
 
+## Releasing
+
+Releases run from `main` (or `alpha`) through
+[`.github/workflows/release.yml`](../.github/workflows/release.yml), started by
+hand (`workflow_dispatch`: channel, version, notes, recreate) or by
+`./scripts/release.sh`, in the `release` environment. The workflow installs the
+`OTA_SIGNING_KEY` secret, checks it against `src/ota_signing_pubkey.h`, runs the
+host tests, builds every env in `RELEASE_ENVS`, publishes the GitHub release
+and keeps the `.elf` files as a debug-symbol artifact.
+
+```
+./scripts/release.sh --check-targets              # validate RELEASE_ENVS
+./scripts/release.sh --dry-run --version 0.1.0    # preview, changes nothing
+./scripts/release.sh --dist-only --version 0.1.0  # images into dist/, local only
+```
+
+`--dist-only` signs the OTA image when `ota_signing_key.pem` (git-ignored) is
+at the repo root. Assets per board:
+
+| Asset | Use |
+| --- | --- |
+| `camillia-mc-<board>-v<version>.bin` | merged factory image, flash at 0x0; installed by bmorcelli's Launcher |
+| `camillia-mc-<board>-v<version>-ota.bin` | app image for over-the-air updates |
+| `camillia-mc-<board>-v<version>-ota.bin.sig` | ECDSA P-256 / SHA-256 signature of the OTA image |
+| `flash.sh` | USB flashing helper |
+
+### Over-the-air updates
+
+**Settings → Firmware Update** checks
+`http://ota.camillia.sumat.org/mc-firmware/latest` (or `latest-alpha`), and
+installs `/mc-firmware/<tag>/camillia-mc-<board>-<tag>-ota.bin` once its `.sig`
+verifies against the key built into the firmware. Plain HTTP is enough: the
+signature, not the transport, is what makes an image trusted. The proxy relays
+GitHub's `releases/latest` and `releases` JSON (with `tag_name` and
+`prerelease`) and the release assets. A firmware installed by bmorcelli's
+Launcher does not update itself, because the other OTA slot belongs to
+Launcher; update it through Launcher. Only the dual-slot layout of the factory
+image (`partitions_16mb_fs.csv`) updates over the air.
+
 ## Board-specific notes
 
 ### LilyGo T-Deck Plus (`tdeck`)

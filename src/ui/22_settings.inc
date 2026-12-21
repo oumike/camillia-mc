@@ -249,6 +249,9 @@ enum SetRowId : int8_t {
     SET_SCREEN_TO,
     SET_CLOCK,
     SET_UNITS,
+    SET_OTA_CHECK,
+    SET_OTA_CHANNEL,
+    SET_OTA_BOOT,
     SET_INCLUDE_KEY,
     SET_EXPORT,
     SET_IMPORT,
@@ -289,6 +292,10 @@ static const SetRowSpec kSetRows[] = {
     {SET_SCREEN_TO,   TR_NOOP("Screen timeout")},
     {SET_CLOCK,       TR_NOOP("Clock")},
     {SET_UNITS,       TR_NOOP("Units")},
+    {SET_HEADER,      TR_NOOP("Firmware Update")},
+    {SET_OTA_CHECK,   TR_NOOP("Check for updates")},
+    {SET_OTA_CHANNEL, TR_NOOP("Release channel")},
+    {SET_OTA_BOOT,    TR_NOOP("Check on boot")},
     {SET_HEADER,      TR_NOOP("Data & Reset")},
     {SET_INCLUDE_KEY, TR_NOOP("Export private key")},
     {SET_EXPORT,      TR_NOOP("Export settings")},
@@ -406,6 +413,22 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             break;
         case SET_UNITS:
             snprintf(out, cap, "%s", s_cfg.displayUnits ? TR("Imperial") : TR("Metric"));
+            break;
+        case SET_OTA_CHECK:
+            snprintf(out, cap, "%s", s_otaCheckRowNote[0] ? s_otaCheckRowNote : APP_VERSION);
+            break;
+        case SET_OTA_CHANNEL: {
+            const uint8_t c = otaCurrentChannel();
+            if (c == OTA_CHANNEL_AUTO) {
+                snprintf(out, cap, "%s (%s)", TR("Auto"),
+                         otaResolveChannel(c) == OTA_CHANNEL_ALPHA ? TR("Alpha") : TR("Stable"));
+            } else {
+                snprintf(out, cap, "%s", c == OTA_CHANNEL_ALPHA ? TR("Alpha") : TR("Stable"));
+            }
+            break;
+        }
+        case SET_OTA_BOOT:
+            snprintf(out, cap, "%s", onOff(otaBootCheckEnabled()));
             break;
         case SET_INCLUDE_KEY:
             snprintf(out, cap, "%s", onOff(s_setExportKey));
@@ -1269,6 +1292,205 @@ static void openFactoryResetMenu() {
                  onFactoryResetPicked, 0);
 }
 
+// ── Firmware update ──────────────────────────────────────────────────────────
+// Adapted from camillia-mt's OTA check and prompt, without its worker mode:
+// the image downloads in place, from loop() rather than inside
+// lv_timer_handler(), with a progress box redrawn by hand while loop() is
+// blocked. Under bmorcelli's Launcher it only points at Launcher (camillia-mt
+// issue #160): the other OTA slot is not this firmware's to write.
+static bool s_otaInstallPending = false;
+static uint32_t s_otaStationUpSinceMs = 0;
+static uint32_t s_otaProgressDrawnMs = 0;
+static lv_obj_t *s_otaProgressLabel = nullptr;
+
+// Why this device cannot update over the air, or null when it can.
+static const char *otaUnavailableReason() {
+    if (otaInstalledByLauncher()) return TR("Update with Launcher (installed by Launcher)");
+    if (!otaLayoutSupportsUpdate()) return TR("OTA needs the factory image (flash layout)");
+    return nullptr;
+}
+
+static void otaCloseProgress() {
+    lvObjDeleteSafe(s_otaPromptBackdrop);
+    s_otaPromptBackdrop = nullptr;
+    s_otaPromptModal = nullptr;
+    s_otaProgressLabel = nullptr;
+}
+
+static void otaSetProgressText(const char *text) {
+    if (!lvObjValid(s_otaProgressLabel)) return;
+    lv_label_set_text(s_otaProgressLabel, text);
+    lv_refr_now(NULL);
+}
+
+static void otaOpenProgress(const char *text) {
+    otaCloseProgress();
+    if (!s_rootScreen) return;
+    s_otaPromptBackdrop = lv_obj_create(s_rootScreen);
+    lv_obj_remove_style_all(s_otaPromptBackdrop);
+    lv_obj_set_size(s_otaPromptBackdrop, lv_disp_get_hor_res(NULL), lv_disp_get_ver_res(NULL));
+    lv_obj_set_style_bg_color(s_otaPromptBackdrop, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_opa(s_otaPromptBackdrop, LV_OPA_60, 0);
+    lv_obj_add_flag(s_otaPromptBackdrop, LV_OBJ_FLAG_CLICKABLE);
+
+    s_otaPromptModal = lv_obj_create(s_otaPromptBackdrop);
+    lv_obj_set_size(s_otaPromptModal, min(280, (int)lv_disp_get_hor_res(NULL) - 16), LV_SIZE_CONTENT);
+    lv_obj_center(s_otaPromptModal);
+    lv_obj_clear_flag(s_otaPromptModal, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(s_otaPromptModal, lv_color_hex(0x0E285B), 0);
+    lv_obj_set_style_bg_opa(s_otaPromptModal, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(s_otaPromptModal, lv_color_hex(0x8FB5E6), 0);
+    lv_obj_set_style_border_width(s_otaPromptModal, 1, 0);
+    lv_obj_set_style_pad_all(s_otaPromptModal, 10, 0);
+
+    s_otaProgressLabel = lv_label_create(s_otaPromptModal);
+    lv_obj_set_width(s_otaProgressLabel, lv_pct(100));
+    lv_label_set_long_mode(s_otaProgressLabel, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_color(s_otaProgressLabel, lv_color_hex(0xD9E8FF), 0);
+    lv_obj_set_style_text_font(s_otaProgressLabel, &lv_font_montserrat_14, 0);
+    lv_label_set_text(s_otaProgressLabel, text);
+    lv_obj_move_foreground(s_otaPromptBackdrop);
+}
+
+// Called from inside the download, a few times a second at most.
+static void otaOnInstallProgress(size_t written, size_t total) {
+    const uint32_t now = millis();
+    if (written < total && (uint32_t)(now - s_otaProgressDrawnMs) < 250UL) return;
+    s_otaProgressDrawnMs = now;
+    char text[96];
+    if (total > 0) {
+        snprintf(text, sizeof text, TR("Installing %s\n%u%% of %u KB"), s_otaAutoCheckTag,
+                 (unsigned)((uint64_t)written * 100 / total), (unsigned)(total / 1024));
+    } else {
+        snprintf(text, sizeof text, TR("Installing %s\n%u KB"), s_otaAutoCheckTag,
+                 (unsigned)(written / 1024));
+    }
+    otaSetProgressText(text);
+}
+
+static void otaRunInstall() {
+    webCfgStop();
+    flushPersistentState();
+    s_otaProgressDrawnMs = 0;
+    char err[160] = "";
+    const bool ok = otaInstallLatestRelease(s_otaAutoCheckTag, err, sizeof err,
+                                            otaOnInstallProgress);
+    if (ok) {
+        otaSetProgressText(TR("Update installed - rebooting..."));
+        delay(800);
+        ESP.restart();
+    }
+    otaCloseProgress();
+    snprintf(s_otaCheckRowNote, sizeof s_otaCheckRowNote, "%s", TR("Install failed"));
+    openCfgActionMessageModal(err[0] ? err : TR("Install failed"), TR("Firmware Update"));
+    refreshCfgRows();
+}
+
+static void onOtaInstallPicked(int idx) {
+    if (idx != 0 || !s_otaAutoCheckTag[0]) return;
+    char text[96];
+    snprintf(text, sizeof text, TR("Installing %s\n%s"), s_otaAutoCheckTag,
+             TR("Connecting..."));
+    otaOpenProgress(text);
+    // Run from serviceSettings(), outside the LVGL handler this pick came from.
+    s_otaInstallPending = true;
+}
+
+static void otaOfferInstall() {
+    static char title[96];
+    static const char *labels[2];
+    snprintf(title, sizeof title, TR("Firmware Update: Install %s"), s_otaAutoCheckTag);
+    labels[0] = TR("Install and restart");
+    labels[1] = TR("Not now");
+    openPickMenu(title, labels, 2, "in", onOtaInstallPicked, 1);
+}
+
+// One release check. Blocks loop() for the HTTP request (up to ~12 s). The
+// outcome goes on the Check row rather than a popup: keys pressed while the
+// device looked frozen drain the moment it resumes and would dismiss one.
+static void otaRunCheck() {
+    OtaCheckResult r = {};
+    if (!otaCheckLatestRelease(r)) {
+        Serial.printf("[ota] check failed: %s\n", r.error);
+        snprintf(s_otaCheckRowNote, sizeof s_otaCheckRowNote, TR("Update check failed: %s"),
+                 r.error);
+    } else if (!r.updateAvailable) {
+        snprintf(s_otaCheckRowNote, sizeof s_otaCheckRowNote, TR("Up to date (%s)"), APP_VERSION);
+    } else {
+        snprintf(s_otaAutoCheckTag, sizeof s_otaAutoCheckTag, "%s", r.latestTag);
+        snprintf(s_otaCheckRowNote, sizeof s_otaCheckRowNote, TR("%s available"), r.latestTag);
+        otaOfferInstall();
+    }
+    refreshCfgRows();
+}
+
+static void otaRequestCheck() {
+    const char *why = otaUnavailableReason();
+    if (why) {
+        openCfgActionMessageModal(why, TR("Firmware Update Check"));
+        return;
+    }
+    if (!s_cfg.wifiEnabled) {
+        openCfgActionMessageModal(TR("Update check needs WiFi on"), TR("Firmware Update Check"));
+        return;
+    }
+    if (WiFi.status() != WL_CONNECTED) {
+        openCfgActionMessageModal(TR("Update check needs WiFi connected"),
+                                  TR("Firmware Update Check"));
+        return;
+    }
+    snprintf(s_otaCheckRowNote, sizeof s_otaCheckRowNote, "%s", TR("Checking..."));
+    // Picked up a beat later, after the row has redrawn as "Checking...".
+    s_otaCheckRequested = true;
+    s_otaCheckRequestedDueMs = millis() + 150;
+}
+
+static void otaStepChannel(int dir) {
+    static const uint8_t order[] = {OTA_CHANNEL_AUTO, OTA_CHANNEL_STABLE, OTA_CHANNEL_ALPHA};
+    int i = 0;
+    while (i < 3 && order[i] != otaCurrentChannel()) i++;
+    i = (i + (dir < 0 ? 2 : 1)) % 3;
+    otaSaveChannel(order[i]);
+    // A tag offered on the old channel is not this channel's answer.
+    s_otaCheckRowNote[0] = '\0';
+    s_otaAutoCheckTag[0] = '\0';
+}
+
+// Something is on screen that a boot-time prompt must not land on.
+static bool otaUiBusy() {
+    return s_screenAsleep || s_lockScreenActive || s_pickMenuModal || s_setTextBackdrop
+           || lvObjValid(s_cfgActionMsgModal) || s_composeModal || s_otaPromptBackdrop;
+}
+
+static void serviceOta(uint32_t now) {
+    if (s_otaInstallPending) {
+        s_otaInstallPending = false;
+        otaRunInstall();
+        return;
+    }
+    if (s_otaCheckRequested && (int32_t)(now - s_otaCheckRequestedDueMs) >= 0) {
+        s_otaCheckRequested = false;
+        otaRunCheck();
+        return;
+    }
+    // Once per boot, kOtaAutoCheckSettleMs after the station first connects
+    // (DNS is not always up the moment it associates).
+    if (s_otaAutoCheckDone) return;
+    if (!otaBootCheckEnabled()) {
+        s_otaAutoCheckDone = true;
+        return;
+    }
+    if (!s_cfg.wifiEnabled || WiFi.status() != WL_CONNECTED) {
+        s_otaStationUpSinceMs = 0;
+        return;
+    }
+    if (s_otaStationUpSinceMs == 0) s_otaStationUpSinceMs = now ? now : 1;
+    if ((uint32_t)(now - s_otaStationUpSinceMs) < kOtaAutoCheckSettleMs || otaUiBusy()) return;
+    s_otaAutoCheckDone = true;
+    if (otaUnavailableReason()) return;
+    otaRunCheck();
+}
+
 // ── Activation ───────────────────────────────────────────────────────────────
 static void setActivateRow(int rowIdx) {
     if (rowIdx < 0 || rowIdx >= kSetRowCount) return;
@@ -1327,6 +1549,9 @@ static void setActivateRow(int rowIdx) {
             s_cfg.displayUnits = s_cfg.displayUnits ? 0 : 1;
             markConfigDirty();
             break;
+        case SET_OTA_CHECK:   otaRequestCheck(); break;
+        case SET_OTA_CHANNEL: otaStepChannel(1); break;
+        case SET_OTA_BOOT:    otaSetBootCheckEnabled(!otaBootCheckEnabled()); break;
         case SET_INCLUDE_KEY: s_setExportKey = !s_setExportKey; break;
         case SET_EXPORT:    exportSettings(); break;
         case SET_IMPORT:    importSettings(); break;
@@ -1347,8 +1572,9 @@ static void setAdjustRow(int rowIdx, int dir) {
             break;
         case SET_BRIGHT:    setStepBrightness(dir); break;
         case SET_SCREEN_TO: setStepScreenTimeout(dir); break;
+        case SET_OTA_CHANNEL: otaStepChannel(dir); break;
         case SET_WIFI: case SET_GPS: case SET_SHARE: case SET_CLOCK: case SET_UNITS:
-        case SET_INCLUDE_KEY: case SET_BLE: case SET_USB_COMP:
+        case SET_INCLUDE_KEY: case SET_BLE: case SET_USB_COMP: case SET_OTA_BOOT:
             setActivateRow(rowIdx);
             break;
         default:
@@ -1531,10 +1757,11 @@ static bool handleCfgKey(int k) {
     return true;
 }
 
-// Once per loop pass: the Wi-Fi scan, and the rows that follow live state
-// (Wi-Fi link, web config address).
+// Once per loop pass: the Wi-Fi scan, the firmware update check and install,
+// and the rows that follow live state (Wi-Fi link, web config address).
 static void serviceSettings(uint32_t now) {
     serviceWifiScan(now);
+    serviceOta(now);
     if (s_cfgModal && (uint32_t)(now - s_setRefreshMs) >= 1000UL) {
         s_setRefreshMs = now;
         refreshCfgRows();

@@ -56,3 +56,25 @@ developer's non-draft PR into `main` with a passing Build can be released.
 
 Releases are the user's to start, and the user picks the version. Never flash a
 device unless asked.
+
+`./scripts/release.sh` releases one ready PR into `main`: it checks the PR's
+Build passed and merges cleanly, writes the release notes for review, merges
+it, commits the notes and dispatches
+[`.github/workflows/release.yml`](.github/workflows/release.yml), which
+builds every env in `RELEASE_ENVS`, signs the OTA image and publishes the GitHub
+release. `--dry-run [--version V]` previews offline and changes nothing;
+`--check-targets` validates the board list; `--pr N` picks a PR or resumes one
+whose PR was merged; `--from-main` releases `main` without a PR, for
+emergencies; `--alpha` cuts a prerelease. `--dist-only [--version V]` builds the
+release images into `dist/` from the working tree and releases nothing. Name
+special builds with `+` metadata (e.g. `0.1.1+bob`), never `-`, which would put
+devices on the alpha track.
+
+Per board the release publishes `camillia-mc-<board>-<tag>.bin` (merged
+factory image at 0x0, the one bmorcelli's Launcher installs),
+`-ota.bin` and `-ota.bin.sig` (ECDSA P-256 over the OTA image). Devices verify
+the signature against `src/ota_signing_pubkey.h`; the private key is the
+`OTA_SIGNING_KEY` secret of the `release` environment (locally
+`ota_signing_key.pem`, git-ignored; never commit or print it). Devices fetch
+updates from `http://ota.camillia.sumat.org/mc-firmware/` (see docs/BUILD.md).
+
