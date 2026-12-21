@@ -147,6 +147,90 @@ static void test_identity_lengths() {
   TEST_ASSERT_EQUAL_HEX8(0xA0, out[0]);
 }
 
+static McCfgSnapshot optsSnapshot() {
+  McCfgSnapshot s;
+  memset(&s, 0, sizeof s);
+  mcOptsDefaults(s.opts);
+  McMeshOpts& m = s.opts;
+  m.manual_add = 1;
+  m.autoadd_config = MC_AUTOADD_CHAT | MC_AUTOADD_ROOM;   // overwrite off
+  m.autoadd_max_hops = 3;
+  m.telem_base = MC_TELEM_ALL;
+  m.telem_loc = MC_TELEM_FLAGS;
+  m.telem_env = MC_TELEM_DENY;
+  m.multi_acks = 1;
+  m.airtime_factor = 2.5f;
+  m.rx_delay_base = 4.0f;
+  m.rx_boost = false;
+  m.client_repeat = true;
+  m.path_hash_mode = 2;
+  strcpy(m.scope_name, "#home");
+  m.manual_lat = -33123456;
+  m.manual_lon = 151654321;
+  s.opts_has = 0x7FFF;
+  s.has = MC_CFG_BLE | MC_CFG_BLE_PIN | MC_CFG_USB_COMP;
+  s.ble_on = true;
+  s.ble_pin = 123456;
+  s.usb_companion = true;
+  return s;
+}
+
+static void test_opts_roundtrip() {
+  McCfgSnapshot s = optsSnapshot();
+  char buf[2048];
+  size_t n = mcCfgWrite(s, false, buf, sizeof buf);
+  TEST_ASSERT_TRUE(n > 0);
+  McCfgSnapshot r;
+  TEST_ASSERT_TRUE(mcCfgParse(buf, n, r));
+  TEST_ASSERT_EQUAL_HEX32(0x7FFF, r.opts_has);
+  TEST_ASSERT_EQUAL_HEX32(s.has, r.has);
+  TEST_ASSERT_EQUAL(1, r.opts.manual_add);
+  TEST_ASSERT_EQUAL_HEX8(MC_AUTOADD_CHAT | MC_AUTOADD_ROOM, r.opts.autoadd_config);
+  TEST_ASSERT_EQUAL(3, r.opts.autoadd_max_hops);
+  TEST_ASSERT_EQUAL(MC_TELEM_ALL, r.opts.telem_base);
+  TEST_ASSERT_EQUAL(MC_TELEM_FLAGS, r.opts.telem_loc);
+  TEST_ASSERT_EQUAL(MC_TELEM_DENY, r.opts.telem_env);
+  TEST_ASSERT_EQUAL(1, r.opts.multi_acks);
+  TEST_ASSERT_EQUAL_FLOAT(2.5f, r.opts.airtime_factor);
+  TEST_ASSERT_EQUAL_FLOAT(4.0f, r.opts.rx_delay_base);
+  TEST_ASSERT_FALSE(r.opts.rx_boost);
+  TEST_ASSERT_TRUE(r.opts.client_repeat);
+  TEST_ASSERT_EQUAL(2, r.opts.path_hash_mode);
+  TEST_ASSERT_EQUAL_STRING("#home", r.opts.scope_name);
+  TEST_ASSERT_EQUAL_INT32(-33123456, r.opts.manual_lat);
+  TEST_ASSERT_EQUAL_INT32(151654321, r.opts.manual_lon);
+  TEST_ASSERT_TRUE(r.ble_on);
+  TEST_ASSERT_EQUAL_UINT32(123456, r.ble_pin);
+  TEST_ASSERT_TRUE(r.usb_companion);
+}
+
+static void test_partial_opts_keep_has_bits() {
+  const char* text = "format: \"camillia-mc 1\"\nextra_acks: 2\nmanual_lat: 10.5\n# end of Camillia settings\n";
+  McCfgSnapshot r;
+  TEST_ASSERT_TRUE(mcCfgParse(text, strlen(text), r));
+  TEST_ASSERT_EQUAL_HEX32(MC_OPT_MULTI_ACKS, r.opts_has);   // lat without lon is dropped
+  McMeshOpts dev;
+  mcOptsDefaults(dev);
+  dev.airtime_factor = 3.0f;
+  dev.autoadd_config = MC_AUTOADD_OVERWRITE | MC_AUTOADD_SENSOR;
+  mcOptsMerge(dev, r.opts, r.opts_has);
+  TEST_ASSERT_EQUAL(2, dev.multi_acks);
+  TEST_ASSERT_EQUAL_FLOAT(3.0f, dev.airtime_factor);
+  TEST_ASSERT_EQUAL_HEX8(MC_AUTOADD_OVERWRITE | MC_AUTOADD_SENSOR, dev.autoadd_config);
+  TEST_ASSERT_EQUAL_INT32(0, dev.manual_lat);
+}
+
+static void test_opts_out_of_range_dropped() {
+  const char* text =
+      "format: \"camillia-mc 1\"\nairtime_factor: 12\nextra_acks: 3\npath_hash_bytes: 4\n"
+      "telemetry_base: maybe\ncontacts_auto_add_types: \"chat,toaster\"\nmanual_lat: 91\nmanual_lon: 0\n"
+      "bluetooth_pin: 12345\n# end of Camillia settings\n";
+  McCfgSnapshot r;
+  TEST_ASSERT_TRUE(mcCfgParse(text, strlen(text), r));
+  TEST_ASSERT_EQUAL_HEX32(0, r.opts_has);
+  TEST_ASSERT_EQUAL_HEX32(0, r.has);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_radio_ranges);
@@ -157,5 +241,8 @@ int main(int, char**) {
   RUN_TEST(test_truncated_or_foreign_file_refused);
   RUN_TEST(test_bad_fields_dropped);
   RUN_TEST(test_identity_lengths);
+  RUN_TEST(test_opts_roundtrip);
+  RUN_TEST(test_partial_opts_keep_has_bits);
+  RUN_TEST(test_opts_out_of_range_dropped);
   return UNITY_END();
 }

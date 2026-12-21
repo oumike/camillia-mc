@@ -134,6 +134,59 @@ bool splitLine(const char* line, size_t len, char* key, size_t kcap, char* val, 
   return true;
 }
 
+const char* const kTelemNames[] = {"deny", "permission", "everyone"};
+
+bool parseTelem(const char* v, uint8_t& out) {
+  for (uint8_t i = 0; i < 3; i++) {
+    if (!strcmp(v, kTelemNames[i])) {
+      out = i;
+      return true;
+    }
+  }
+  return false;
+}
+
+struct TypeName {
+  const char* name;
+  uint8_t bit;
+};
+const TypeName kAutoAddTypes[] = {
+    {"chat", MC_AUTOADD_CHAT},
+    {"repeater", MC_AUTOADD_REPEATER},
+    {"room", MC_AUTOADD_ROOM},
+    {"sensor", MC_AUTOADD_SENSOR},
+};
+
+// "chat, room" into type bits; false on an unknown name.
+bool parseTypes(const char* v, uint8_t& out) {
+  out = 0;
+  while (*v) {
+    while (*v == ' ' || *v == ',') v++;
+    if (!*v) break;
+    const char* e = v;
+    while (*e && *e != ',' && *e != ' ') e++;
+    bool known = false;
+    for (const TypeName& t : kAutoAddTypes) {
+      if (strlen(t.name) == (size_t)(e - v) && !memcmp(t.name, v, (size_t)(e - v))) {
+        out |= t.bit;
+        known = true;
+      }
+    }
+    if (!known) return false;
+    v = e;
+  }
+  return true;
+}
+
+bool parseDeg(const char* v, double lim, int32_t& out) {
+  if (!*v) return false;
+  char* end = nullptr;
+  double d = strtod(v, &end);
+  if (!end || *end || !(d >= -lim && d <= lim)) return false;
+  out = (int32_t)(d * 1e6 + (d < 0 ? -0.5 : 0.5));
+  return true;
+}
+
 int hexVal(char c) {
   if (c >= '0' && c <= '9') return c - '0';
   if (c >= 'a' && c <= 'f') return c - 'a' + 10;
@@ -192,6 +245,42 @@ size_t mcCfgWrite(const McCfgSnapshot& s, bool withIdentity, char* out, size_t c
   if (s.has & MC_CFG_UNITS) put(o, "display_units: %u\n", (unsigned)s.display_units);
   if (s.has & MC_CFG_TZ) putStr(o, "timezone", s.tz);
   if (s.has & MC_CFG_NTP) putStr(o, "ntp_server", s.ntp);
+  if (s.has & MC_CFG_BLE) put(o, "bluetooth: %s\n", boolStr(s.ble_on));
+  if (s.has & MC_CFG_BLE_PIN) put(o, "bluetooth_pin: %lu\n", (unsigned long)s.ble_pin);
+  if (s.has & MC_CFG_USB_COMP) put(o, "usb_companion: %s\n", boolStr(s.usb_companion));
+  const McMeshOpts& m = s.opts;
+  const uint32_t oh = s.opts_has;
+  if (oh & MC_OPT_MANUAL_ADD) put(o, "contacts_auto_add: %s\n", (m.manual_add & 1) ? "selected" : "all");
+  if (oh & MC_OPT_AUTOADD_TYPES) {
+    put(o, "contacts_auto_add_types: \"");
+    bool first = true;
+    for (const TypeName& t : kAutoAddTypes) {
+      if (!(m.autoadd_config & t.bit)) continue;
+      put(o, "%s%s", first ? "" : ",", t.name);
+      first = false;
+    }
+    put(o, "\"\n");
+  }
+  if (oh & MC_OPT_OVERWRITE)
+    put(o, "contacts_overwrite_oldest: %s\n", boolStr(m.autoadd_config & MC_AUTOADD_OVERWRITE));
+  if (oh & MC_OPT_MAX_HOPS) put(o, "contacts_max_hops: %u\n", (unsigned)m.autoadd_max_hops);
+  if ((oh & MC_OPT_TELEM_BASE) && m.telem_base <= MC_TELEM_ALL)
+    put(o, "telemetry_base: %s\n", kTelemNames[m.telem_base]);
+  if ((oh & MC_OPT_TELEM_LOC) && m.telem_loc <= MC_TELEM_ALL)
+    put(o, "telemetry_location: %s\n", kTelemNames[m.telem_loc]);
+  if ((oh & MC_OPT_TELEM_ENV) && m.telem_env <= MC_TELEM_ALL)
+    put(o, "telemetry_environment: %s\n", kTelemNames[m.telem_env]);
+  if (oh & MC_OPT_MULTI_ACKS) put(o, "extra_acks: %u\n", (unsigned)m.multi_acks);
+  if (oh & MC_OPT_AIRTIME) put(o, "airtime_factor: %.3f\n", (double)m.airtime_factor);
+  if (oh & MC_OPT_RX_DELAY) put(o, "rx_delay_base: %.3f\n", (double)m.rx_delay_base);
+  if (oh & MC_OPT_RX_BOOST) put(o, "rx_boosted_gain: %s\n", boolStr(m.rx_boost));
+  if (oh & MC_OPT_REPEAT) put(o, "client_repeat: %s\n", boolStr(m.client_repeat));
+  if (oh & MC_OPT_PATH_HASH) put(o, "path_hash_bytes: %u\n", (unsigned)(m.path_hash_mode + 1));
+  if (oh & MC_OPT_SCOPE) putStr(o, "flood_scope", m.scope_name);
+  if (oh & MC_OPT_POSITION) {
+    put(o, "manual_lat: %.6f\n", m.manual_lat / 1e6);
+    put(o, "manual_lon: %.6f\n", m.manual_lon / 1e6);
+  }
   if (withIdentity && (s.has & MC_CFG_IDENTITY) && mcIdentityLenValid(s.identity_len)) {
     char hex[2 * sizeof(s.identity) + 1];
     if (mcHexEncode(s.identity, s.identity_len, hex, sizeof hex)) {
@@ -210,6 +299,8 @@ bool mcCfgParse(const char* text, size_t len, McCfgSnapshot& s) {
   bool ended = false;
   uint8_t radio_seen = 0;   // one bit per radio field
   McRadioParams radio{};
+  uint8_t pos_seen = 0;
+  McMeshOpts& m = s.opts;
 
   const char* p = text;
   const char* end = text + len;
@@ -318,6 +409,84 @@ bool mcCfgParse(const char* text, size_t len, McCfgSnapshot& s) {
       if (copyStr(s.tz, sizeof s.tz, val)) s.has |= MC_CFG_TZ;
     } else if (!strcmp(key, "ntp_server")) {
       if (copyStr(s.ntp, sizeof s.ntp, val)) s.has |= MC_CFG_NTP;
+    } else if (!strcmp(key, "bluetooth")) {
+      if (parseBool(val, b)) {
+        s.ble_on = b;
+        s.has |= MC_CFG_BLE;
+      }
+    } else if (!strcmp(key, "bluetooth_pin")) {
+      if (parseLong(val, 0, 999999, n) && (n == 0 || n >= 100000)) {
+        s.ble_pin = (uint32_t)n;
+        s.has |= MC_CFG_BLE_PIN;
+      }
+    } else if (!strcmp(key, "usb_companion")) {
+      if (parseBool(val, b)) {
+        s.usb_companion = b;
+        s.has |= MC_CFG_USB_COMP;
+      }
+    } else if (!strcmp(key, "contacts_auto_add")) {
+      if (!strcmp(val, "all") || !strcmp(val, "selected")) {
+        m.manual_add = val[0] == 's' ? 1 : 0;
+        s.opts_has |= MC_OPT_MANUAL_ADD;
+      }
+    } else if (!strcmp(key, "contacts_auto_add_types")) {
+      uint8_t bits = 0;
+      if (parseTypes(val, bits)) {
+        m.autoadd_config = (uint8_t)((m.autoadd_config & MC_AUTOADD_OVERWRITE) | bits);
+        s.opts_has |= MC_OPT_AUTOADD_TYPES;
+      }
+    } else if (!strcmp(key, "contacts_overwrite_oldest")) {
+      if (parseBool(val, b)) {
+        m.autoadd_config = (uint8_t)((m.autoadd_config & ~MC_AUTOADD_OVERWRITE) | (b ? MC_AUTOADD_OVERWRITE : 0));
+        s.opts_has |= MC_OPT_OVERWRITE;
+      }
+    } else if (!strcmp(key, "contacts_max_hops")) {
+      if (parseLong(val, 0, kMcAutoAddHopsMax, n)) {
+        m.autoadd_max_hops = (uint8_t)n;
+        s.opts_has |= MC_OPT_MAX_HOPS;
+      }
+    } else if (!strcmp(key, "telemetry_base")) {
+      if (parseTelem(val, m.telem_base)) s.opts_has |= MC_OPT_TELEM_BASE;
+    } else if (!strcmp(key, "telemetry_location")) {
+      if (parseTelem(val, m.telem_loc)) s.opts_has |= MC_OPT_TELEM_LOC;
+    } else if (!strcmp(key, "telemetry_environment")) {
+      if (parseTelem(val, m.telem_env)) s.opts_has |= MC_OPT_TELEM_ENV;
+    } else if (!strcmp(key, "extra_acks")) {
+      if (parseLong(val, 0, kMcMultiAcksMax, n)) {
+        m.multi_acks = (uint8_t)n;
+        s.opts_has |= MC_OPT_MULTI_ACKS;
+      }
+    } else if (!strcmp(key, "airtime_factor")) {
+      if (parseFloat(val, f) && f >= 0.0f && f <= kMcAirtimeMax) {
+        m.airtime_factor = f;
+        s.opts_has |= MC_OPT_AIRTIME;
+      }
+    } else if (!strcmp(key, "rx_delay_base")) {
+      if (parseFloat(val, f) && f >= 0.0f && f <= kMcRxDelayMax) {
+        m.rx_delay_base = f;
+        s.opts_has |= MC_OPT_RX_DELAY;
+      }
+    } else if (!strcmp(key, "rx_boosted_gain")) {
+      if (parseBool(val, b)) {
+        m.rx_boost = b;
+        s.opts_has |= MC_OPT_RX_BOOST;
+      }
+    } else if (!strcmp(key, "client_repeat")) {
+      if (parseBool(val, b)) {
+        m.client_repeat = b;
+        s.opts_has |= MC_OPT_REPEAT;
+      }
+    } else if (!strcmp(key, "path_hash_bytes")) {
+      if (parseLong(val, 1, kMcPathHashModeMax + 1, n)) {
+        m.path_hash_mode = (uint8_t)(n - 1);
+        s.opts_has |= MC_OPT_PATH_HASH;
+      }
+    } else if (!strcmp(key, "flood_scope")) {
+      if (copyStr(m.scope_name, sizeof m.scope_name, val)) s.opts_has |= MC_OPT_SCOPE;
+    } else if (!strcmp(key, "manual_lat")) {
+      if (parseDeg(val, 90.0, m.manual_lat)) pos_seen |= 1;
+    } else if (!strcmp(key, "manual_lon")) {
+      if (parseDeg(val, 180.0, m.manual_lon)) pos_seen |= 2;
     } else if (!strcmp(key, "private_key")) {
       uint8_t buf[sizeof s.identity];
       int got = mcHexDecode(val, buf, sizeof buf);
@@ -333,9 +502,37 @@ bool mcCfgParse(const char* text, size_t len, McCfgSnapshot& s) {
     memset(&s, 0, sizeof s);
     return false;
   }
+  if (pos_seen == 3) {
+    s.opts_has |= MC_OPT_POSITION;
+  } else {
+    m.manual_lat = m.manual_lon = 0;
+  }
   if (radio_seen == 31 && mcRadioValid(radio)) {
     s.radio = radio;
     s.has |= MC_CFG_RADIO;
   }
   return true;
+}
+
+void mcOptsMerge(McMeshOpts& d, const McMeshOpts& s, uint32_t has) {
+  if (has & MC_OPT_MANUAL_ADD) d.manual_add = s.manual_add;
+  if (has & MC_OPT_AUTOADD_TYPES)
+    d.autoadd_config = (uint8_t)((d.autoadd_config & MC_AUTOADD_OVERWRITE) | (s.autoadd_config & ~MC_AUTOADD_OVERWRITE));
+  if (has & MC_OPT_OVERWRITE)
+    d.autoadd_config = (uint8_t)((d.autoadd_config & ~MC_AUTOADD_OVERWRITE) | (s.autoadd_config & MC_AUTOADD_OVERWRITE));
+  if (has & MC_OPT_MAX_HOPS) d.autoadd_max_hops = s.autoadd_max_hops;
+  if (has & MC_OPT_TELEM_BASE) d.telem_base = s.telem_base;
+  if (has & MC_OPT_TELEM_LOC) d.telem_loc = s.telem_loc;
+  if (has & MC_OPT_TELEM_ENV) d.telem_env = s.telem_env;
+  if (has & MC_OPT_MULTI_ACKS) d.multi_acks = s.multi_acks;
+  if (has & MC_OPT_AIRTIME) d.airtime_factor = s.airtime_factor;
+  if (has & MC_OPT_RX_DELAY) d.rx_delay_base = s.rx_delay_base;
+  if (has & MC_OPT_RX_BOOST) d.rx_boost = s.rx_boost;
+  if (has & MC_OPT_REPEAT) d.client_repeat = s.client_repeat;
+  if (has & MC_OPT_PATH_HASH) d.path_hash_mode = s.path_hash_mode;
+  if (has & MC_OPT_SCOPE) memcpy(d.scope_name, s.scope_name, sizeof d.scope_name);
+  if (has & MC_OPT_POSITION) {
+    d.manual_lat = s.manual_lat;
+    d.manual_lon = s.manual_lon;
+  }
 }

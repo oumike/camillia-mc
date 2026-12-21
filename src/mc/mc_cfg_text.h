@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "mc/mc_opts.h"
 #include "mc/mc_radio.h"
 
 enum McCfgField : uint32_t {
@@ -31,6 +32,28 @@ enum McCfgField : uint32_t {
   MC_CFG_TZ = 1u << 13,
   MC_CFG_NTP = 1u << 14,
   MC_CFG_IDENTITY = 1u << 15,  // a 64- or 96-byte private key
+  MC_CFG_BLE = 1u << 16,
+  MC_CFG_BLE_PIN = 1u << 17,
+  MC_CFG_USB_COMP = 1u << 18,
+};
+
+// Which McMeshOpts fields a file carried (McCfgSnapshot::opts_has).
+enum McOptField : uint32_t {
+  MC_OPT_MANUAL_ADD = 1u << 0,
+  MC_OPT_AUTOADD_TYPES = 1u << 1,   // autoadd_config type bits
+  MC_OPT_OVERWRITE = 1u << 2,       // autoadd_config overwrite bit
+  MC_OPT_MAX_HOPS = 1u << 3,
+  MC_OPT_TELEM_BASE = 1u << 4,
+  MC_OPT_TELEM_LOC = 1u << 5,
+  MC_OPT_TELEM_ENV = 1u << 6,
+  MC_OPT_MULTI_ACKS = 1u << 7,
+  MC_OPT_AIRTIME = 1u << 8,
+  MC_OPT_RX_DELAY = 1u << 9,
+  MC_OPT_RX_BOOST = 1u << 10,
+  MC_OPT_REPEAT = 1u << 11,
+  MC_OPT_PATH_HASH = 1u << 12,
+  MC_OPT_SCOPE = 1u << 13,
+  MC_OPT_POSITION = 1u << 14,       // manual_lat and manual_lon together
 };
 
 struct McCfgSnapshot {
@@ -52,7 +75,16 @@ struct McCfgSnapshot {
   char ntp[48];
   uint8_t identity[96];
   uint8_t identity_len;
+  bool ble_on;
+  uint32_t ble_pin;
+  bool usb_companion;
+  McMeshOpts opts;
+  uint32_t opts_has;   // McOptField bits
 };
+
+// Copies the fields src_has names from src into dst; scope_key is left for
+// the caller to derive from scope_name.
+void mcOptsMerge(McMeshOpts& dst, const McMeshOpts& src, uint32_t src_has);
 
 static constexpr const char* kMcCfgFormat = "camillia-mc 1";
 static constexpr const char* kMcCfgEndMarker = "# end of Camillia settings";
