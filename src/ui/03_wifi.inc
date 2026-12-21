@@ -282,6 +282,7 @@ static bool wifiBeginActiveKnown() {
     const char *pass = nullptr;
     wifiGetActiveCreds(&ssid, &pass);
     if (!ssid || !ssid[0]) return false;
+    Serial.printf("[wifi] begin \"%s\", password %u chars\n", ssid, (unsigned)(pass ? strlen(pass) : 0));
     WiFi.begin(ssid, pass ? pass : "");
     return true;
 }

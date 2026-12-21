@@ -871,7 +871,9 @@ static void serviceWifiScan(uint32_t now) {
     if (!s_setWifiScanning) return;
     const int n = WiFi.scanComplete();
     if (n == WIFI_SCAN_RUNNING) {
-        if ((uint32_t)(now - s_setWifiScanStartMs) < 20000UL) return;
+        // `now` is read at the top of the loop pass, so a scan started later in
+        // the same pass is "in the future"; unsigned, that wrapped to a timeout.
+        if ((int32_t)(now - s_setWifiScanStartMs) < 20000) return;
         WiFi.scanDelete();
         finishWifiScan(0);
         return;
