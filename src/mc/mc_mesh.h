@@ -1,10 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // McMesh: the BaseChatMesh subclass that runs MeshCore for the UI (the job
 // wadamesh's MyMesh does). Only src/mc/ includes meshcomod headers.
+//
+// Threading: one recursive mutex guards the mesh and the message store.
+// loop() holds it while the mesh runs (so every callback runs under it), and
+// every public method takes it, so the UI task can call them at any time.
 #pragma once
 
 #include <Mesh.h>
 #include <helpers/BaseChatMesh.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+
+#include "mc/mc_datastore.h"
+#include "mc/mc_prefs.h"
+#include "mc/mc_store.h"
 
 class McMesh : public BaseChatMesh {
  public:
@@ -12,9 +22,38 @@ class McMesh : public BaseChatMesh {
          mesh::RTCClock& rtc, mesh::PacketManager& mgr, mesh::MeshTables& tables);
 
   void begin();
+  void loop();
   const mesh::LocalIdentity& identity() const { return self_id; }
 
+  // --- The UI's whole interface to the mesh ---
+  bool sendChannelText(uint8_t ch_idx, const char* text);
+  bool sendDirectText(const uint8_t pub_prefix[6], const char* text);
+  bool sendAdvert(bool flood);
+  bool resetPath(const uint8_t pub_prefix[6]);
+  int contactCount();
+  bool contactAt(int idx, ContactInfo& out);
+  // Slots run 0..MAX_GROUP_CHANNELS-1; false for an empty slot.
+  bool channelAt(int idx, ChannelDetails& out);
+  // psk_base64 is a 16- or 32-byte key. A name starting with '#' and no key
+  // joins that hashtag channel; an empty name and no key clears the slot.
+  bool setChannel(int idx, const char* name, const char* psk_base64);
+  bool login(const uint8_t pub_prefix[6], const char* password);  // repeater / room
+  // History, read under the mutex (copies out; never a pointer into the ring).
+  int msgCount(const McThreadKey& key);
+  bool msgAt(const McThreadKey& key, int idx, McMsg& out);
+  int unread(const McThreadKey& key);
+  void markRead(const McThreadKey& key);
+  size_t channelTextCap();
+  void nodeName(char* out, size_t cap);
+  // Saves whatever is dirty now; call before a deliberate reboot.
+  void saveNow();
+
+  static McThreadKey dmKey(const uint8_t* pub_key);
+  static McThreadKey channelKey(uint8_t idx);
+
  protected:
+  bool shouldOverwriteWhenFull() const override { return true; }
+  void onContactOverwrite(const uint8_t* pub_key) override;
   void onDiscoveredContact(ContactInfo& contact, bool is_new, uint8_t path_len, const uint8_t* path) override;
   ContactInfo* processAck(const uint8_t* data) override;
   void onContactPathUpdated(const ContactInfo& contact) override;
@@ -28,6 +67,30 @@ class McMesh : public BaseChatMesh {
   void onChannelMessageRecv(const mesh::GroupChannel& channel, mesh::Packet* pkt, uint32_t timestamp, const char* text) override;
   uint8_t onContactRequest(const ContactInfo& contact, uint32_t sender_timestamp, const uint8_t* data, uint8_t len, uint8_t* reply) override;
   void onContactResponse(const ContactInfo& contact, const uint8_t* data, uint8_t len) override;
+
+ private:
+  class Lock {
+   public:
+    explicit Lock(SemaphoreHandle_t m) : m_(m) { xSemaphoreTakeRecursive(m_, portMAX_DELAY); }
+    ~Lock() { xSemaphoreGiveRecursive(m_); }
+   private:
+    SemaphoreHandle_t m_;
+  };
+
+  void addIncoming(const McThreadKey& key, const char* sender, uint32_t ts, uint8_t hops, const char* text);
+  void resendDue();
+  void saveHistory(bool force);
+  void applyRadio();
+  int configuredChannelIdx(const mesh::GroupChannel& ch);
+
+  SemaphoreHandle_t mu_;
+  McStore store_;
+  McDataStore ds_;
+  McPrefs prefs_{};
+  uint8_t* history_buf_ = nullptr;
+  uint32_t pending_login_ = 0;
+  uint32_t contacts_save_at_ = 0;   // 0 = nothing to save
+  uint32_t history_saved_at_ = 0;
 };
 
 extern McMesh& the_mesh;

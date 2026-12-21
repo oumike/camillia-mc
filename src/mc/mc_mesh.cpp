@@ -1,37 +1,421 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Timeout formulas from wadamesh src/MyMesh.cpp (GPL-3.0, ALLFATHER-BV/wadamesh).
+// Timeout formulas, begin() order and the login handling follow wadamesh
+// src/MyMesh.cpp (GPL-3.0, ALLFATHER-BV/wadamesh).
 #include "mc_mesh.h"
-#include "mc_target.h"
+
 #include <esp_heap_caps.h>
 #include <new>
+#include <string.h>
+
+#include "mc/mc_channel_util.h"
+#include "mc/mc_events.h"
+#include "mc_target.h"
 
 static constexpr uint32_t kSendTimeoutBaseMs = 500;
 static constexpr float kFloodSendTimeoutFactor = 16.0f;
 static constexpr float kDirectSendPerHopFactor = 6.0f;
 static constexpr uint32_t kDirectSendPerHopExtraMs = 250;
+static constexpr uint32_t kContactsSaveDelayMs = 5000;   // wadamesh LAZY_CONTACTS_WRITE_DELAY
+// A busy history is tens of KB; writing it more often blocks the loop and wears flash.
+static constexpr uint32_t kHistorySaveEveryMs = 60000;
+static constexpr uint16_t kRoomKeepAliveSecs = 128;      // wadamesh ROOM_KEEPALIVE_SECS
+static constexpr uint32_t kResendAfterFailMs = 1000;
+static const char* kPublicPsk = "izOH6cXN6mrJ5e26oRXNcg==";
+static const char* kHistoryFile = "/cmc/history.bin";
+
+static uint32_t nowMs() { return millis(); }
+
+McThreadKey McMesh::dmKey(const uint8_t* pub_key) {
+  McThreadKey k{};
+  k.is_channel = false;
+  memcpy(k.pub_prefix, pub_key, 6);
+  return k;
+}
+
+McThreadKey McMesh::channelKey(uint8_t idx) {
+  McThreadKey k{};
+  k.is_channel = true;
+  k.channel_idx = idx;
+  return k;
+}
+
+static void post(McEvt type, const McThreadKey& key, uint32_t seq = 0, int32_t arg = 0) {
+  McEvent ev{type, key, seq, arg};
+  mcPostEvent(ev);
+}
+
+static void post(McEvt type, int32_t arg = 0) { post(type, McThreadKey{}, 0, arg); }
 
 McMesh::McMesh(mesh::Radio& radio, mesh::MillisecondClock& ms, mesh::RNG& rng,
                mesh::RTCClock& rtc, mesh::PacketManager& mgr, mesh::MeshTables& tables)
-    : BaseChatMesh(radio, ms, rng, rtc, mgr, tables) {}
-
-void McMesh::begin() {
-  BaseChatMesh::begin();
-  self_id = mcNewIdentity();
-  for (int i = 0; i < 10 && (self_id.pub_key[0] == 0x00 || self_id.pub_key[0] == 0xFF); i++)
-    self_id = mcNewIdentity();  // 0x00 and 0xFF are reserved path hashes
+    : BaseChatMesh(radio, ms, rng, rtc, mgr, tables) {
+  mu_ = xSemaphoreCreateRecursiveMutex();
 }
 
-void McMesh::onDiscoveredContact(ContactInfo&, bool, uint8_t, const uint8_t*) {}
-ContactInfo* McMesh::processAck(const uint8_t*) { return nullptr; }
-void McMesh::onContactPathUpdated(const ContactInfo&) {}
-void McMesh::onMessageRecv(const ContactInfo&, mesh::Packet*, uint32_t, const char*) {}
-void McMesh::onCommandDataRecv(const ContactInfo&, mesh::Packet*, uint32_t, const char*) {}
-void McMesh::onCLICommandRecv(const ContactInfo&, mesh::Packet*, uint32_t, const char*, char* reply) { reply[0] = 0; }
-void McMesh::onSignedMessageRecv(const ContactInfo&, mesh::Packet*, uint32_t, const uint8_t*, const char*) {}
-void McMesh::onSendTimeout() {}
-void McMesh::onChannelMessageRecv(const mesh::GroupChannel&, mesh::Packet*, uint32_t, const char*) {}
-uint8_t McMesh::onContactRequest(const ContactInfo&, uint32_t, const uint8_t*, uint8_t, uint8_t*) { return 0; }
-void McMesh::onContactResponse(const ContactInfo&, const uint8_t*, uint8_t) {}
+void McMesh::begin() {
+  Lock lock(mu_);
+  ds_.begin();
+  BaseChatMesh::begin();
+
+  if (!ds_.loadIdentity(self_id)) {
+    self_id = mcNewIdentity();
+    // 0x00 and 0xFF are reserved path hashes.
+    for (int i = 0; i < 10 && (self_id.pub_key[0] == 0x00 || self_id.pub_key[0] == 0xFF); i++)
+      self_id = mcNewIdentity();
+    ds_.saveIdentity(self_id);
+  }
+
+  char default_name[12];
+  snprintf(default_name, sizeof default_name, "%02X%02X%02X%02X", self_id.pub_key[0],
+           self_id.pub_key[1], self_id.pub_key[2], self_id.pub_key[3]);
+  mcPrefsLoad(prefs_, default_name);
+
+  resetContacts();
+  ds_.loadContacts(*this);
+  if (!ds_.loadChannels(*this)) {
+    addChannel("Public", kPublicPsk);
+    ds_.saveChannels(*this);
+  }
+
+  history_buf_ = (uint8_t*)heap_caps_malloc(McStore::kMaxBlob, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (history_buf_) {
+    size_t n = ds_.readFile(kHistoryFile, history_buf_, McStore::kMaxBlob);
+    if (n > 0 && !store_.deserialize(history_buf_, n)) Serial.println("MC: history unreadable, starting empty");
+  }
+
+  applyRadio();
+}
+
+void McMesh::applyRadio() {
+  radio_driver.radioAcquire();
+  radio_driver.setParams(prefs_.freq, prefs_.bw, prefs_.sf, prefs_.cr);
+  radio_driver.radioRelease();
+  radio_driver.setTxPower(prefs_.tx_power);
+#ifdef SX126X_RX_BOOSTED_GAIN
+  radio_driver.setRxBoostedGainMode(SX126X_RX_BOOSTED_GAIN != 0);
+#endif
+}
+
+void McMesh::loop() {
+  Lock lock(mu_);
+  BaseChatMesh::loop();
+  resendDue();
+
+  uint32_t now = nowMs();
+  if (contacts_save_at_ && (int32_t)(now - contacts_save_at_) >= 0) {
+    contacts_save_at_ = 0;
+    ds_.saveContacts(*this);
+  }
+  if (now - history_saved_at_ >= kHistorySaveEveryMs) saveHistory(false);
+}
+
+void McMesh::saveHistory(bool force) {
+  history_saved_at_ = nowMs();
+  if (!history_buf_ || !ds_.mounted() || (!force && !store_.dirty())) return;
+  size_t n = store_.serialize(history_buf_, McStore::kMaxBlob);
+  if (n) ds_.writeFileAtomic(kHistoryFile, history_buf_, n);
+}
+
+void McMesh::saveNow() {
+  Lock lock(mu_);
+  if (contacts_save_at_) {
+    contacts_save_at_ = 0;
+    ds_.saveContacts(*this);
+  }
+  saveHistory(false);
+}
+
+// --- DM retries ---------------------------------------------------------
+
+void McMesh::resendDue() {
+  McDue due[8];
+  int failed = 0;
+  int n = store_.tick(nowMs(), due, 8, &failed);
+  for (int i = 0; i < n; i++) {
+    const McThreadKey& key = due[i].key;
+    McMsg m{};
+    bool found = false;
+    for (int j = store_.count(key) - 1; j >= 0 && !found; j--) {
+      const McMsg* p = store_.at(key, j);
+      if (p && p->seq == due[i].seq) {
+        m = *p;
+        found = true;
+      }
+    }
+    if (!found) continue;
+    ContactInfo* c = lookupContactByPubKey(key.pub_prefix, 6);
+    if (!c) {
+      // Contact gone: the next tick marks it Failed.
+      store_.rearm(m.seq, McStore::kMaxAttempts - 1, m.expected_ack, nowMs());
+      continue;
+    }
+    uint8_t next = due[i].attempt + 1;
+    if (next == McStore::kMaxAttempts - 1 && c->out_path_len != OUT_PATH_UNKNOWN) {
+      // Last try floods, in case the direct path broke.
+      resetPathTo(*c);
+      contacts_save_at_ = nowMs() + kContactsSaveDelayMs;
+      post(McEvt::PathChanged, key);
+    }
+    uint32_t ack = 0, timeout = 0;
+    int r = sendMessage(*c, m.ts, next, m.text, ack, timeout);
+    if (r == MSG_SEND_FAILED) {
+      store_.rearm(m.seq, next, m.expected_ack, nowMs() + kResendAfterFailMs);
+    } else {
+      store_.rearm(m.seq, next, ack, nowMs() + timeout);
+    }
+    post(McEvt::AckChanged, key, m.seq, 0);
+  }
+  if (failed) post(McEvt::AckChanged, McThreadKey{}, 0, 0);
+}
+
+// --- Sending --------------------------------------------------------------
+
+size_t McMesh::channelTextCap() {
+  Lock lock(mu_);
+  return mcChannelTextCap(strlen(prefs_.node_name));
+}
+
+void McMesh::nodeName(char* out, size_t cap) {
+  Lock lock(mu_);
+  snprintf(out, cap, "%s", prefs_.node_name);
+}
+
+bool McMesh::sendChannelText(uint8_t ch_idx, const char* text) {
+  Lock lock(mu_);
+  ChannelDetails ch;
+  if (!channelAt(ch_idx, ch) || !text || !*text) return false;
+  size_t len = mcUtf8Cap(text, mcChannelTextCap(strlen(prefs_.node_name)));
+  uint32_t ts = getRTCClock()->getCurrentTimeUnique();
+  if (!sendGroupMessage(ts, ch.channel, prefs_.node_name, text, (int)len)) return false;
+
+  McMsg m{};
+  m.ts = ts;
+  m.outgoing = true;
+  m.ack = McAck::None;
+  snprintf(m.sender, sizeof m.sender, "%s", prefs_.node_name);
+  memcpy(m.text, text, len);
+  m.text[len] = '\0';
+  McThreadKey key = channelKey(ch_idx);
+  uint32_t seq = store_.add(key, m);
+  store_.markRead(key);
+  post(McEvt::MsgAdded, key, seq);
+  return true;
+}
+
+bool McMesh::sendDirectText(const uint8_t pub_prefix[6], const char* text) {
+  Lock lock(mu_);
+  ContactInfo* c = lookupContactByPubKey(pub_prefix, 6);
+  if (!c || !text || !*text) return false;
+
+  McMsg m{};
+  m.ts = getRTCClock()->getCurrentTimeUnique();
+  m.outgoing = true;
+  snprintf(m.sender, sizeof m.sender, "%s", prefs_.node_name);
+  size_t len = mcUtf8Cap(text, MAX_TEXT_LEN);
+  memcpy(m.text, text, len);
+  m.text[len] = '\0';
+
+  uint32_t ack = 0, timeout = 0;
+  int r = sendMessage(*c, m.ts, 0, m.text, ack, timeout);
+  m.ack = r == MSG_SEND_FAILED ? McAck::Failed : McAck::Pending;
+  m.expected_ack = ack;
+  McThreadKey key = dmKey(c->id.pub_key);
+  uint32_t seq = store_.add(key, m);
+  if (r != MSG_SEND_FAILED) store_.setDeadline(seq, nowMs() + timeout);
+  store_.markRead(key);
+  post(McEvt::MsgAdded, key, seq);
+  return r != MSG_SEND_FAILED;
+}
+
+bool McMesh::sendAdvert(bool flood) {
+  Lock lock(mu_);
+  mesh::Packet* pkt = createSelfAdvert(prefs_.node_name);
+  if (!pkt) return false;
+  if (flood) {
+    sendFlood(pkt);
+  } else {
+    sendZeroHop(pkt);
+  }
+  return true;
+}
+
+bool McMesh::resetPath(const uint8_t pub_prefix[6]) {
+  Lock lock(mu_);
+  ContactInfo* c = lookupContactByPubKey(pub_prefix, 6);
+  if (!c) return false;
+  resetPathTo(*c);
+  contacts_save_at_ = nowMs() + kContactsSaveDelayMs;
+  post(McEvt::PathChanged, dmKey(c->id.pub_key));
+  return true;
+}
+
+bool McMesh::login(const uint8_t pub_prefix[6], const char* password) {
+  Lock lock(mu_);
+  ContactInfo* c = lookupContactByPubKey(pub_prefix, 6);
+  if (!c) return false;
+  uint32_t timeout = 0;
+  if (sendLogin(*c, password ? password : "", timeout) == MSG_SEND_FAILED) return false;
+  memcpy(&pending_login_, c->id.pub_key, 4);
+  return true;
+}
+
+// --- Contacts and channels --------------------------------------------------
+
+int McMesh::contactCount() {
+  Lock lock(mu_);
+  return getNumContacts();
+}
+
+bool McMesh::contactAt(int idx, ContactInfo& out) {
+  Lock lock(mu_);
+  return idx >= 0 && getContactByIdx((uint32_t)idx, out);
+}
+
+bool McMesh::channelAt(int idx, ChannelDetails& out) {
+  Lock lock(mu_);
+  if (idx < 0 || idx >= MAX_GROUP_CHANNELS || !getChannel(idx, out)) return false;
+  return mcIsConfiguredSlot(out.channel.secret, out.name);
+}
+
+bool McMesh::setChannel(int idx, const char* name, const char* psk_base64) {
+  Lock lock(mu_);
+  if (idx < 0 || idx >= MAX_GROUP_CHANNELS) return false;
+  const char* nm = name ? name : "";
+  const char* psk = psk_base64 ? psk_base64 : "";
+  ChannelDetails ch;
+  memset(&ch, 0, sizeof ch);
+  if (!*nm && !*psk) {
+    // An empty name marks the slot unused; meshcomod skips it when matching.
+    BaseChatMesh::setChannel(idx, ch);
+  } else {
+    if (!*nm || strlen(nm) >= sizeof ch.name) return false;
+    if (!*psk) {
+      if (nm[0] != '#') return false;
+      if (!mcHashtagSecret(nm, ch.channel.secret, ch.name, sizeof ch.name)) return false;
+    } else {
+      int n = mcBase64Decode(psk, ch.channel.secret, sizeof ch.channel.secret);
+      if (n != 16 && n != 32) return false;
+      snprintf(ch.name, sizeof ch.name, "%s", nm);
+    }
+    if (!BaseChatMesh::setChannel(idx, ch)) return false;
+  }
+  // Messages kept for the old channel in this slot would show under the new one.
+  store_.forgetThread(channelKey((uint8_t)idx));
+  ds_.saveChannels(*this);
+  post(McEvt::ChannelsChanged);
+  return true;
+}
+
+int McMesh::configuredChannelIdx(const mesh::GroupChannel& ch) {
+  ChannelDetails d;
+  for (int i = 0; i < MAX_GROUP_CHANNELS; i++) {
+    if (!getChannel(i, d) || !d.name[0]) continue;
+    if (memcmp(d.channel.hash, ch.hash, sizeof ch.hash) == 0 &&
+        memcmp(d.channel.secret, ch.secret, sizeof ch.secret) == 0)
+      return i;
+  }
+  return -1;
+}
+
+// --- History ------------------------------------------------------------------
+
+int McMesh::msgCount(const McThreadKey& key) {
+  Lock lock(mu_);
+  return store_.count(key);
+}
+
+bool McMesh::msgAt(const McThreadKey& key, int idx, McMsg& out) {
+  Lock lock(mu_);
+  const McMsg* m = store_.at(key, idx);
+  if (!m) return false;
+  out = *m;
+  return true;
+}
+
+int McMesh::unread(const McThreadKey& key) {
+  Lock lock(mu_);
+  return store_.unread(key);
+}
+
+void McMesh::markRead(const McThreadKey& key) {
+  Lock lock(mu_);
+  store_.markRead(key);
+}
+
+void McMesh::addIncoming(const McThreadKey& key, const char* sender, uint32_t ts, uint8_t hops, const char* text) {
+  McMsg m{};
+  m.ts = ts;
+  m.outgoing = false;
+  m.ack = McAck::None;
+  m.hops = hops;
+  snprintf(m.sender, sizeof m.sender, "%s", sender ? sender : "");
+  size_t len = mcUtf8Cap(text, sizeof m.text - 1);
+  memcpy(m.text, text, len);
+  m.text[len] = '\0';
+  uint32_t seq = store_.add(key, m);
+  post(McEvt::MsgAdded, key, seq);
+}
+
+static uint8_t hopsOf(const mesh::Packet* pkt) {
+  return pkt && pkt->isRouteFlood() ? pkt->getPathHashCount() : 0;
+}
+
+// --- meshcomod callbacks (all run inside loop(), under the mutex) -------------
+
+void McMesh::onContactOverwrite(const uint8_t* pub_key) {
+  store_.forgetContact(pub_key);
+  post(McEvt::ContactRemoved, dmKey(pub_key));
+  contacts_save_at_ = nowMs() + kContactsSaveDelayMs;
+}
+
+void McMesh::onDiscoveredContact(ContactInfo& contact, bool is_new, uint8_t, const uint8_t*) {
+  contacts_save_at_ = nowMs() + kContactsSaveDelayMs;
+  post(McEvt::ContactChanged, dmKey(contact.id.pub_key), 0, is_new ? 1 : 0);
+}
+
+ContactInfo* McMesh::processAck(const uint8_t* data) {
+  uint32_t ack;
+  memcpy(&ack, data, 4);
+  McThreadKey key;
+  if (store_.onAck(ack, &key)) {
+    post(McEvt::AckChanged, key, 0, (int32_t)ack);
+    // BaseChatMesh uses the contact for the path retry and to stop retransmits.
+    return lookupContactByPubKey(key.pub_prefix, 6);
+  }
+  return checkConnectionsAck(data);
+}
+
+void McMesh::onContactPathUpdated(const ContactInfo& contact) {
+  contacts_save_at_ = nowMs() + kContactsSaveDelayMs;
+  post(McEvt::PathChanged, dmKey(contact.id.pub_key));
+}
+
+void McMesh::onMessageRecv(const ContactInfo& contact, mesh::Packet* pkt, uint32_t sender_timestamp, const char* text) {
+  addIncoming(dmKey(contact.id.pub_key), contact.name, sender_timestamp, hopsOf(pkt), text);
+}
+
+// Repeater CLI replies. Shown in the repeater's thread until Task 10 gives them a console.
+void McMesh::onCommandDataRecv(const ContactInfo& contact, mesh::Packet* pkt, uint32_t sender_timestamp, const char* text) {
+  addIncoming(dmKey(contact.id.pub_key), contact.name, sender_timestamp, hopsOf(pkt), text);
+}
+
+void McMesh::onCLICommandRecv(const ContactInfo&, mesh::Packet*, uint32_t, const char*, char* reply) {
+  reply[0] = '\0';  // we don't accept remote CLI commands
+}
+
+// A room server relaying a post: the thread is the room, the sender its author.
+void McMesh::onSignedMessageRecv(const ContactInfo& contact, mesh::Packet* pkt, uint32_t sender_timestamp,
+                                 const uint8_t* sender_prefix, const char* text) {
+  char sender[32];
+  ContactInfo* author = lookupContactByPubKey(sender_prefix, 4);
+  if (author) {
+    snprintf(sender, sizeof sender, "%s", author->name);
+  } else {
+    snprintf(sender, sizeof sender, "%02X%02X%02X%02X", sender_prefix[0], sender_prefix[1],
+             sender_prefix[2], sender_prefix[3]);
+  }
+  addIncoming(dmKey(contact.id.pub_key), sender, sender_timestamp, hopsOf(pkt), text);
+}
 
 uint32_t McMesh::calcFloodTimeoutMillisFor(uint32_t pkt_airtime_millis) const {
   return kSendTimeoutBaseMs + (kFloodSendTimeoutFactor * pkt_airtime_millis);
@@ -42,6 +426,39 @@ uint32_t McMesh::calcDirectTimeoutMillisFor(uint32_t pkt_airtime_millis, uint8_t
   const uint8_t hops = path_len & 0x3F;
   return kSendTimeoutBaseMs +
          ((pkt_airtime_millis * kDirectSendPerHopFactor + kDirectSendPerHopExtraMs) * (hops + 1));
+}
+
+// McStore owns DM timeouts (see resendDue), so BaseChatMesh's single text timer has nothing to do.
+void McMesh::onSendTimeout() {}
+
+void McMesh::onChannelMessageRecv(const mesh::GroupChannel& channel, mesh::Packet* pkt, uint32_t timestamp, const char* text) {
+  int idx = configuredChannelIdx(channel);
+  if (idx < 0) return;
+  char sender[32];
+  const char* body = mcSplitSender(text, sender, sizeof sender);
+  addIncoming(channelKey((uint8_t)idx), sender, timestamp, hopsOf(pkt), body);
+}
+
+uint8_t McMesh::onContactRequest(const ContactInfo&, uint32_t, const uint8_t*, uint8_t, uint8_t*) { return 0; }
+
+void McMesh::onContactResponse(const ContactInfo& contact, const uint8_t* data, uint8_t len) {
+  if (!data || len < 5) return;
+  if (!pending_login_ || memcmp(&pending_login_, contact.id.pub_key, 4) != 0) return;
+  pending_login_ = 0;
+  bool ok = false;
+  if (len >= 6 && memcmp(&data[4], "OK", 2) == 0) {
+    ok = true;  // legacy repeater
+  } else if (data[4] == RESP_SERVER_LOGIN_OK) {
+    ok = true;
+    uint16_t keep_alive_secs = len >= 6 ? (uint16_t)data[5] * 16 : 0;
+    if (keep_alive_secs > 0) {
+      startConnection(contact, keep_alive_secs);
+    } else if (contact.type == ADV_TYPE_ROOM) {
+      // Modern rooms send 0 here but still drop clients they stop hearing from.
+      startConnection(contact, kRoomKeepAliveSecs);
+    }
+  }
+  post(McEvt::LoginResult, dmKey(contact.id.pub_key), 0, ok ? 1 : 0);
 }
 
 // The mesh object is large (the contact sort array lives inside it), so it goes

@@ -205,7 +205,7 @@ uint32_t McStore::add(const McThreadKey& key, const McMsg& msg) {
   return s->m.seq;
 }
 
-bool McStore::onAck(uint32_t expected_ack) {
+bool McStore::onAck(uint32_t expected_ack, McThreadKey* key_out) {
   if (!threads_) return false;
   for (int i = 0; i < kMaxThreads; i++) {
     const Thread& t = threads_[i];
@@ -217,6 +217,7 @@ bool McStore::onAck(uint32_t expected_ack) {
         s->m.ack = McAck::Acked;
         s->has_deadline = false;
         dirty_ = true;
+        if (key_out) *key_out = t.key;
         return true;
       }
     }
@@ -231,7 +232,8 @@ void McStore::setDeadline(uint32_t seq, uint32_t deadline_ms) {
   }
 }
 
-int McStore::tick(uint32_t now_ms, McDue* out, int max_out) {
+int McStore::tick(uint32_t now_ms, McDue* out, int max_out, int* failed_out) {
+  if (failed_out) *failed_out = 0;
   if (!threads_) return 0;
   int n = 0;
   for (int i = 0; i < kMaxThreads; i++) {
@@ -244,6 +246,7 @@ int McStore::tick(uint32_t now_ms, McDue* out, int max_out) {
         s->m.ack = McAck::Failed;
         s->has_deadline = false;
         dirty_ = true;
+        if (failed_out) (*failed_out)++;
       } else if (n < max_out) {
         out[n].key = t.key;
         out[n].seq = s->m.seq;
@@ -293,13 +296,17 @@ void McStore::markRead(const McThreadKey& key) {
   }
 }
 
-void McStore::forgetContact(const uint8_t pub_prefix[6]) {
-  McThreadKey k{};
-  memcpy(k.pub_prefix, pub_prefix, sizeof k.pub_prefix);
-  if (Thread* t = find(k)) {
+void McStore::forgetThread(const McThreadKey& key) {
+  if (Thread* t = find(key)) {
     memset(t, 0, sizeof *t);
     dirty_ = true;
   }
+}
+
+void McStore::forgetContact(const uint8_t pub_prefix[6]) {
+  McThreadKey k{};
+  memcpy(k.pub_prefix, pub_prefix, sizeof k.pub_prefix);
+  forgetThread(k);
 }
 
 // Layout (little-endian): "CMS1", next_seq u32, threads u16, then per thread

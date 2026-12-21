@@ -43,6 +43,11 @@ class McStore {
   // When all threads are in use, add() to a new thread drops the thread
   // with the oldest last message.
   static constexpr int kMaxThreads = 48;
+  // Bytes serialize() writes for a full store (see the layout in mc_store.cpp).
+  static constexpr size_t kMsgBlob = 4 + 4 + 1 + 1 + 4 + 1 + 1 + 32 + 161;
+  static constexpr size_t kThreadBlob = 1 + 1 + 6 + 2 + 2 + 4;
+  static constexpr size_t kMaxBlob =
+      4 + 4 + 2 + kMaxThreads * (kThreadBlob + kMaxPerThread * kMsgBlob) + 4;
 
   McStore();
   ~McStore();
@@ -50,16 +55,19 @@ class McStore {
   McStore& operator=(const McStore&) = delete;
 
   uint32_t add(const McThreadKey& key, const McMsg& msg);  // returns seq
-  bool onAck(uint32_t expected_ack);                       // Pending/Failed -> Acked
+  // Pending/Failed -> Acked; key_out (optional) gets the message's thread.
+  bool onAck(uint32_t expected_ack, McThreadKey* key_out = nullptr);
   void setDeadline(uint32_t seq, uint32_t deadline_ms);
   // Pending past its deadline: attempts left -> written to out for a resend
-  // (the caller then calls rearm); none left -> Failed. Returns entries written.
-  int tick(uint32_t now_ms, McDue* out, int max_out);
+  // (the caller then calls rearm); none left -> Failed, counted in failed_out.
+  // Returns entries written.
+  int tick(uint32_t now_ms, McDue* out, int max_out, int* failed_out = nullptr);
   bool rearm(uint32_t seq, uint8_t attempt, uint32_t expected_ack, uint32_t deadline_ms);
   int count(const McThreadKey& key) const;
   const McMsg* at(const McThreadKey& key, int idx) const;  // 0 = oldest
   int unread(const McThreadKey& key) const;
   void markRead(const McThreadKey& key);
+  void forgetThread(const McThreadKey& key);
   void forgetContact(const uint8_t pub_prefix[6]);         // drops that DM thread
   bool dirty() const { return dirty_; }                    // changed since last save
   size_t serialize(uint8_t* out, size_t cap);              // 0 if cap too small; clears dirty

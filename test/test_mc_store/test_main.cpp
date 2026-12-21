@@ -66,7 +66,9 @@ static void test_ring_drops_oldest() {
 static void test_ack_pending_to_acked() {
   McThreadKey k = dmKey(1);
   s->add(k, pending("hi", 0xABCD));
-  TEST_ASSERT_TRUE(s->onAck(0xABCD));
+  McThreadKey got{};
+  TEST_ASSERT_TRUE(s->onAck(0xABCD, &got));
+  TEST_ASSERT_TRUE(memcmp(&got, &k, sizeof k) == 0);
   TEST_ASSERT_EQUAL(McAck::Acked, s->at(k, 0)->ack);
   TEST_ASSERT_FALSE(s->onAck(0xFFFF));
 }
@@ -88,9 +90,12 @@ static void test_ack_timeout_retries_then_fails() {
   TEST_ASSERT_TRUE(s->rearm(seq, 2, 0x3333, 3000));
   TEST_ASSERT_EQUAL(McAck::Pending, s->at(k, 0)->ack);
 
-  TEST_ASSERT_EQUAL(0, s->tick(3000, due, 4));
+  int failed = -1;
+  TEST_ASSERT_EQUAL(0, s->tick(3000, due, 4, &failed));
+  TEST_ASSERT_EQUAL(1, failed);
   TEST_ASSERT_EQUAL(McAck::Failed, s->at(k, 0)->ack);
-  TEST_ASSERT_EQUAL(0, s->tick(9000, due, 4));
+  TEST_ASSERT_EQUAL(0, s->tick(9000, due, 4, &failed));
+  TEST_ASSERT_EQUAL(0, failed);
 
   TEST_ASSERT_TRUE(s->onAck(0x3333));
   TEST_ASSERT_EQUAL(McAck::Acked, s->at(k, 0)->ack);
@@ -142,6 +147,15 @@ static void test_serialize_roundtrip() {
   TEST_ASSERT_FALSE(u.deserialize(buf, n));
 }
 
+static void test_full_store_fits_max_blob() {
+  std::string text(160, 'x');
+  for (int t = 0; t < McStore::kMaxThreads; t++) {
+    for (int i = 0; i < McStore::kMaxPerThread; i++) s->add(dmKey((uint8_t)t), msg(text.c_str()));
+  }
+  static uint8_t buf[McStore::kMaxBlob];
+  TEST_ASSERT_EQUAL(McStore::kMaxBlob, s->serialize(buf, sizeof buf));
+}
+
 static void test_utf8_cap_160() {
   std::string a(158, 'x');
   a += "\xC3\xA9";
@@ -164,6 +178,17 @@ static void test_unread_and_markRead() {
   TEST_ASSERT_EQUAL(2, s->unread(k));
   s->markRead(k);
   TEST_ASSERT_EQUAL(0, s->unread(k));
+}
+
+static void test_forget_channel_thread() {
+  s->add(chanKey(2), msg("old"));
+  s->add(chanKey(3), msg("keep"));
+  s->forgetThread(chanKey(2));
+  TEST_ASSERT_EQUAL(0, s->count(chanKey(2)));
+  TEST_ASSERT_EQUAL(1, s->count(chanKey(3)));
+  s->add(chanKey(2), msg("new"));
+  TEST_ASSERT_EQUAL(1, s->count(chanKey(2)));
+  TEST_ASSERT_EQUAL_STRING("new", s->at(chanKey(2), 0)->text);
 }
 
 static void test_thread_survives_contact_eviction() {
@@ -200,8 +225,10 @@ int main() {
   RUN_TEST(test_ack_timeout_retries_then_fails);
   RUN_TEST(test_channel_text_cap);
   RUN_TEST(test_serialize_roundtrip);
+  RUN_TEST(test_full_store_fits_max_blob);
   RUN_TEST(test_utf8_cap_160);
   RUN_TEST(test_unread_and_markRead);
+  RUN_TEST(test_forget_channel_thread);
   RUN_TEST(test_thread_survives_contact_eviction);
   RUN_TEST(test_order_without_clock);
   return UNITY_END();

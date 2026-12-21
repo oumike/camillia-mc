@@ -303,7 +303,8 @@ through `McMesh` helpers that take it.
 - Create: `src/mc/mc_events.h`, `src/mc/mc_events.cpp`
 - Create: `src/mc/mc_datastore.h`, `src/mc/mc_datastore.cpp`
   - Adapted from wadamesh `src/DataStore.*`: identity, contacts and channels
-    on SPIFFS.
+    on LittleFS (the `littlefs` partition, files under `/cmc/`), with an NVS
+    copy of the identity for installs without a filesystem (Launcher).
 - Create: `src/mc/mc_prefs.h`, `src/mc/mc_prefs.cpp`
   - NVS namespace `cmc`: node name, `freq`, `bw`, `sf`, `cr`, `tx_power`.
   - Defaults come from the env flags `LORA_FREQ`, `LORA_BW`, `LORA_SF` and
@@ -372,8 +373,10 @@ through `McMesh` helpers that take it.
   - `sendDirectText` stores the message `Pending` with `attempt=0`, then sets
     its deadline from `sendMessage`'s `est_timeout`.
   - **History persistence:** when `dirty()`, `McMesh::loop()` saves the store
-    to `/cmc/history.bin` at most once every 10 s (write to `.tmp`, then
-    rename), and once more before a deliberate reboot. `begin()` loads it.
+    to `/cmc/history.bin` at most once every 60 s (write to `.tmp`, then
+    rename), and once more before a deliberate reboot (`saveNow()`). 60 s, not
+    10 s: a busy history is tens of KB, and frequent writes block the loop and
+    wear flash. `begin()` loads it.
   - `onContactResponse`: login results post `LoginResult`, with `arg` 1 for ok
     and 0 for failed.
   - Use wadamesh `MyMesh.cpp` as the reference for each; copy it with
