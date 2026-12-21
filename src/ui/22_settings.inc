@@ -258,6 +258,22 @@ enum SetRowId : int8_t {
     SET_FACTORY,
     SET_HELP,
     SET_WIFI_IP,      // display only: the station's address
+    SET_MAN_POS,
+    SET_AA_MODE,
+    SET_AA_TYPES,
+    SET_AA_OVERWRITE,
+    SET_AA_HOPS,
+    SET_HEARD,
+    SET_TM_BASE,
+    SET_TM_LOC,
+    SET_TM_ENV,
+    SET_AIRTIME,
+    SET_RX_DELAY,
+    SET_ACKS,
+    SET_RX_BOOST,
+    SET_REPEAT,
+    SET_PATH_HASH,
+    SET_SCOPE,
 };
 
 struct SetRowSpec {
@@ -288,6 +304,25 @@ static const SetRowSpec kSetRows[] = {
     {SET_HEADER,      TR_NOOP("Location")},
     {SET_GPS,         TR_NOOP("GPS")},
     {SET_SHARE,       TR_NOOP("Share location")},
+    {SET_MAN_POS,     TR_NOOP("Manual position")},
+    {SET_HEADER,      TR_NOOP("Contacts")},
+    {SET_AA_MODE,     TR_NOOP("Auto-add")},
+    {SET_AA_TYPES,    TR_NOOP("Auto-add types")},
+    {SET_AA_OVERWRITE,TR_NOOP("Overwrite oldest")},
+    {SET_AA_HOPS,     TR_NOOP("Auto-add max hops")},
+    {SET_HEARD,       TR_NOOP("Heard nodes")},
+    {SET_HEADER,      TR_NOOP("Telemetry")},
+    {SET_TM_BASE,     TR_NOOP("Battery")},
+    {SET_TM_LOC,      TR_NOOP("Location")},
+    {SET_TM_ENV,      TR_NOOP("Environment")},
+    {SET_HEADER,      TR_NOOP("MeshCore advanced")},
+    {SET_AIRTIME,     TR_NOOP("Airtime factor")},
+    {SET_RX_DELAY,    TR_NOOP("RX delay base")},
+    {SET_ACKS,        TR_NOOP("Extra ACKs")},
+    {SET_RX_BOOST,    TR_NOOP("RX boosted gain")},
+    {SET_REPEAT,      TR_NOOP("Client repeat")},
+    {SET_PATH_HASH,   TR_NOOP("Path hash size")},
+    {SET_SCOPE,       TR_NOOP("Flood scope")},
     {SET_HEADER,      TR_NOOP("Display")},
     {SET_THEME,       TR_NOOP("Theme")},
     {SET_BRIGHT,      TR_NOOP("Brightness")},
@@ -328,6 +363,77 @@ static int setThemePresetIndex() {
         }
     }
     return -1;
+}
+
+// ── MeshCore options ─────────────────────────────────────────────────────────
+static const char *setTelemModeLabel(uint8_t m) {
+    switch (m) {
+        case MC_TELEM_FLAGS: return TR("Per contact");
+        case MC_TELEM_ALL:   return TR("Everyone");
+        default:             return TR("Deny");
+    }
+}
+
+static void setAutoAddTypesText(uint8_t cfg, char *out, size_t cap) {
+    static const struct { uint8_t bit; const char *name; } kTypes[] = {
+        {MC_AUTOADD_CHAT, TR_NOOP("Chat")}, {MC_AUTOADD_REPEATER, TR_NOOP("Repeater")},
+        {MC_AUTOADD_ROOM, TR_NOOP("Room")}, {MC_AUTOADD_SENSOR, TR_NOOP("Sensor")},
+    };
+    out[0] = '\0';
+    size_t len = 0;
+    for (const auto &t : kTypes) {
+        if (!(cfg & t.bit) || len >= cap) continue;
+        len += snprintf(out + len, cap - len, "%s%s", len ? ", " : "", TR(t.name));
+    }
+    if (!out[0]) snprintf(out, cap, "%s", TR("None"));
+}
+
+static void setOptsValueText(SetRowId id, char *out, size_t cap) {
+    McMeshOpts o;
+    the_mesh.meshOpts(o);
+    switch (id) {
+        case SET_MAN_POS:
+            if (o.manual_lat == 0 && o.manual_lon == 0) snprintf(out, cap, "%s", TR("Not set"));
+            else snprintf(out, cap, "%.5f, %.5f", o.manual_lat / 1e6, o.manual_lon / 1e6);
+            break;
+        case SET_AA_MODE:
+            snprintf(out, cap, "%s", o.manual_add ? TR("Selected types") : TR("All"));
+            break;
+        case SET_AA_TYPES:
+            if (!o.manual_add) snprintf(out, cap, "%s", TR("All"));
+            else setAutoAddTypesText(o.autoadd_config, out, cap);
+            break;
+        case SET_AA_OVERWRITE:
+            snprintf(out, cap, "%s", onOff(o.autoadd_config & MC_AUTOADD_OVERWRITE));
+            break;
+        case SET_AA_HOPS:
+            if (o.autoadd_max_hops == 0) snprintf(out, cap, "%s", TR("No limit"));
+            else if (o.autoadd_max_hops == 1) snprintf(out, cap, "%s", TR("Direct only"));
+            else snprintf(out, cap, TR("Up to %u hops"), (unsigned)(o.autoadd_max_hops - 1));
+            break;
+        case SET_HEARD:
+            snprintf(out, cap, "%d", the_mesh.heardCount());
+            break;
+        case SET_TM_BASE: snprintf(out, cap, "%s", setTelemModeLabel(o.telem_base)); break;
+        case SET_TM_LOC:  snprintf(out, cap, "%s", setTelemModeLabel(o.telem_loc)); break;
+        case SET_TM_ENV:  snprintf(out, cap, "%s", setTelemModeLabel(o.telem_env)); break;
+        case SET_AIRTIME: snprintf(out, cap, "%.1f", (double)o.airtime_factor); break;
+        case SET_RX_DELAY:
+            if (o.rx_delay_base <= 0.0f) snprintf(out, cap, "%s", TR("Off"));
+            else snprintf(out, cap, "%.1f", (double)o.rx_delay_base);
+            break;
+        case SET_ACKS:    snprintf(out, cap, "%u", (unsigned)o.multi_acks); break;
+        case SET_RX_BOOST: snprintf(out, cap, "%s", onOff(o.rx_boost)); break;
+        case SET_REPEAT:  snprintf(out, cap, "%s", onOff(o.client_repeat)); break;
+        case SET_PATH_HASH:
+            snprintf(out, cap, TR("%u byte(s)"), (unsigned)(o.path_hash_mode + 1));
+            break;
+        case SET_SCOPE:
+            snprintf(out, cap, "%s", o.scope_name[0] ? o.scope_name : TR("None"));
+            break;
+        default:
+            break;
+    }
 }
 
 static void setRowValueText(SetRowId id, char *out, size_t cap) {
@@ -443,6 +549,12 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             break;
         case SET_INCLUDE_KEY:
             snprintf(out, cap, "%s", onOff(s_setExportKey));
+            break;
+        case SET_MAN_POS: case SET_AA_MODE: case SET_AA_TYPES: case SET_AA_OVERWRITE:
+        case SET_AA_HOPS: case SET_HEARD: case SET_TM_BASE: case SET_TM_LOC: case SET_TM_ENV:
+        case SET_AIRTIME: case SET_RX_DELAY: case SET_ACKS: case SET_RX_BOOST: case SET_REPEAT:
+        case SET_PATH_HASH: case SET_SCOPE:
+            setOptsValueText(id, out, cap);
             break;
         case SET_EXPORT:
         case SET_IMPORT:
@@ -1179,6 +1291,18 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
     s.has = MC_CFG_NAME | MC_CFG_RADIO | MC_CFG_SHARE_LOC | MC_CFG_GPS | MC_CFG_WIFI_ON
           | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS | MC_CFG_BRIGHTNESS | MC_CFG_SCREEN_ON
           | MC_CFG_THEME | MC_CFG_UI_MODE | MC_CFG_CLOCK | MC_CFG_UNITS | MC_CFG_TZ | MC_CFG_NTP;
+    if (s_radioReady) {
+        s.ble_on = mcCompanionBleOn();
+        s.ble_pin = mcCompanionPin();
+        s.usb_companion = mcCompanionUsbOn();
+        s.has |= MC_CFG_BLE | MC_CFG_BLE_PIN | MC_CFG_USB_COMP;
+    }
+    the_mesh.meshOpts(s.opts);
+    s.opts_has = MC_OPT_MANUAL_ADD | MC_OPT_AUTOADD_TYPES | MC_OPT_OVERWRITE | MC_OPT_MAX_HOPS
+               | MC_OPT_TELEM_BASE | MC_OPT_TELEM_LOC | MC_OPT_TELEM_ENV | MC_OPT_MULTI_ACKS
+               | MC_OPT_AIRTIME | MC_OPT_RX_DELAY | MC_OPT_RX_BOOST | MC_OPT_REPEAT
+               | MC_OPT_PATH_HASH | MC_OPT_SCOPE;
+    if (s.opts.manual_lat != 0 || s.opts.manual_lon != 0) s.opts_has |= MC_OPT_POSITION;
     if (withKey) {
         const size_t n = the_mesh.exportIdentity(s.identity, sizeof s.identity);
         if (mcIdentityLenValid(n)) {
@@ -1242,6 +1366,22 @@ static void applyImport() {
     if (s.has & MC_CFG_NAME) failed += !the_mesh.setNodeName(s.node_name);
     if (s.has & MC_CFG_RADIO) failed += !the_mesh.setRadio(s.radio);
     if (s.has & MC_CFG_SHARE_LOC) failed += !the_mesh.setShareLocation(s.share_loc);
+    if (s.opts_has) {
+        McMeshOpts o;
+        the_mesh.meshOpts(o);
+        mcOptsMerge(o, s.opts, s.opts_has);
+        // Client repeat refused on this frequency must not take the rest with it.
+        if (o.client_repeat && !the_mesh.repeatAllowedHere()) {
+            o.client_repeat = false;
+            failed++;
+        }
+        failed += !the_mesh.setMeshOpts(o);
+    }
+    if (s_radioReady) {
+        if (s.has & MC_CFG_BLE_PIN) failed += !mcCompanionSetPin(s.ble_pin);
+        if ((s.has & MC_CFG_BLE) && s.ble_on != mcCompanionBleOn()) failed += !mcCompanionSetBle(s.ble_on);
+        if ((s.has & MC_CFG_USB_COMP) && s.usb_companion != mcCompanionUsbOn()) mcCompanionSetUsb(s.usb_companion);
+    }
     if (s.has & MC_CFG_GPS) {
         failed += !the_mesh.setGpsEnabled(s.gps_on);
         gpsSetEnabled(s.gps_on);
@@ -1575,6 +1715,215 @@ static void serviceOta(uint32_t now) {
     otaRunCheck();
 }
 
+// ── MeshCore option editing ──────────────────────────────────────────────────
+static bool setApplyOpts(const McMeshOpts &o) {
+    if (the_mesh.setMeshOpts(o)) return true;
+    openCfgActionMessageModal(TR("That setting was refused."), TR("MeshCore"));
+    return false;
+}
+
+static void setToggleRepeat() {
+    McMeshOpts o;
+    the_mesh.meshOpts(o);
+    if (!o.client_repeat && !the_mesh.repeatAllowedHere()) {
+        char msg[160];
+        size_t len = snprintf(msg, sizeof msg, "%s",
+                              TR("Client repeat only works on these frequencies (MHz):"));
+        for (int i = 0; i < kMcRepeatFreqCount && len < sizeof msg; i++) {
+            len += snprintf(msg + len, sizeof msg - len, "%s%.3f", i ? ", " : " ",
+                            kMcRepeatFreqs[i].lo_khz / 1000.0);
+        }
+        openCfgActionMessageModal(msg, TR("Client repeat"));
+        return;
+    }
+    o.client_repeat = !o.client_repeat;
+    setApplyOpts(o);
+}
+
+static void setCycleTelem(SetRowId id, int dir) {
+    McMeshOpts o;
+    the_mesh.meshOpts(o);
+    uint8_t *m = id == SET_TM_LOC ? &o.telem_loc : id == SET_TM_ENV ? &o.telem_env : &o.telem_base;
+    *m = (uint8_t)((*m + (dir < 0 ? MC_TELEM_ALL : 1)) % (MC_TELEM_ALL + 1));
+    setApplyOpts(o);
+}
+
+static void setStepOpts(SetRowId id, int dir) {
+    McMeshOpts o;
+    the_mesh.meshOpts(o);
+    switch (id) {
+        case SET_AA_MODE:      o.manual_add ^= 1; break;
+        case SET_AA_OVERWRITE: o.autoadd_config ^= MC_AUTOADD_OVERWRITE; break;
+        case SET_RX_BOOST:     o.rx_boost = !o.rx_boost; break;
+        case SET_AA_HOPS: {
+            const int v = (int)o.autoadd_max_hops + dir;
+            o.autoadd_max_hops = (uint8_t)(v < 0 ? kMcAutoAddHopsMax : v > kMcAutoAddHopsMax ? 0 : v);
+            break;
+        }
+        case SET_ACKS:
+            o.multi_acks = (uint8_t)((o.multi_acks + (dir < 0 ? kMcMultiAcksMax : 1))
+                                     % (kMcMultiAcksMax + 1));
+            break;
+        case SET_PATH_HASH:
+            o.path_hash_mode = (uint8_t)((o.path_hash_mode + (dir < 0 ? kMcPathHashModeMax : 1))
+                                         % (kMcPathHashModeMax + 1));
+            break;
+        case SET_AIRTIME: {
+            float v = o.airtime_factor + 0.5f * (dir < 0 ? -1 : 1);
+            o.airtime_factor = v < 0.0f ? 0.0f : v > kMcAirtimeMax ? (float)kMcAirtimeMax : v;
+            break;
+        }
+        case SET_RX_DELAY: {
+            float v = o.rx_delay_base + 1.0f * (dir < 0 ? -1 : 1);
+            o.rx_delay_base = v < 0.0f ? 0.0f : v > kMcRxDelayMax ? (float)kMcRxDelayMax : v;
+            break;
+        }
+        default: return;
+    }
+    setApplyOpts(o);
+}
+
+static bool setParseFloat(const char *text, float lo, float hi, float &out) {
+    char *end = nullptr;
+    const double v = strtod(text, &end);
+    if (!end || end == text || *end != '\0' || !(v >= lo && v <= hi)) return false;
+    out = (float)v;
+    return true;
+}
+
+static bool commitAirtime(const char *text, char *err, size_t errCap) {
+    McMeshOpts o;
+    the_mesh.meshOpts(o);
+    if (!setParseFloat(text, 0.0f, (float)kMcAirtimeMax, o.airtime_factor)
+        || !the_mesh.setMeshOpts(o)) {
+        snprintf(err, errCap, TR("A number from 0 to %d"), kMcAirtimeMax);
+        return false;
+    }
+    return true;
+}
+
+static bool commitRxDelay(const char *text, char *err, size_t errCap) {
+    McMeshOpts o;
+    the_mesh.meshOpts(o);
+    if (!setParseFloat(text, 0.0f, (float)kMcRxDelayMax, o.rx_delay_base)
+        || !the_mesh.setMeshOpts(o)) {
+        snprintf(err, errCap, TR("A number from 0 to %d"), kMcRxDelayMax);
+        return false;
+    }
+    return true;
+}
+
+static bool commitScope(const char *text, char *err, size_t errCap) {
+    McMeshOpts o;
+    the_mesh.meshOpts(o);
+    while (*text == ' ') text++;
+    if (strlen(text) > kMcScopeNameMax) {
+        snprintf(err, errCap, TR("At most %d characters"), kMcScopeNameMax);
+        return false;
+    }
+    utf8util::copyTruncate(o.scope_name, sizeof o.scope_name, text);
+    if (!the_mesh.setMeshOpts(o)) {
+        snprintf(err, errCap, "%s", TR("That scope was refused."));
+        return false;
+    }
+    return true;
+}
+
+// "lat, lon" in decimal degrees; empty clears the manual position.
+static bool commitManualPos(const char *text, char *err, size_t errCap) {
+    while (*text == ' ') text++;
+    if (!*text) return the_mesh.setManualPosition(0, 0);
+    char *end = nullptr;
+    const double lat = strtod(text, &end);
+    const char *p = end;
+    while (p && (*p == ' ' || *p == ',')) p++;
+    char *end2 = nullptr;
+    const double lon = (p && p != text) ? strtod(p, &end2) : 0.0;
+    while (end2 && *end2 == ' ') end2++;
+    if (!end || end == text || !end2 || end2 == p || *end2 != '\0'
+        || !(lat >= -90.0 && lat <= 90.0) || !(lon >= -180.0 && lon <= 180.0)
+        || !the_mesh.setManualPosition((int32_t)lround(lat * 1e6), (int32_t)lround(lon * 1e6))) {
+        snprintf(err, errCap, "%s", TR("Latitude, longitude (e.g. 51.5, -0.12)"));
+        return false;
+    }
+    return true;
+}
+
+static void openManualPosEditor() {
+    McMeshOpts o;
+    the_mesh.meshOpts(o);
+    char buf[40] = "";
+    if (o.manual_lat != 0 || o.manual_lon != 0) {
+        snprintf(buf, sizeof buf, "%.6f, %.6f", o.manual_lat / 1e6, o.manual_lon / 1e6);
+    }
+    openSetTextModal(TR("Manual position"), buf, 30, false, "51.5, -0.12", commitManualPos);
+}
+
+static const uint8_t kSetAutoAddTypeBits[] = {MC_AUTOADD_CHAT, MC_AUTOADD_REPEATER,
+                                              MC_AUTOADD_ROOM, MC_AUTOADD_SENSOR};
+static void openAutoAddTypesMenu(int sel = 0);
+
+static void onAutoAddTypePicked(int idx) {
+    if (idx < 0 || idx >= (int)sizeof kSetAutoAddTypeBits) return;
+    McMeshOpts o;
+    the_mesh.meshOpts(o);
+    o.autoadd_config ^= kSetAutoAddTypeBits[idx];
+    if (setApplyOpts(o)) openAutoAddTypesMenu(idx);   // stays open for more toggles
+    refreshCfgRows();
+}
+
+static void openAutoAddTypesMenu(int sel) {
+    static const char *kNames[] = {TR_NOOP("Chat"), TR_NOOP("Repeater"), TR_NOOP("Room"),
+                                   TR_NOOP("Sensor")};
+    static char text[4][40];
+    static const char *labels[4];
+    McMeshOpts o;
+    the_mesh.meshOpts(o);
+    for (int i = 0; i < 4; i++) {
+        snprintf(text[i], sizeof text[i], "[%c] %s",
+                 (o.autoadd_config & kSetAutoAddTypeBits[i]) ? 'x' : ' ', TR(kNames[i]));
+        labels[i] = text[i];
+    }
+    openPickMenu(TR("Auto-add types"), labels, 4, "crms", onAutoAddTypePicked, sel);
+}
+
+static uint8_t s_setHeardPrefix[kPickMenuMaxRows][6];
+
+static void onHeardPicked(int idx) {
+    if (idx < 0 || idx >= kPickMenuMaxRows) return;
+    if (the_mesh.addHeard(s_setHeardPrefix[idx])) {
+        openCfgActionMessageModal(TR("Added to contacts."), TR("Heard nodes"));
+    } else {
+        openCfgActionMessageModal(TR("Could not add it: the node is gone or contacts are full."),
+                                  TR("Heard nodes"));
+    }
+    refreshCfgRows();
+}
+
+static void openHeardMenu() {
+    static char text[kPickMenuMaxRows][48];
+    static const char *labels[kPickMenuMaxRows];
+    static const char *kType[] = {"?", "Chat", "Rptr", "Room", "Sens"};
+    int n = 0;
+    const int count = the_mesh.heardCount();
+    for (int i = 0; i < count && n < kPickMenuMaxRows; i++) {
+        ContactInfo c;
+        if (!the_mesh.heardAt(i, c)) continue;
+        memcpy(s_setHeardPrefix[n], c.id.pub_key, 6);
+        snprintf(text[n], sizeof text[n], "%s (%s)", c.name[0] ? c.name : "?",
+                 c.type < 5 ? kType[c.type] : "?");
+        labels[n] = text[n];
+        n++;
+    }
+    if (n == 0) {
+        openCfgActionMessageModal(TR("No unsaved nodes heard yet. Adverts from nodes that are "
+                                     "not auto-added show up here."),
+                                  TR("Heard nodes"));
+        return;
+    }
+    openPickMenu(TR("Add a heard node"), labels, n, nullptr, onHeardPicked);
+}
+
 // ── Activation ───────────────────────────────────────────────────────────────
 static void setActivateRow(int rowIdx) {
     if (rowIdx < 0 || rowIdx >= kSetRowCount) return;
@@ -1641,6 +1990,38 @@ static void setActivateRow(int rowIdx) {
         case SET_IMPORT:    importSettings(); break;
         case SET_FACTORY:   openFactoryResetMenu(); break;
         case SET_HELP:      openLegendModal(); return;   // Settings is gone
+        case SET_MAN_POS:   openManualPosEditor(); break;
+        case SET_AA_TYPES:  openAutoAddTypesMenu(); break;
+        case SET_HEARD:     openHeardMenu(); break;
+        case SET_REPEAT:    setToggleRepeat(); break;
+        case SET_TM_BASE: case SET_TM_LOC: case SET_TM_ENV:
+            setCycleTelem(kSetRows[rowIdx].id, 1);
+            break;
+        case SET_AIRTIME: {
+            McMeshOpts o;
+            the_mesh.meshOpts(o);
+            snprintf(buf, sizeof buf, "%.1f", (double)o.airtime_factor);
+            openSetTextModal(TR("Airtime factor"), buf, 4, false, "1.0", commitAirtime);
+            break;
+        }
+        case SET_RX_DELAY: {
+            McMeshOpts o;
+            the_mesh.meshOpts(o);
+            snprintf(buf, sizeof buf, "%.1f", (double)o.rx_delay_base);
+            openSetTextModal(TR("RX delay base"), buf, 4, false, "0", commitRxDelay);
+            break;
+        }
+        case SET_SCOPE: {
+            McMeshOpts o;
+            the_mesh.meshOpts(o);
+            openSetTextModal(TR("Flood scope"), o.scope_name, kMcScopeNameMax, false,
+                             TR("Empty for none"), commitScope);
+            break;
+        }
+        case SET_AA_MODE: case SET_AA_OVERWRITE: case SET_AA_HOPS: case SET_ACKS:
+        case SET_RX_BOOST: case SET_PATH_HASH:
+            setStepOpts(kSetRows[rowIdx].id, 1);
+            break;
         default:            break;
     }
     refreshCfgRows();
@@ -1657,6 +2038,12 @@ static void setAdjustRow(int rowIdx, int dir) {
         case SET_BRIGHT:    setStepBrightness(dir); break;
         case SET_SCREEN_TO: setStepScreenTimeout(dir); break;
         case SET_OTA_CHANNEL: otaStepChannel(dir); break;
+        case SET_TM_BASE: case SET_TM_LOC: case SET_TM_ENV: setCycleTelem(id, dir); break;
+        case SET_AA_MODE: case SET_AA_OVERWRITE: case SET_AA_HOPS: case SET_ACKS:
+        case SET_RX_BOOST: case SET_PATH_HASH: case SET_AIRTIME: case SET_RX_DELAY:
+            setStepOpts(id, dir);
+            break;
+        case SET_REPEAT:    setToggleRepeat(); break;
         case SET_WIFI: case SET_GPS: case SET_SHARE: case SET_CLOCK: case SET_UNITS:
         case SET_INCLUDE_KEY: case SET_BLE: case SET_USB_COMP: case SET_OTA_BOOT:
             setActivateRow(rowIdx);

@@ -275,6 +275,7 @@ enum : int {
     CONTACT_ACTION_LOCATE,
     CONTACT_ACTION_DELETE,
     CONTACT_ACTION_LOGIN,   // repeaters and room servers only
+    CONTACT_ACTION_TELEM,
     CONTACT_ACTION_COUNT
 };
 // What each row of the open action menu does; the menu differs by type.
@@ -309,6 +310,38 @@ static void onContactDeleteConfirm(int idx) {
     refreshNodesModal(true);
 }
 
+// Contact flags bits 1..3 are the telemetry this contact may ask us for (base,
+// location, environment), as the stock companion keeps them.
+static const uint8_t kContactTelemBits[] = {MC_TELEM_PERM_BASE << 1, MC_TELEM_PERM_LOC << 1,
+                                            MC_TELEM_PERM_ENV << 1};
+static void openContactTelemMenu(int sel = 0);
+
+static void onContactTelemPicked(int idx) {
+    if (idx < 0 || idx >= 3) return;
+    ContactInfo ci;
+    if (!the_mesh.contactByPrefix(s_contactActionPrefix, ci)) return;
+    if (the_mesh.setContactFlags(s_contactActionPrefix, ci.flags ^ kContactTelemBits[idx])) {
+        s_contactsDirty = true;
+        openContactTelemMenu(idx);   // stays open for more toggles
+    }
+}
+
+static void openContactTelemMenu(int sel) {
+    ContactInfo ci;
+    if (!the_mesh.contactByPrefix(s_contactActionPrefix, ci)) return;
+    static const char *kNames[] = {TR_NOOP("Battery"), TR_NOOP("Location"), TR_NOOP("Environment")};
+    static char text[3][40];
+    static const char *labels[3];
+    for (int i = 0; i < 3; i++) {
+        snprintf(text[i], sizeof text[i], "[%c] %s", (ci.flags & kContactTelemBits[i]) ? 'x' : ' ',
+                 TR(kNames[i]));
+        labels[i] = text[i];
+    }
+    static char title[64];
+    snprintf(title, sizeof title, "%s\n%s", TR("Telemetry they may request"), ci.name);
+    openPickMenu(title, labels, 3, "ble", onContactTelemPicked, sel);
+}
+
 static void contactRunAction(int action) {
     ContactInfo ci;
     if (!the_mesh.contactByPrefix(s_contactActionPrefix, ci)) return;
@@ -340,6 +373,9 @@ static void contactRunAction(int action) {
             break;
         case CONTACT_ACTION_LOGIN:
             openServerLogin(s_contactActionPrefix);
+            break;
+        case CONTACT_ACTION_TELEM:
+            openContactTelemMenu();
             break;
         case CONTACT_ACTION_DELETE: {
             static char title[64];
@@ -382,6 +418,7 @@ static void openContactActions() {
     add(CONTACT_ACTION_RESET, TR("(R)eset path"), 'r');
     add(CONTACT_ACTION_FAV, (r->flags & 0x01) ? TR("Un(f)avourite") : TR("(F)avourite"), 'f');
     add(CONTACT_ACTION_LOCATE, TR("(L)ocate"), 'l');
+    add(CONTACT_ACTION_TELEM, TR("(T)elemetry sharing"), 't');
     add(CONTACT_ACTION_DELETE, TR("(X) Delete"), 'x');
     keys[n] = '\0';
     openPickMenu(title, labels, n, keys, onContactActionPicked);
@@ -546,6 +583,7 @@ static bool handleNodesKey(int k) {
             case 'r': case 'R': contactRunAction(CONTACT_ACTION_RESET); break;
             case 'f': case 'F': contactRunAction(CONTACT_ACTION_FAV); break;
             case 'l': case 'L': contactRunAction(CONTACT_ACTION_LOCATE); break;
+            case 't': case 'T': contactRunAction(CONTACT_ACTION_TELEM); break;
             case 'x': case 'X': contactRunAction(CONTACT_ACTION_DELETE); break;
             case 'i': case 'I':
                 if (r->type == MC_TYPE_REPEATER || r->type == MC_TYPE_ROOM) {
