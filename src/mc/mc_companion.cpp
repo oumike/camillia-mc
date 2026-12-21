@@ -9,6 +9,7 @@
 
 #include <Arduino.h>
 #include <LittleFS.h>
+#include <WiFi.h>
 #include <esp_heap_caps.h>
 #include <esp_random.h>
 #include <new>
@@ -165,6 +166,10 @@ bool Companion::startBle() {
     // The frame queues (~4 KB) go to PSRAM; the NimBLE host itself is internal.
     void* mem = heap_caps_malloc(sizeof(McBleInterface), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!mem) return false;
+    // Wi-Fi and Bluetooth share the radio: if Wi-Fi is up with modem sleep
+    // off (the web config turns it off), the coexistence layer aborts as the
+    // BT controller starts.
+    if (WiFi.getMode() != WIFI_OFF) WiFi.setSleep(true);
     ble_ = new (mem) McBleInterface();
     ble_->pin = pin_;
     char name[32];

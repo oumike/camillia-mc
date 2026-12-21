@@ -11,6 +11,7 @@
 #include <Preferences.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include <esp_bt.h>
 #include <esp_random.h>
 
 #include "battery_util.h"
@@ -1424,7 +1425,9 @@ bool webCfgStart(bool apMode) {
         if (mode == WIFI_OFF) WiFi.mode(WIFI_STA);
     }
     // Power save makes the page crawl: every request waits a beacon interval.
-    WiFi.setSleep(false);
+    // But once the BT controller is up (it stays up after Bluetooth is turned
+    // off), ESP-IDF's coexistence needs modem sleep, so it stays on.
+    if (esp_bt_controller_get_status() != ESP_BT_CONTROLLER_STATUS_ENABLED) WiFi.setSleep(false);
 
     sServer.on("/", HTTP_GET, handleRoot);
     sServer.on("/save", HTTP_POST, handleSave);
