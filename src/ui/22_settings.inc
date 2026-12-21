@@ -1796,7 +1796,7 @@ static bool commitAirtime(const char *text, char *err, size_t errCap) {
     the_mesh.meshOpts(o);
     if (!setParseFloat(text, 0.0f, (float)kMcAirtimeMax, o.airtime_factor)
         || !the_mesh.setMeshOpts(o)) {
-        snprintf(err, errCap, TR("A number from 0 to %d"), kMcAirtimeMax);
+        snprintf(err, errCap, TR("A number from 0 to %d"), (int)kMcAirtimeMax);
         return false;
     }
     return true;
@@ -1807,7 +1807,7 @@ static bool commitRxDelay(const char *text, char *err, size_t errCap) {
     the_mesh.meshOpts(o);
     if (!setParseFloat(text, 0.0f, (float)kMcRxDelayMax, o.rx_delay_base)
         || !the_mesh.setMeshOpts(o)) {
-        snprintf(err, errCap, TR("A number from 0 to %d"), kMcRxDelayMax);
+        snprintf(err, errCap, TR("A number from 0 to %d"), (int)kMcRxDelayMax);
         return false;
     }
     return true;

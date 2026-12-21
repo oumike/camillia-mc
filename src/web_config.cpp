@@ -351,15 +351,17 @@ static void sendPage(const char *message, bool isError) {
     appendTelemSelect(page, "tm_env", "Environment", o.telem_env);
     page += "<small>Per contact: only contacts you allow on the device.</small></fieldset>";
 
-    // Companion
-    page += "<fieldset><legend>Companion (phone app)</legend>";
-    appendCheckbox(page, "ble", "Bluetooth", mcCompanionBleOn());
-    snprintf(buf, sizeof buf, "%06lu", (unsigned long)mcCompanionPin());
-    page += "<label>Bluetooth PIN</label><input name=pin inputmode=numeric pattern='[1-9][0-9]{5}' maxlength=6 value=";
-    page += buf;
-    page += ">";
-    appendCheckbox(page, "usb", "USB companion", mcCompanionUsbOn());
-    page += "</fieldset>";
+    // Companion: it only runs with a working radio.
+    if (mcCompanionPin() != 0) {
+        page += "<fieldset><legend>Companion (phone app)</legend>";
+        appendCheckbox(page, "ble", "Bluetooth", mcCompanionBleOn());
+        snprintf(buf, sizeof buf, "%06lu", (unsigned long)mcCompanionPin());
+        page += "<label>Bluetooth PIN</label><input name=pin inputmode=numeric pattern='[1-9][0-9]{5}' maxlength=6 value=";
+        page += buf;
+        page += ">";
+        appendCheckbox(page, "usb", "USB companion", mcCompanionUsbOn());
+        page += "</fieldset>";
+    }
 
     // Advanced
     page += "<fieldset><details><summary>MeshCore advanced</summary>";
@@ -674,7 +676,7 @@ static void handleSave() {
     }
     long pin = mcCompanionPin();
     const String &pinText = sServer.arg("pin");
-    if (pinText.length() && (!argInt("pin", pin) || pinText.length() != 6 || pin < 100000)) {
+    if (pin != 0 && pinText.length() && (!argInt("pin", pin) || pinText.length() != 6 || pin < 100000)) {
         sendPage("Bluetooth PIN must be six digits, not starting with 0; nothing was saved.", true);
         return;
     }
