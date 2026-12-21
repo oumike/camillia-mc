@@ -39,7 +39,7 @@ static void openNavDirectMessagesShortcut() {
 static void openNavToolsShortcut() {
     if (!prepareGlobalNavigation()) return;
     closeDmModal();
-    openLiveToolsModal();
+    openToolsModal();
 }
 
 static void openNavNodesShortcut() {

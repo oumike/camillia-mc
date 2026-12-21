@@ -36,6 +36,12 @@ static lv_obj_t *s_contactsTitle = nullptr;
 static lv_obj_t *s_contactsList = nullptr;
 static lv_obj_t *s_contactsDetail = nullptr;
 static lv_obj_t *s_contactsRows[kContactsWindow] = {};
+// Two panes on a wide display; on a narrow one a single list, with each
+// contact's details on a screen of their own (s_contactInfoModal).
+static constexpr int kContactsWideMin = 480;
+static bool s_contactsWide = false;
+static lv_obj_t *s_contactInfoBody = nullptr;
+static uint8_t s_contactInfoPrefix[6] = {0};
 // The contact an action menu or confirm is about.
 static uint8_t s_contactActionPrefix[6] = {0};
 
@@ -122,6 +128,12 @@ static void paintContactRow(lv_obj_t *row, bool sel) {
 static void refreshContactsDetail() {
     if (!lvObjValid(s_contactsDetail)) return;
     const ContactRow *r = selectedContactRow();
+    // The info screen is about one contact; if the list moved off it (deleted
+    // or pushed out), the screen goes rather than show another one.
+    if (s_contactInfoModal && (!r || memcmp(r->prefix, s_contactInfoPrefix, 6) != 0)) {
+        closeContactInfo();
+        return;
+    }
     if (!r) {
         lv_label_set_text(s_contactsDetail,
                           TR("No contacts yet.\n\nNodes appear here when they advert. "
@@ -138,8 +150,11 @@ static void refreshContactsDetail() {
                  mapE6ToDeg(r->latE6), mapE6ToDeg(r->lonE6));
     }
     char text[256];
-    snprintf(text, sizeof(text), "%s\n%s: %s\n%s: %s\n%s: %s\n%s: %s%s%s%s",
-             r->name[0] ? r->name : "?",
+    // The info screen has the name in its header already.
+    char name[40] = "";
+    if (!s_contactInfoModal) snprintf(name, sizeof(name), "%s\n", r->name[0] ? r->name : "?");
+    snprintf(text, sizeof(text), "%s%s: %s\n%s: %s\n%s: %s\n%s: %s%s%s%s",
+             name,
              TR("Type"), TR(mcContactTypeName(r->type)),
              TR("Key"), key,
              TR("Heard"), age,
@@ -305,6 +320,8 @@ static void onContactDeleteConfirm(int idx) {
     if (idx != 1) return;
     if (!the_mesh.deleteContact(s_contactActionPrefix)) {
         openCfgActionMessageModal(TR("Contact could not be deleted."), TR("Delete"));
+    } else {
+        closeContactInfo();
     }
     s_contactsDirty = true;
     refreshNodesModal(true);
@@ -424,18 +441,119 @@ static void openContactActions() {
     openPickMenu(title, labels, n, keys, onContactActionPicked);
 }
 
+// ── Contact info (narrow displays) ───────────────────────────────────────────
+static void closeContactInfo() {
+    if (!s_contactInfoModal) return;
+    lvObjDeleteSafe(s_contactInfoModal);
+    s_contactInfoModal = nullptr;
+    s_contactInfoBody = nullptr;
+    s_contactsDetail = nullptr;
+}
+
+static void onContactInfoActionsPressed(lv_event_t *) { openContactActions(); }
+static void onContactInfoBackPressed(lv_event_t *) { closeContactInfo(); }
+
+static lv_obj_t *contactsButton(lv_obj_t *parent, const char *text, lv_event_cb_t cb) {
+    lv_obj_t *b = lv_btn_create(parent);
+    lv_obj_set_height(b, 24);
+    lv_obj_set_style_radius(b, 4, 0);
+    lv_obj_set_style_pad_hor(b, 8, 0);
+    lv_obj_set_style_pad_ver(b, 1, 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    paintContactRow(b, false);
+    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t *l = lv_label_create(b);
+    lv_obj_set_style_text_font(l, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(0xE8F1FF), 0);
+    lv_label_set_text(l, text);
+    lv_obj_center(l);
+    return b;
+}
+
+// The selected contact on a screen of its own, with the Actions menu a button
+// away. On a wide display the right pane already is this, so it does nothing.
+static void openContactInfo() {
+    const ContactRow *r = selectedContactRow();
+    if (!r || !s_nodesModal || s_contactsWide || !s_rootScreen) return;
+    if (s_contactInfoModal) closeContactInfo();
+    memcpy(s_contactInfoPrefix, r->prefix, 6);
+
+    lv_obj_t *m = lv_obj_create(s_rootScreen);
+    s_contactInfoModal = m;
+    lv_obj_set_size(m, lv_disp_get_hor_res(NULL), lv_disp_get_ver_res(NULL));
+    lv_obj_align(m, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_clear_flag(m, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(m, lv_color_hex(0x0E285B), 0);
+    lv_obj_set_style_bg_opa(m, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(m, 0, 0);
+    lv_obj_set_style_radius(m, 0, 0);
+    lv_obj_set_style_pad_all(m, 4, 0);
+    lv_obj_set_style_pad_row(m, 4, 0);
+    lv_obj_set_flex_flow(m, LV_FLEX_FLOW_COLUMN);
+
+    char title[48];
+    snprintf(title, sizeof(title), "%s %s", contactTypeIcon(r->type), r->name[0] ? r->name : "?");
+    buildScreenHeader(m, title);
+
+    s_contactInfoBody = lv_obj_create(m);
+    lv_obj_set_width(s_contactInfoBody, lv_pct(100));
+    lv_obj_set_flex_grow(s_contactInfoBody, 1);
+    setupVScroll(s_contactInfoBody);
+    lv_obj_set_style_bg_opa(s_contactInfoBody, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(s_contactInfoBody, 0, 0);
+    lv_obj_set_style_pad_all(s_contactInfoBody, 2, 0);
+    s_contactsDetail = lv_label_create(s_contactInfoBody);
+    lv_obj_set_width(s_contactsDetail, lv_pct(100));
+    lv_obj_set_style_text_font(s_contactsDetail, emojiFont(&lv_font_montserrat_12), 0);
+    lv_obj_set_style_text_color(s_contactsDetail, lv_color_hex(0xD9E8FF), 0);
+    lv_label_set_long_mode(s_contactsDetail, LV_LABEL_LONG_WRAP);
+
+    lv_obj_t *btns = lv_obj_create(m);
+    lv_obj_remove_style_all(btns);
+    lv_obj_set_size(btns, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_column(btns, 6, 0);
+    lv_obj_set_flex_flow(btns, LV_FLEX_FLOW_ROW);
+    lv_obj_clear_flag(btns, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *act = contactsButton(btns, TR("Actions"), onContactInfoActionsPressed);
+    lv_obj_set_flex_grow(act, 1);
+    contactsButton(btns, TR("Back"), onContactInfoBackPressed);
+
+    lv_obj_t *hint = lv_label_create(m);
+    lv_obj_set_width(hint, lv_pct(100));
+    lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
+    lv_obj_set_style_text_color(hint, lv_color_hex(0xA7C7FF), 0);
+    lv_label_set_long_mode(hint, LV_LABEL_LONG_DOT);
+    lv_label_set_text_fmt(hint, TR("Enter=Actions  D=DM  P=Path  L=Locate  %s=Back"),
+                          modalCloseKeyLabel());
+#if UI_TOUCH_NAV_BAR
+    appendHeltecBottomNav(m, HELTEC_NAV_NODES);
+#endif
+    refreshContactsDetail();
+}
+
 static void onContactRowPressed(lv_event_t *e) {
     const int idx = (int)(intptr_t)lv_event_get_user_data(e);
-    if (idx == s_contactsSel) {
+    if (!s_contactsWide) {
+        contactsSelect(idx);
+        openContactInfo();
+    } else if (idx == s_contactsSel) {
         openContactActions();
     } else {
         contactsSelect(idx);
     }
 }
 
+static void onContactsServersPressed(lv_event_t *) { openServersModal(); }
+static void onContactsActionsPressed(lv_event_t *) { openContactActions(); }
+
 // ── Screen ───────────────────────────────────────────────────────────────────
 static void closeNodesModal() {
     if (s_pickMenuModal) closePickMenu();
+    // The screens opened over Contacts go with it.
+    closeContactInfo();
+    closeSrvAdmin();
+    closeLiveModal();
+    closeServersModal();
     // The map is opened from here and goes with it, so every path that
     // leaves Contacts (nav bar, Home, close) takes it down too.
     if (s_nodeLocateModal) closeNodeLocateModal();
@@ -456,6 +574,10 @@ static void openNodesModal() {
     if (s_nodesModal && !lvObjAlive(s_nodesModal)) closeNodesModal();
     if (!s_rootScreen || s_nodesModal) return;
     if (s_composeModal) closeComposePrompt();
+    // Opened from Contacts now; left over from before, they would sit under it.
+    closeSrvAdmin();
+    closeLiveModal();
+    closeServersModal();
     if (s_pickMenuModal) closePickMenu();
     closeChannelActionsModal();
     closeDmModal();
@@ -474,8 +596,9 @@ static void openNodesModal() {
 
     const int modalW = lv_disp_get_hor_res(NULL);
     const int modalH = lv_disp_get_ver_res(NULL);
+    s_contactsWide = modalW >= kContactsWideMin;
     const int contentW = modalW - 8;
-    const int leftW = (contentW * 52) / 100;
+    const int leftW = s_contactsWide ? (contentW * 52) / 100 : contentW;
     const int rightW = contentW - leftW - 7;
 
     s_nodesModal = lv_obj_create(s_rootScreen);
@@ -493,6 +616,13 @@ static void openNodesModal() {
                           LV_FLEX_ALIGN_START);
 
     s_contactsTitle = buildScreenHeader(s_nodesModal, TR("Contacts"));
+
+    char srvText[48];
+    snprintf(srvText, sizeof(srvText), "%s  %s", LV_SYMBOL_SHUFFLE, TR("Repeaters & rooms (S)"));
+    lv_obj_t *srvBtn = contactsButton(s_nodesModal, srvText, onContactsServersPressed);
+    lv_obj_set_width(srvBtn, lv_pct(100));
+    lv_obj_set_height(srvBtn, 22);
+    if (lv_obj_t *l = lv_obj_get_child(srvBtn, 0)) lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
 
     lv_obj_t *content = lv_obj_create(s_nodesModal);
     lv_obj_set_width(content, lv_pct(100));
@@ -518,6 +648,7 @@ static void openNodesModal() {
     lv_obj_set_style_bg_opa(s_contactsList, LV_OPA_70, LV_PART_SCROLLBAR);
     lv_obj_set_flex_flow(s_contactsList, LV_FLEX_FLOW_COLUMN);
 
+    if (s_contactsWide) {
     // A single rule between the panes, as on the DM screen.
     lv_obj_t *rule = lv_obj_create(content);
     lv_obj_remove_style_all(rule);
@@ -531,18 +662,24 @@ static void openNodesModal() {
     lv_obj_set_style_bg_opa(right, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(right, 0, 0);
     lv_obj_set_style_pad_all(right, 2, 0);
+    lv_obj_set_style_pad_row(right, 6, 0);
+    lv_obj_set_flex_flow(right, LV_FLEX_FLOW_COLUMN);
     s_contactsDetail = lv_label_create(right);
     lv_obj_set_width(s_contactsDetail, lv_pct(100));
     lv_obj_set_style_text_font(s_contactsDetail, emojiFont(&lv_font_montserrat_12), 0);
     lv_obj_set_style_text_color(s_contactsDetail, lv_color_hex(0xD9E8FF), 0);
     lv_label_set_long_mode(s_contactsDetail, LV_LABEL_LONG_WRAP);
+    contactsButton(right, TR("Actions"), onContactsActionsPressed);
+    }
 
     lv_obj_t *hint = lv_label_create(s_nodesModal);
     lv_obj_set_width(hint, lv_pct(100));
     lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(hint, lv_color_hex(0xA7C7FF), 0);
     lv_label_set_long_mode(hint, LV_LABEL_LONG_DOT);
-    lv_label_set_text_fmt(hint, TR("Enter=Actions  D=DM  L=Locate  M=Map  G=GPS  %s=Back"),
+    lv_label_set_text_fmt(hint,
+                          s_contactsWide ? TR("Enter=Actions  S=Repeaters  M=Map  G=GPS  %s=Back")
+                                         : TR("Enter=Open  S=Repeaters  M=Map  G=GPS  %s=Back"),
                           modalCloseKeyLabel());
 #if UI_TOUCH_NAV_BAR
     appendHeltecBottomNav(s_nodesModal, HELTEC_NAV_NODES);
@@ -555,9 +692,19 @@ static void openNodesModal() {
 // Keys while Contacts is up (under any menu it opened). True when taken.
 static bool handleNodesKey(int k) {
     if (!s_nodesModal) return false;
+    // The server list and Live sit over Contacts and take the keys.
+    if (s_serversModal || s_liveModal) return false;
     const ContactRow *r = selectedContactRow();
+    const bool info = s_contactInfoModal != nullptr;
     if (isModalCloseKey(k)) {
-        closeNodesModal();
+        if (info) closeContactInfo();
+        else closeNodesModal();
+    } else if (info && (k == KEY_SCROLL_UP || k == KEY_SCROLL_DN || k == KEY_PREV_CHAN ||
+                        k == KEY_NEXT_CHAN || k == KEY_PAGE_UP || k == KEY_PAGE_DN)) {
+        const bool up = k == KEY_SCROLL_UP || k == KEY_PREV_CHAN || k == KEY_PAGE_UP;
+        if (lvObjValid(s_contactInfoBody)) {
+            lv_obj_scroll_by_bounded(s_contactInfoBody, 0, up ? 40 : -40, LV_ANIM_OFF);
+        }
     } else if (k == KEY_SCROLL_UP) {
         contactsSelect(s_contactsSel - 1);
     } else if (k == KEY_SCROLL_DN) {
@@ -567,14 +714,17 @@ static bool handleNodesKey(int k) {
     } else if (k == KEY_NEXT_CHAN || k == KEY_PAGE_DN) {
         contactsSelect(s_contactsSel + kContactsPage);
     } else if (k == KEY_ENTER || k == KEY_ROLLER) {
-        openContactActions();
+        if (info || s_contactsWide) openContactActions();
+        else openContactInfo();
     } else if (k == 'h' || k == 'H') {
         closeNodesModal();
         openHomeDashboard();
-    } else if (k == 'm' || k == 'M') {
+    } else if (!info && (k == 'm' || k == 'M')) {
         openNodesMapModal();
-    } else if (k == 'g' || k == 'G') {
+    } else if (!info && (k == 'g' || k == 'G')) {
         openLocationMenu();
+    } else if (!info && (k == 's' || k == 'S')) {
+        openServersModal();
     } else if (r) {
         memcpy(s_contactActionPrefix, r->prefix, 6);
         switch (k) {

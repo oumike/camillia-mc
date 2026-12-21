@@ -724,6 +724,12 @@ static uint32_t s_chUtilRenderedSeq = 0;
 static uint32_t s_airUtilRenderedSeq = 0;
 
 static lv_obj_t *s_snrChartModal = nullptr;
+// Tools (32_tools.inc): the grid, and Discovery.
+static lv_obj_t *s_toolsModal = nullptr;
+static lv_obj_t *s_discoveryModal = nullptr;
+// A contact's own screen over Contacts (15_contacts.inc).
+static lv_obj_t *s_contactInfoModal = nullptr;
+static void closeContactInfo();
 static lv_obj_t *s_snrChart = nullptr;
 static lv_chart_series_t *s_snrSeries = nullptr;
 static lv_chart_series_t *s_rssiSeries = nullptr;
@@ -1498,9 +1504,13 @@ static void onChannelActionMutePressed(lv_event_t *e);
 static void onChannelActionSharePressed(lv_event_t *e);
 static void logLvglMemDiag(const char *tag);
 static void onHeltecBottomNavPressed(lv_event_t *e);
-// Closes whichever screen Tools opened is up (all of them are null-safe), and
-// Live too when `closeLive`. Defined after the last of them.
-static void closeToolScreens(bool closeLive);
+// Closes whichever tool is up (all of them are null-safe), and the Tools grid
+// too when `closeGrid`. Defined in 32_tools.inc.
+static void closeToolScreens(bool closeGrid);
+static void openToolsModal();
+static void refreshToolsScreens();
+static void toolsSampleTick();
+static bool handleToolsKey(int k);
 static void populateHeltecBottomNav(lv_obj_t *bar, int activeTarget);
 static void appendHeltecBottomNav(lv_obj_t *parent, int activeTarget);
 static void refreshLiveView(bool force = false);
@@ -1522,8 +1532,8 @@ static lv_obj_t *buildLockCarousel(lv_obj_t *overlay, int top, int height);
 static void      resetLockCarousel();
 static void      refreshLockCarouselPage();
 static void      serviceLockCarousel(uint32_t nowMs);
-static void openLiveToolsModal();
-static void closeLiveToolsModal();
+static void openServersModal();
+static void closeServersModal();
 static void openLiveFilterModal();
 static void closeLiveFilterModal();
 static void refreshLiveFilterHeader();
@@ -2288,7 +2298,7 @@ static void cfgShowGrid();
 // Slots and entry points the navigation, sleep and keyboard code names before
 // the files that define them (15_contacts, 10_cfg_channels, 31_repeater_room).
 static lv_obj_t *s_nodesModal = nullptr;
-static lv_obj_t *s_liveToolsModal = nullptr;
+static lv_obj_t *s_serversModal = nullptr;
 static lv_obj_t *s_channelActionsModal = nullptr;
 static void openNodesModal();
 static void closeNodesModal();

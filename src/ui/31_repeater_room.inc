@@ -307,7 +307,7 @@ static void openSrvAdmin(const uint8_t prefix[6]) {
     lv_label_set_text_fmt(hint, TR("Space=Command  R=Status  N=Neighbours  I=Log in  %s=Back"),
                           modalCloseKeyLabel());
 #if UI_TOUCH_NAV_BAR
-    appendHeltecBottomNav(s_srvAdminModal, HELTEC_NAV_TOOLS);
+    appendHeltecBottomNav(s_srvAdminModal, HELTEC_NAV_NODES);
 #endif
 
     srvRequestStatus();
@@ -350,10 +350,11 @@ static bool handleSrvAdminKey(int k) {
     return true;
 }
 
-// ── Tools and Live ───────────────────────────────────────────────────────────
-// Two lists of contacts, most recently heard first, sharing one builder. Tools
-// has a "Heard recently" row first, then the servers; Live (Heard recently)
-// has every contact, as the newest adverts.
+// ── Repeaters & rooms, and Live ──────────────────────────────────────────────
+// Two lists of contacts, most recently heard first, sharing one builder, both
+// opened over Contacts. Repeaters & rooms has a "Heard recently" row first,
+// then the servers; Live (Heard recently) has every contact, as the newest
+// adverts.
 struct SrvRow {
     uint8_t prefix[6];
     char name[32];
@@ -369,12 +370,12 @@ struct SrvList {
     SrvRow rows[kSrvListRows];
     int count;
     int sel;
-    bool liveRow;     // Tools: row 0 opens Live
+    bool liveRow;     // Repeaters & rooms: row 0 opens Live
     bool serversOnly;
     bool dirty;
     uint32_t sig;
 };
-static SrvList s_toolsList = {&s_liveToolsModal, nullptr, {}, 0, 0, true, true, true, 0};
+static SrvList s_serversList = {&s_serversModal, nullptr, {}, 0, 0, true, true, true, 0};
 static SrvList s_liveListView = {&s_liveModal, nullptr, {}, 0, 0, false, false, true, 0};
 
 static void srvListSnapshot(SrvList &L) {
@@ -435,7 +436,7 @@ static lv_obj_t *srvListAddRow(SrvList &L, int idx, const char *text, bool sel) 
 static void refreshSrvList(SrvList &L, bool force) {
     if (!*L.modal) return;
     if (!lvObjAlive(*L.modal) || !lvObjAlive(L.list)) {
-        if (&L == &s_toolsList) closeLiveToolsModal();
+        if (&L == &s_serversList) closeServersModal();
         else closeLiveModal();
         return;
     }
@@ -510,7 +511,7 @@ static void srvListActivate(SrvList &L, bool forceLogin) {
 }
 
 static void onSrvListRowPressed(lv_event_t *e) {
-    SrvList &L = lvObjValid(s_liveModal) ? s_liveListView : s_toolsList;
+    SrvList &L = lvObjValid(s_liveModal) ? s_liveListView : s_serversList;
     const int idx = (int)(intptr_t)lv_event_get_user_data(e);
     if (idx == L.sel) {
         srvListActivate(L, false);
@@ -570,7 +571,7 @@ static void openSrvList(SrvList &L, const char *title, const char *hint) {
     lv_label_set_long_mode(h, LV_LABEL_LONG_DOT);
     lv_label_set_text_fmt(h, hint, modalCloseKeyLabel());
 #if UI_TOUCH_NAV_BAR
-    appendHeltecBottomNav(m, HELTEC_NAV_TOOLS);
+    appendHeltecBottomNav(m, HELTEC_NAV_NODES);
 #endif
 
     L.sel = 0;
@@ -584,21 +585,15 @@ static void closeSrvList(SrvList &L) {
     L.list = nullptr;
 }
 
-static void openLiveToolsModal() {
-    openSrvList(s_toolsList, TR("Tools"), TR("Enter=Open  I=Log in  %s=Back"));
+static void openServersModal() {
+    openSrvList(s_serversList, TR("Repeaters & rooms"), TR("Enter=Open  I=Log in  %s=Back"));
 }
-static void closeLiveToolsModal() { closeSrvList(s_toolsList); }
+static void closeServersModal() { closeSrvList(s_serversList); }
 static void openLiveModal() {
     openSrvList(s_liveListView, TR("Heard recently"), TR("Enter=Message / Log in  %s=Back"));
 }
 static void closeLiveModal() {
     closeSrvList(s_liveListView);
-}
-
-// The screens Tools leads to.
-static void closeToolScreens(bool closeLive) {
-    closeSrvAdmin();
-    if (closeLive) closeLiveModal();
 }
 
 static bool handleSrvListKey(SrvList &L, int k) {
@@ -627,7 +622,7 @@ static bool handleSrvListKey(SrvList &L, int k) {
 static bool handleServerScreensKey(int k) {
     if (handleSrvAdminKey(k)) return true;
     if (handleSrvListKey(s_liveListView, k)) return true;
-    return handleSrvListKey(s_toolsList, k);
+    return handleSrvListKey(s_serversList, k);
 }
 
 // ── Mesh events ──────────────────────────────────────────────────────────────
@@ -646,7 +641,7 @@ static void mcHandleServerEvent(const McEvent &ev) {
                 break;
             }
             srvSessionSet(s_srvLoginPrefix, (ev.arg & 2) != 0);
-            s_toolsList.dirty = true;
+            s_serversList.dirty = true;
             s_liveListView.dirty = true;
             if (s_srvAdminModal && memcmp(s_srvPrefix, s_srvLoginPrefix, 6) == 0) {
                 srvRequestStatus();
@@ -678,7 +673,7 @@ static void mcHandleServerEvent(const McEvent &ev) {
         case McEvt::ContactChanged:
         case McEvt::ContactRemoved:
         case McEvt::PathChanged:
-            s_toolsList.dirty = true;
+            s_serversList.dirty = true;
             s_liveListView.dirty = true;
             s_srvDirty = true;
             break;
@@ -695,10 +690,10 @@ static void refreshServerScreens() {
     const uint32_t nowMin = millis() / 60000;
     if (nowMin != lastAgeTick) {
         lastAgeTick = nowMin;
-        s_toolsList.dirty = true;
+        s_serversList.dirty = true;
         s_liveListView.dirty = true;
     }
-    if (s_liveToolsModal) refreshSrvList(s_toolsList, false);
+    if (s_serversModal) refreshSrvList(s_serversList, false);
     if (s_liveModal) refreshSrvList(s_liveListView, false);
 }
 
@@ -716,7 +711,8 @@ static void mcScreensCloseAll() {
     closeNodesModal();
     closeCfgModal();
     closeLegendModal();
-    closeLiveToolsModal();
+    closeServersModal();
     closeLiveModal();
+    closeToolScreens(true);
     closeCfgActionMessageModal();
 }

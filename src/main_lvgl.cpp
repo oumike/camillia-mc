@@ -94,6 +94,7 @@ LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 #include "ui/25_time_touch.inc"
 #include "ui/26_header_channels.inc"
 #include "ui/31_repeater_room.inc"
+#include "ui/32_tools.inc"
 #include "ui/30_build_ui.inc"
 
 // True when nothing full-screen sits in front of the chat panel. Every modal

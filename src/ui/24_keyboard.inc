@@ -478,13 +478,15 @@ static void pumpKeyboardInput() {
         if (handlePickMenuKey(k)) continue;
         if (handleChannelActionsKey(k)) continue;
         // The repeater admin screen can sit over Contacts, so it goes first;
-        // DMs opened from Tools or Live sit over those, so they go after.
+        // DMs opened from the server list or Live sit over those, so they go
+        // after. Contacts opened from Discovery sits over Tools.
         if (s_srvAdminModal && handleServerScreensKey(k)) continue;
         if (handleNodesKey(k)) continue;
         if (handleDmKey(k)) continue;
         if (handleCfgKey(k)) continue;
         if (handleLegendKey(k)) continue;
         if (handleServerScreensKey(k)) continue;
+        if (handleToolsKey(k)) continue;
 
         if (handleChannelDropdownKey(k, navFromJk)) continue;
 
@@ -527,7 +529,7 @@ static void pumpKeyboardInput() {
         // C is chat and F is config, matching the buttons; H is Home (the
         // dashboard); A is Channel Actions; E sends an emoji.
         if (k == 'l' || k == 'L') {
-            openLiveToolsModal();
+            openToolsModal();
         } else if (k == 'a' || k == 'A') {
             openChannelActionsModal();
         } else if (k == 'd' || k == 'D') {

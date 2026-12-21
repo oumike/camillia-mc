@@ -229,13 +229,14 @@ static void openSysStatsModal() {
 
 static void onHeltecBottomNavPressed(lv_event_t *e) {
     int target = (int)(intptr_t)lv_event_get_user_data(e);
-    // The screens Tools opens carry this bar on every build, with no X of
-    // their own, so any cell has to take down whichever one it was tapped from
-    // before going anywhere -- left standing, it would sit under the
-    // destination and come back when that closed. Live is closed only by the
-    // cells that already did (Home, Chat), and, upright on the stack-layout
-    // boards, by Tools itself.
-    if (target != HELTEC_NAV_TOOLS) closeToolScreens(false);
+    // A tool tapped away from goes, grid and all, or it would sit under the
+    // destination and come back when that closed. The screens opened over
+    // Contacts (info, Repeaters & rooms, Live, admin) are the Nodes cell's.
+    if (target != HELTEC_NAV_TOOLS) closeToolScreens(true);
+    if (target != HELTEC_NAV_NODES) {
+        closeContactInfo();
+        closeSrvAdmin();
+    }
     switch (target) {
         case HELTEC_NAV_CFG:
             if (s_cfgModal) closeCfgModal();
@@ -246,32 +247,35 @@ static void onHeltecBottomNavPressed(lv_event_t *e) {
             else openDmModal();
             break;
         case HELTEC_NAV_NODES:
-            if (s_nodesModal) closeNodesModal();
-            else openNodesModal();
+            // From a screen over Contacts: back to Contacts.
+            if (s_nodesModal && (s_contactInfoModal || s_serversModal || s_liveModal ||
+                                 s_srvAdminModal)) {
+                closeContactInfo();
+                closeSrvAdmin();
+                closeLiveModal();
+                closeServersModal();
+            } else if (s_nodesModal) {
+                closeNodesModal();
+            } else {
+                openNodesModal();
+            }
             break;
         case HELTEC_NAV_LIVE:
-            if (s_liveToolsModal) closeLiveToolsModal();
+            if (s_serversModal) closeServersModal();
             else openLiveModal();
             break;
         case HELTEC_NAV_TOOLS:
-            // From one of its tools: back to the list. Upright, Live is one of
-            // them like any other; elsewhere it stays, as below.
+            // From one of the tools: back to the grid. Otherwise clear the
+            // screens this cell can be tapped from, whose key handlers run
+            // ahead of Tools', as openNavToolsShortcut() does.
             closeToolScreens(false);
-            // Clear the screens this cell can be tapped from before opening
-            // Tools, as openNavToolsShortcut() does for the keyboard route.
-            // Left standing, they stay under whatever tool is picked next, and
-            // their key handlers run ahead of every tool surface's in
-            // pumpKeyboardInput() and end in an unconditional continue — so
-            // Discovery opened this way from Nodes, DMs or Config showed its
-            // W/P/C/S hints while every one of those keys went to the screen
-            // underneath. Live stays: its handler sits below the tools', and
-            // backing out of a tool opened from Live is meant to land there.
             if (s_channelActionsModal) closeChannelActionsModal();
             if (s_legendModal) closeLegendModal();
             if (s_cfgModal) closeCfgModal();
             if (s_dmModal) closeDmModal();
             if (s_nodesModal) closeNodesModal();
-            openLiveToolsModal();
+            if (s_liveModal) closeLiveModal();
+            openToolsModal();
             break;
         case HELTEC_NAV_ACTIONS:
             if (s_channelActionsModal) closeChannelActionsModal();
@@ -299,8 +303,9 @@ static void onHeltecBottomNavPressed(lv_event_t *e) {
             if (s_cfgModal) closeCfgModal();
             if (s_dmModal) closeDmModal();
             if (s_nodesModal) closeNodesModal();
-            if (s_liveToolsModal) closeLiveToolsModal();
+            if (s_serversModal) closeServersModal();
             if (s_liveModal) closeLiveModal();
+            closeToolScreens(true);
             // The dashboard is a sibling of the chat screen rather than a modal
             // over it, so it survives the teardown above and has to be opened or
             // closed by name.
