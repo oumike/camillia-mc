@@ -18,10 +18,18 @@
 #include "mbedtls/md.h"
 #include "ota_signing_pubkey.h"
 #include "flash_layout.h"
+#include "ota_version.h"
 
 #ifndef APP_VERSION
 #define APP_VERSION "unknown"
 #endif
+
+// The version marker the signature covers (see ota_version.h). One literal,
+// so the bytes in flash are the marker, APP_VERSION and the newline back to
+// back. The install log prints it, which is also what keeps --gc-sections from
+// dropping it.
+static const char kOtaVersionMarker[] =
+    OTA_VERSION_MARKER APP_VERSION "\n";
 
 static volatile uint8_t g_otaChannel = OTA_CHANNEL_AUTO;
 
@@ -65,91 +73,6 @@ static void copyStringToBuf(char *dst, size_t dstLen, const char *src) {
     if (!src) src = "";
     strncpy(dst, src, dstLen - 1);
     dst[dstLen - 1] = '\0';
-}
-
-static int parseNextVersionNumber(const char *s, int &idx) {
-    if (!s) return -1;
-    while (s[idx] && !isdigit((unsigned char)s[idx])) idx++;
-    if (!s[idx]) return -1;
-
-    int val = 0;
-    while (isdigit((unsigned char)s[idx])) {
-        val = val * 10 + (s[idx] - '0');
-        idx++;
-    }
-    return val;
-}
-
-static bool isPrereleaseTag(const char *tag);
-
-// Compares the numeric components, then breaks a tie the SemVer way: a
-// prerelease sorts *below* the release it leads to, so v4.7.8-alpha.3 < v4.7.8.
-//
-// That tail matters to a device on the alpha channel. Without it the numeric
-// scan reads v4.7.8-alpha.3 as "4.7.8.3" and the finished v4.7.8 as "4.7.8.0",
-// making the stable release look older — so a tester who had run every alpha of
-// a version would be stranded on the last one and never offered the real thing.
-static int compareVersionTags(const char *a, const char *b) {
-    if (!a) a = "";
-    if (!b) b = "";
-    int ia = 0;
-    int ib = 0;
-
-    const bool aPre = isPrereleaseTag(a);
-    const bool bPre = isPrereleaseTag(b);
-    // Only the components before the '-' are the version proper; the digits
-    // inside "alpha.3" are the prerelease counter and are compared separately.
-    const char *aDash = strchr(a, '-');
-    const char *bDash = strchr(b, '-');
-    const int aLimit = aDash ? (int)(aDash - a) : (int)strlen(a);
-    const int bLimit = bDash ? (int)(bDash - b) : (int)strlen(b);
-
-    while (true) {
-        int va = (ia < aLimit) ? parseNextVersionNumber(a, ia) : -1;
-        int vb = (ib < bLimit) ? parseNextVersionNumber(b, ib) : -1;
-        if (va >= 0 && ia > aLimit) va = -1;   // ran past the '-'
-        if (vb >= 0 && ib > bLimit) vb = -1;
-
-        if (va < 0 && vb < 0) break;
-        if (va < 0) va = 0;
-        if (vb < 0) vb = 0;
-
-        if (va < vb) return -1;
-        if (va > vb) return 1;
-    }
-
-    // Same release numbers. A prerelease loses to the finished release.
-    if (aPre && !bPre) return -1;
-    if (!aPre && bPre) return 1;
-    if (!aPre && !bPre) return 0;
-
-    // Both prereleases of the same version: compare their counters
-    // ("alpha.3" vs "alpha.10") numerically, which is how release.sh numbers
-    // them. A tag with no digits after the dash counts as 0.
-    int ja = aDash ? (int)(aDash - a) + 1 : 0;
-    int jb = bDash ? (int)(bDash - b) + 1 : 0;
-    while (true) {
-        int va = aDash ? parseNextVersionNumber(a, ja) : -1;
-        int vb = bDash ? parseNextVersionNumber(b, jb) : -1;
-        if (va < 0 && vb < 0) return 0;
-        if (va < 0) va = 0;
-        if (vb < 0) vb = 0;
-        if (va < vb) return -1;
-        if (va > vb) return 1;
-    }
-}
-
-// A release tag is a prerelease when it carries a SemVer prerelease suffix,
-// i.e. anything after a '-' (e.g. "v3.1.2-alpha.1"). Devices must never
-// auto-update onto a prerelease — even when already running one — so these are
-// never treated as an available update. Old-style suffixes without a hyphen
-// (e.g. "v2.9.4a") are NOT prereleases and remain updatable.
-static bool isPrereleaseTag(const char *tag) {
-    if (!tag) return false;
-    for (const char *p = tag; *p; ++p) {
-        if (*p == '-') return true;
-    }
-    return false;
 }
 
 // The proxy relays GitHub's release API over plain HTTP, so the same tag_name
@@ -787,6 +710,7 @@ bool otaInstallLatestRelease(const char *tag,
     mbedtls_sha256_context sha;
     mbedtls_sha256_init(&sha);
     mbedtls_sha256_starts(&sha, 0);   // 0 = SHA-256
+    OtaVersionScan versionScan;
 
     constexpr size_t kChunkSize = 1024;
     constexpr uint32_t kDownloadStallTimeoutMs = 15000;
@@ -832,6 +756,7 @@ bool otaInstallLatestRelease(const char *tag,
             return setErr(errOut, errLen, "OTA write failed");
         }
         mbedtls_sha256_update(&sha, chunk, (size_t)n);
+        versionScan.feed(chunk, (size_t)n);
 
         written += wr;
         lastProgressMs = millis();
@@ -857,6 +782,31 @@ bool otaInstallLatestRelease(const char *tag,
         Update.abort();
         http.end();
         return setErr(errOut, errLen, "OTA signature verification failed");
+    }
+
+    // The signature says the image is ours, not which release it is: the tag
+    // and the image both came over plain HTTP. Read the version the signed
+    // bytes carry and refuse anything but the tag asked for, and anything the
+    // check would not have offered, so an older signed release can't be
+    // replayed onto the device.
+    if (!versionScan.found()) {
+        Update.abort();
+        http.end();
+        return setErr(errOut, errLen, "OTA image has no version");
+    }
+    Serial.printf("[ota] image version %s (tag %s), running %s",
+                  versionScan.version(), tagBuf, kOtaVersionMarker);
+    if (strcmp(versionScan.version(), tagBuf) != 0) {
+        Update.abort();
+        http.end();
+        return setErr(errOut, errLen, "OTA image version does not match release");
+    }
+    const bool alphaChannel = otaResolveChannel(g_otaChannel) == OTA_CHANNEL_ALPHA;
+    if (!otaInstallVersionAllowed(APP_VERSION, versionScan.version(), alphaChannel,
+                                  kTreatLatestAsUpdateForTesting)) {
+        Update.abort();
+        http.end();
+        return setErr(errOut, errLen, "Refusing to install an older release");
     }
 
     if (!Update.end()) {

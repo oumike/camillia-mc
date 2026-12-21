@@ -65,8 +65,9 @@ bool otaCheckLatestRelease(OtaCheckResult &out);
 extern const char kOtaErrNeedsUsbInstall[];
 
 // Downloads tag's OTA image (the latest release when tag is null or empty),
-// checks its ECDSA signature against the key built into this firmware, and
-// makes it the next boot partition. The caller restarts. Blocks for the whole
+// checks its ECDSA signature against the key built into this firmware, checks
+// the version the signed image carries is the tag and one the release check
+// would offer (never an older release), and makes it the next boot partition. The caller restarts. Blocks for the whole
 // download.
 bool otaInstallLatestRelease(const char *tag,
                              char *errOut,

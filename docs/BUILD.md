@@ -108,7 +108,11 @@ at the repo root. Assets per board:
 `http://ota.camillia.sumat.org/mc-firmware/latest` (or `latest-alpha`), and
 installs `/mc-firmware/<tag>/camillia-mc-<board>-<tag>-ota.bin` once its `.sig`
 verifies against the key built into the firmware. Plain HTTP is enough: the
-signature, not the transport, is what makes an image trusted. The proxy relays
+signature, not the transport, is what makes an image trusted. Each image also
+carries a `CMC-APP-VERSION:<tag>` marker under that signature; the device
+refuses an image whose marker is not the tag it asked for, or is older than
+what it runs (bar a deliberate switch between the stable and alpha tracks), so
+an older signed release can't be replayed onto it. The proxy relays
 GitHub's `releases/latest` and `releases` JSON (with `tag_name` and
 `prerelease`) and the release assets. A firmware installed by bmorcelli's
 Launcher does not update itself, because the other OTA slot belongs to
