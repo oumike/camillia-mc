@@ -19,6 +19,7 @@
 #include "mc/mc_prefs.h"
 #include "mc/mc_radio.h"
 #include "mc/mc_store.h"
+#include "mc/mc_tools_util.h"
 
 // The companion link's feed (mc_companion). Every call runs on loopTask under
 // the mesh lock, after the UI's own event for the same thing is posted.
@@ -40,6 +41,15 @@ class McCompanionSink {
   virtual void onContactDeleted(const uint8_t* pub_key) = 0;
   // resp is the server's answer (null when the login timed out).
   virtual void onLoginResult(const uint8_t* pub_key, bool ok, const uint8_t* resp, uint8_t len) = 0;
+};
+
+// The radio's counters, for the Tools screens. Airtime is cumulative ms.
+struct McRadioStats {
+  uint32_t txAirMs, rxAirMs;
+  uint32_t pktsRecv, pktsSent, recvErrors;
+  uint32_t sentFlood, sentDirect, recvFlood, recvDirect;
+  int16_t noiseFloor;
+  float lastRssi, lastSnr;
 };
 
 // What sendDirectText() sent, for a caller that has to report it (the phone).
@@ -162,6 +172,16 @@ class McMesh : public BaseChatMesh {
   // stops saving anything more; the caller erases NVS and reboots.
   void factoryErase();
 
+  // --- Tools ---
+  void radioStats(McRadioStats& out);
+  // Sends a zero-hop node discover request (as stock companion's UI) and
+  // forgets the last one's replies. Replies are kept, strongest first.
+  bool startDiscovery();
+  int discoveredCount();
+  bool discoveredAt(int idx, McDiscovered& out);
+  // Bumps on every startDiscovery() and every reply taken.
+  uint32_t discoverySeq();
+
   // --- Companion link (mc_companion) ---
   // One sink at a time; null detaches it.
   void setCompanionSink(McCompanionSink* sink);
@@ -221,6 +241,7 @@ class McMesh : public BaseChatMesh {
   uint8_t onContactRequest(const ContactInfo& contact, uint32_t sender_timestamp, const uint8_t* data, uint8_t len, uint8_t* reply) override;
   void onContactResponse(const ContactInfo& contact, const uint8_t* data, uint8_t len) override;
   int getBlobByKey(const uint8_t key[], int key_len, uint8_t dest_buf[]) override;
+  void onControlDataRecv(mesh::Packet* packet) override;
   bool putBlobByKey(const uint8_t key[], int key_len, const uint8_t src_buf[], int len) override;
 
  private:
@@ -281,6 +302,11 @@ class McMesh : public BaseChatMesh {
   static constexpr int kAdvertBlobs = 32;
   AdvertBlob* blobs_ = nullptr;
   uint32_t blob_stamp_ = 0;
+  static constexpr int kDiscoverMax = 16;
+  McDiscovered discovered_[kDiscoverMax] = {};
+  int discovered_count_ = 0;
+  uint32_t discover_tag_ = 0;
+  uint32_t discover_seq_ = 0;
 };
 
 extern McMesh& the_mesh;

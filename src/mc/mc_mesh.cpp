@@ -1139,3 +1139,62 @@ static McMesh& makeTheMesh() {
                            *new StaticPoolPacketManager(16), tables);
 }
 McMesh& the_mesh = makeTheMesh();
+
+// --- Tools ---------------------------------------------------------------
+
+void McMesh::radioStats(McRadioStats& out) {
+  Lock lock(mu_);
+  out.txAirMs = getTotalAirTime();
+  out.rxAirMs = getReceiveAirTime();
+  out.pktsRecv = radio_driver.getPacketsRecv();
+  out.pktsSent = radio_driver.getPacketsSent();
+  out.recvErrors = radio_driver.getPacketsRecvErrors();
+  out.sentFlood = getNumSentFlood();
+  out.sentDirect = getNumSentDirect();
+  out.recvFlood = getNumRecvFlood();
+  out.recvDirect = getNumRecvDirect();
+  out.noiseFloor = (int16_t)radio_driver.getNoiseFloor();
+  out.lastRssi = radio_driver.getLastRSSI();
+  out.lastSnr = radio_driver.getLastSNR();
+}
+
+bool McMesh::startDiscovery() {
+  Lock lock(mu_);
+  uint32_t tag = 0;
+  while (tag == 0) getRNG()->random((uint8_t*)&tag, sizeof(tag));
+  uint8_t req[kMcDiscoverReqLen];
+  mcBuildDiscoverReq(tag, req);
+  mesh::Packet* pkt = createControlData(req, sizeof(req));
+  if (!pkt) return false;
+  discover_tag_ = tag;
+  discovered_count_ = 0;
+  discover_seq_++;
+  sendZeroHop(pkt);
+  return true;
+}
+
+int McMesh::discoveredCount() {
+  Lock lock(mu_);
+  return discovered_count_;
+}
+
+bool McMesh::discoveredAt(int idx, McDiscovered& out) {
+  Lock lock(mu_);
+  if (idx < 0 || idx >= discovered_count_) return false;
+  out = discovered_[idx];
+  return true;
+}
+
+uint32_t McMesh::discoverySeq() {
+  Lock lock(mu_);
+  return discover_seq_;
+}
+
+void McMesh::onControlDataRecv(mesh::Packet* packet) {
+  McDiscovered d;
+  if (!mcParseDiscoverResp(packet->payload, packet->payload_len, discover_tag_, packet->_snr, d)) {
+    return;
+  }
+  discovered_count_ = mcDiscoverMerge(discovered_, discovered_count_, kDiscoverMax, d);
+  discover_seq_++;
+}
