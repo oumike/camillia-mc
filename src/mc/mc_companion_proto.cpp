@@ -170,6 +170,8 @@ size_t mccEncodeDeviceInfo(const MccDeviceInfo& d, uint8_t* out) {
   i += 40;
   putStrField(out + i, 20, d.version);
   i += 20;
+  out[i++] = d.client_repeat;
+  out[i++] = d.path_hash_mode;
   return i;
 }
 

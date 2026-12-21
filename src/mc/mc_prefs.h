@@ -6,6 +6,8 @@
 
 #include <stdint.h>
 
+#include "mc/mc_opts.h"
+
 struct McPrefs {
   char node_name[32];
   float freq;
@@ -24,6 +26,8 @@ struct McPrefs {
   // 6-digit BLE pairing PIN; 0 = not chosen yet (the companion picks a random
   // one on first use and saves it).
   uint32_t ble_pin;
+  // Contacts, telemetry and advanced mesh options (stock NodePrefs).
+  McMeshOpts opts;
 };
 
 // Defaults come from the env's LORA_* flags; default_name when none is saved.

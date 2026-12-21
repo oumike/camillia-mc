@@ -36,6 +36,7 @@ enum : uint8_t {
   MCC_CMD_IMPORT_CONTACT = 18,
   MCC_CMD_REBOOT = 19,
   MCC_CMD_GET_BATT_AND_STORAGE = 20,
+  MCC_CMD_SET_TUNING_PARAMS = 21,
   MCC_CMD_DEVICE_QUERY = 22,
   MCC_CMD_EXPORT_PRIVATE_KEY = 23,
   MCC_CMD_IMPORT_PRIVATE_KEY = 24,
@@ -49,6 +50,13 @@ enum : uint8_t {
   MCC_CMD_SET_OTHER_PARAMS = 38,
   MCC_CMD_GET_CUSTOM_VARS = 40,
   MCC_CMD_GET_TUNING_PARAMS = 43,
+  MCC_CMD_SET_FLOOD_SCOPE = 54,
+  MCC_CMD_SET_AUTOADD_CONFIG = 58,
+  MCC_CMD_GET_AUTOADD_CONFIG = 59,
+  MCC_CMD_GET_ALLOWED_REPEAT_FREQ = 60,
+  MCC_CMD_SET_PATH_HASH_MODE = 61,
+  MCC_CMD_SET_DEFAULT_FLOOD_SCOPE = 63,
+  MCC_CMD_GET_DEFAULT_FLOOD_SCOPE = 64,
 };
 
 enum : uint8_t {
@@ -72,6 +80,9 @@ enum : uint8_t {
   MCC_RESP_CHANNEL_INFO = 18,
   MCC_RESP_CUSTOM_VARS = 21,
   MCC_RESP_TUNING_PARAMS = 23,
+  MCC_RESP_AUTOADD_CONFIG = 25,
+  MCC_RESP_ALLOWED_REPEAT_FREQ = 26,
+  MCC_RESP_DEFAULT_FLOOD_SCOPE = 28,
 
   MCC_PUSH_ADVERT = 0x80,
   MCC_PUSH_PATH_UPDATED = 0x81,
@@ -146,6 +157,8 @@ struct MccDeviceInfo {
   const char* build_date;     // up to 11 chars
   const char* manufacturer;   // up to 39
   const char* version;        // up to 19
+  uint8_t client_repeat;      // v9+
+  uint8_t path_hash_mode;     // v10+
 };
 size_t mccEncodeDeviceInfo(const MccDeviceInfo& d, uint8_t* out);
 

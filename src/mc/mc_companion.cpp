@@ -35,8 +35,9 @@ constexpr uint8_t kPhoneChannels = 10;
 constexpr size_t kBleMinFreeHeap = 50 * 1024;
 constexpr size_t kBleMinBlock = 20 * 1024;
 // Stock companion firmware's reply to DEVICE_QUERY says which frames it
-// understands; 8 covers v3 message frames and the channel commands.
-constexpr uint8_t kFirmwareVerCode = 8;
+// understands; 10 (upstream 1.14) adds client repeat, path hash mode, flood
+// scope and auto-add config.
+constexpr uint8_t kFirmwareVerCode = 10;
 
 void putU32(uint8_t* p, uint32_t v) { memcpy(p, &v, 4); }
 uint32_t getU32(const uint8_t* p) {
@@ -88,7 +89,7 @@ class Companion : public McCompanionSink {
                     const uint8_t* extra, uint8_t extra_len, const char* text) override;
   void onChannelMsg(uint8_t idx, const mesh::Packet* pkt, uint32_t ts, const char* text) override;
   void onAcked(uint32_t seq) override;
-  void onAdvert(const ContactInfo& c, bool is_new) override;
+  void onAdvert(const ContactInfo& c, bool is_new, bool stored) override;
   void onPathUpdated(const ContactInfo& c) override;
   void onContactDeleted(const uint8_t* pub_key) override;
   void onLoginResult(const uint8_t* pub_key, bool ok, const uint8_t* resp, uint8_t len) override;
@@ -281,7 +282,15 @@ void Companion::onAcked(uint32_t seq) {
   pushAll(b, sizeof b);
 }
 
-void Companion::onAdvert(const ContactInfo& c, bool) { pushKey(MCC_PUSH_ADVERT, c.id.pub_key); }
+// As stock: a node not added to contacts goes to the app in full, so it can
+// offer to add it; a known one is pushed by key.
+void Companion::onAdvert(const ContactInfo& c, bool, bool stored) {
+  if (stored) return pushKey(MCC_PUSH_ADVERT, c.id.pub_key);
+  MccContact m;
+  toMcc(c, m);
+  uint8_t b[MCC_MAX_FRAME];
+  pushAll(b, mccEncodeContact(MCC_PUSH_NEW_ADVERT, m, b));
+}
 
 void Companion::onPathUpdated(const ContactInfo& c) { pushKey(MCC_PUSH_PATH_UPDATED, c.id.pub_key); }
 
@@ -330,6 +339,11 @@ void Companion::sendSelfInfo() {
   s.lat = lat;
   s.lon = lon;
   s.advert_loc_policy = mesh_->shareLocation() ? 1 : 0;
+  McMeshOpts mo;
+  mesh_->meshOpts(mo);
+  s.multi_acks = mo.multi_acks;
+  s.telemetry = (uint8_t)((mo.telem_env << 4) | (mo.telem_loc << 2) | mo.telem_base);
+  s.manual_add = mo.manual_add;
   s.freq_khz = (uint32_t)(rp.freq * 1000.0f + 0.5f);
   s.bw_hz = (uint32_t)(rp.bw * 1000.0f + 0.5f);
   s.sf = rp.sf;
@@ -476,6 +490,10 @@ void Companion::handle(BaseSerialInterface* from, const uint8_t* f, size_t len) 
       d.build_date = __DATE__;
       d.manufacturer = "LilyGo T-Deck (Camillia)";
       d.version = APP_VERSION;
+      McMeshOpts mo;
+      mesh_->meshOpts(mo);
+      d.client_repeat = mo.client_repeat ? 1 : 0;
+      d.path_hash_mode = mo.path_hash_mode;
       return reply(o, mccEncodeDeviceInfo(d, o));
     }
 
@@ -533,7 +551,17 @@ void Companion::handle(BaseSerialInterface* from, const uint8_t* f, size_t len) 
       p.bw = getU32(f + 5) / 1000.0f;
       p.sf = f[9];
       p.cr = f[10];
-      return mesh_->setRadio(p) ? replyOk() : replyErr(MCC_ERR_ILLEGAL_ARG);
+      // As stock: an app that sends no repeat byte turns repeat off.
+      const bool repeat = len > 11 && f[11] != 0;
+      if (repeat && !mcRepeatFreqAllowed(getU32(f + 1))) return replyErr(MCC_ERR_ILLEGAL_ARG);
+      if (!mesh_->setRadio(p)) return replyErr(MCC_ERR_ILLEGAL_ARG);
+      McMeshOpts mo;
+      mesh_->meshOpts(mo);
+      if (mo.client_repeat != repeat) {
+        mo.client_repeat = repeat;
+        mesh_->setMeshOptsRaw(mo);
+      }
+      return replyOk();
     }
 
     case MCC_CMD_SET_RADIO_TX_POWER: {
@@ -553,9 +581,8 @@ void Companion::handle(BaseSerialInterface* from, const uint8_t* f, size_t len) 
       const int32_t lat = (int32_t)getU32(f + 1), lon = (int32_t)getU32(f + 5);
       if (lat < -90000000 || lat > 90000000 || lon < -180000000 || lon > 180000000)
         return replyErr(MCC_ERR_ILLEGAL_ARG);
-      // A GPS fix replaces this within seconds; without one it stays.
-      mesh_->setSelfPosition(lat, lon);
-      return replyOk();
+      // Saved as the manual position; a GPS fix takes precedence over it.
+      return mesh_->setManualPosition(lat, lon) ? replyOk() : replyErr(MCC_ERR_ILLEGAL_ARG);
     }
 
     case MCC_CMD_REMOVE_CONTACT:
@@ -654,20 +681,113 @@ void Companion::handle(BaseSerialInterface* from, const uint8_t* f, size_t len) 
       if (len < 5) return replyErr(MCC_ERR_ILLEGAL_ARG);
       return setPin(getU32(f + 1)) ? replyOk() : replyErr(MCC_ERR_ILLEGAL_ARG);
 
-    case MCC_CMD_SET_OTHER_PARAMS:
-      // Telemetry modes, manual-add and multi-ACK: not offered; accepted so
-      // the app's settings screen saves.
+    case MCC_CMD_SET_OTHER_PARAMS: {
+      if (len < 2) return replyErr(MCC_ERR_ILLEGAL_ARG);
+      McMeshOpts mo;
+      mesh_->meshOpts(mo);
+      mo.manual_add = f[1] & 1;
+      if (len >= 3) {
+        mo.telem_base = f[2] & 0x03;
+        mo.telem_loc = (f[2] >> 2) & 0x03;
+        mo.telem_env = (f[2] >> 4) & 0x03;
+      }
+      if (len >= 5) mo.multi_acks = f[4] > kMcMultiAcksMax ? kMcMultiAcksMax : f[4];
+      if (!mesh_->setMeshOptsRaw(mo)) return replyErr(MCC_ERR_ILLEGAL_ARG);
+      if (len >= 4) mesh_->setShareLocation(f[3] != 0);
       return replyOk();
+    }
+
+    case MCC_CMD_SET_TUNING_PARAMS: {
+      if (len < 9) return replyErr(MCC_ERR_ILLEGAL_ARG);
+      McMeshOpts mo;
+      mesh_->meshOpts(mo);
+      mo.rx_delay_base = getU32(f + 1) / 1000.0f;
+      mo.airtime_factor = getU32(f + 5) / 1000.0f;
+      return mesh_->setMeshOptsRaw(mo) ? replyOk() : replyErr(MCC_ERR_ILLEGAL_ARG);
+    }
+
+    case MCC_CMD_SET_FLOOD_SCOPE:
+      if (len < 2 || f[1] != 0) return replyErr(MCC_ERR_UNSUPPORTED);
+      mesh_->setSendScope(len >= 18 ? f + 2 : nullptr);
+      return replyOk();
+
+    case MCC_CMD_SET_AUTOADD_CONFIG: {
+      if (len < 2) return replyErr(MCC_ERR_ILLEGAL_ARG);
+      McMeshOpts mo;
+      mesh_->meshOpts(mo);
+      mo.autoadd_config = f[1] & 0x1F;
+      if (len >= 3) mo.autoadd_max_hops = f[2] > kMcAutoAddHopsMax ? kMcAutoAddHopsMax : f[2];
+      return mesh_->setMeshOptsRaw(mo) ? replyOk() : replyErr(MCC_ERR_ILLEGAL_ARG);
+    }
+
+    case MCC_CMD_GET_AUTOADD_CONFIG: {
+      McMeshOpts mo;
+      mesh_->meshOpts(mo);
+      o[0] = MCC_RESP_AUTOADD_CONFIG;
+      o[1] = mo.autoadd_config;
+      o[2] = mo.autoadd_max_hops;
+      return reply(o, 3);
+    }
+
+    case MCC_CMD_GET_ALLOWED_REPEAT_FREQ: {
+      size_t i = 0;
+      o[i++] = MCC_RESP_ALLOWED_REPEAT_FREQ;
+      for (int k = 0; k < kMcRepeatFreqCount && i + 8 <= MCC_MAX_FRAME; k++) {
+        putU32(o + i, kMcRepeatFreqs[k].lo_khz);
+        putU32(o + i + 4, kMcRepeatFreqs[k].hi_khz);
+        i += 8;
+      }
+      return reply(o, i);
+    }
+
+    case MCC_CMD_SET_PATH_HASH_MODE: {
+      if (len < 3 || f[1] != 0 || f[2] > kMcPathHashModeMax) return replyErr(MCC_ERR_ILLEGAL_ARG);
+      McMeshOpts mo;
+      mesh_->meshOpts(mo);
+      mo.path_hash_mode = f[2];
+      return mesh_->setMeshOptsRaw(mo) ? replyOk() : replyErr(MCC_ERR_ILLEGAL_ARG);
+    }
+
+    case MCC_CMD_SET_DEFAULT_FLOOD_SCOPE: {
+      McMeshOpts mo;
+      mesh_->meshOpts(mo);
+      if (len >= 1 + 31 + 16) {
+        const void* nul = memchr(f + 1, 0, 31);
+        const size_t n = nul ? (const uint8_t*)nul - (f + 1) : 31;
+        if (n == 0 || n > kMcScopeNameMax) return replyErr(MCC_ERR_ILLEGAL_ARG);
+        memset(mo.scope_name, 0, sizeof mo.scope_name);
+        memcpy(mo.scope_name, f + 1, n);
+        memcpy(mo.scope_key, f + 32, 16);
+      } else {
+        memset(mo.scope_name, 0, sizeof mo.scope_name);
+        memset(mo.scope_key, 0, sizeof mo.scope_key);
+      }
+      return mesh_->setMeshOptsRaw(mo) ? replyOk() : replyErr(MCC_ERR_ILLEGAL_ARG);
+    }
+
+    case MCC_CMD_GET_DEFAULT_FLOOD_SCOPE: {
+      McMeshOpts mo;
+      mesh_->meshOpts(mo);
+      o[0] = MCC_RESP_DEFAULT_FLOOD_SCOPE;
+      if (!mo.scope_name[0]) return reply(o, 1);
+      memcpy(o + 1, mo.scope_name, 31);
+      memcpy(o + 32, mo.scope_key, 16);
+      return reply(o, 48);
+    }
 
     case MCC_CMD_GET_CUSTOM_VARS:
       o[0] = MCC_RESP_CUSTOM_VARS;
       return reply(o, 1);
 
     case MCC_CMD_GET_TUNING_PARAMS:
+    {
+      McMeshOpts mo;
+      mesh_->meshOpts(mo);
       o[0] = MCC_RESP_TUNING_PARAMS;
-      putU32(o + 1, 0);     // rx delay base x1000
-      putU32(o + 5, 1000);  // airtime factor x1000
+      putU32(o + 1, (uint32_t)(mo.rx_delay_base * 1000.0f + 0.5f));
+      putU32(o + 5, (uint32_t)(mo.airtime_factor * 1000.0f + 0.5f));
       return reply(o, 9);
+    }
 
     default:
       return replyErr(MCC_ERR_UNSUPPORTED);

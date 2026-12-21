@@ -9,6 +9,7 @@
 
 #include <Mesh.h>
 #include <helpers/BaseChatMesh.h>
+#include <helpers/TransportKeyStore.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
@@ -32,7 +33,8 @@ class McCompanionSink {
   virtual void onChannelMsg(uint8_t idx, const mesh::Packet* pkt, uint32_t ts, const char* text) = 0;
   // A DM in the store (by McMsg::seq) was ACKed.
   virtual void onAcked(uint32_t seq) = 0;
-  virtual void onAdvert(const ContactInfo& c, bool is_new) = 0;
+  // stored is false for an advert not added to contacts (the heard list).
+  virtual void onAdvert(const ContactInfo& c, bool is_new, bool stored) = 0;
   virtual void onPathUpdated(const ContactInfo& c) = 0;
   // A contact pushed out to make room for a new one.
   virtual void onContactDeleted(const uint8_t* pub_key) = 0;
@@ -110,7 +112,11 @@ class McMesh : public BaseChatMesh {
   // Our own position, degrees x 1e6 as in adverts; 0/0 clears it. Fed from
   // the GPS by loop(); kept in RAM only, so a reboot starts without one.
   void setSelfPosition(int32_t lat_e6, int32_t lon_e6);
+  // The GPS position when there is one, else the saved manual position
+  // (McMeshOpts::manual_lat/lon); false when neither is set.
   bool selfPosition(int32_t& lat_e6, int32_t& lon_e6);
+  // The saved manual position; 0/0 clears it. Saved.
+  bool setManualPosition(int32_t lat_e6, int32_t lon_e6);
   // Whether sendAdvert() carries the self position (default off). Saved.
   bool shareLocation();
   bool setShareLocation(bool on);
@@ -124,6 +130,27 @@ class McMesh : public BaseChatMesh {
   // then saves and retunes the radio at once.
   void radioParams(McRadioParams& out);
   bool setRadio(const McRadioParams& p);
+  // Contacts, telemetry and advanced options (McMeshOpts). setMeshOpts()
+  // refuses anything mcOptsValid() does not take, or client repeat on a
+  // frequency stock does not allow it on; else saves and applies at once.
+  // It derives scope_key from scope_name; setMeshOptsRaw() keeps the key it
+  // is given (the phone app sends name and key).
+  void meshOpts(McMeshOpts& out);
+  bool setMeshOpts(const McMeshOpts& in);
+  bool setMeshOptsRaw(const McMeshOpts& in);
+  // Whether the radio's frequency is one where client repeat is allowed.
+  bool repeatAllowedHere();
+  // The phone's per-session flood scope override (RAM); null clears it.
+  void setSendScope(const uint8_t* key16);
+  // Nodes heard whose adverts were not added to contacts (auto-add off for
+  // their type, too many hops, or the table full), newest first. RAM only.
+  int heardCount();
+  bool heardAt(int idx, ContactInfo& out);
+  // Adds a heard node to contacts; false when gone or the table is full.
+  bool addHeard(const uint8_t pub_prefix[6]);
+  // Sets a contact's flags byte (bit 0 favourite, bits 1..3 the telemetry
+  // permissions MC_TELEM_PERM_* << 1). Saved.
+  bool setContactFlags(const uint8_t pub_prefix[6], uint8_t flags);
   // Our advert name: 1..31 bytes, saved, carried by the next advert.
   bool setNodeName(const char* name);
   // The private key as mc_datastore stores it (64 or 96 bytes); 0 on failure.
@@ -169,7 +196,16 @@ class McMesh : public BaseChatMesh {
   static McThreadKey channelKey(uint8_t idx);
 
  protected:
-  bool shouldOverwriteWhenFull() const override { return true; }
+  bool shouldOverwriteWhenFull() const override;
+  bool isAutoAddEnabled() const override;
+  bool shouldAutoAddContactType(uint8_t type) const override;
+  uint8_t getAutoAddMaxHops() const override;
+  float getAirtimeBudgetFactor() const override;
+  int calcRxDelay(float score, uint32_t air_time) const override;
+  uint8_t getExtraAckTransmitCount() const override;
+  bool allowPacketForward(const mesh::Packet* packet) override;
+  void sendFloodScoped(const ContactInfo& recipient, mesh::Packet* pkt, uint32_t delay_millis = 0) override;
+  void sendFloodScoped(const mesh::GroupChannel& channel, mesh::Packet* pkt, uint32_t delay_millis = 0) override;
   void onContactOverwrite(const uint8_t* pub_key) override;
   void onDiscoveredContact(ContactInfo& contact, bool is_new, uint8_t path_len, const uint8_t* path) override;
   ContactInfo* processAck(const uint8_t* data) override;
@@ -200,6 +236,10 @@ class McMesh : public BaseChatMesh {
   void resendDue();
   void saveHistory(bool force);
   void applyRadio();
+  bool applyOpts(const McMeshOpts& in);
+  void sendFloodWithKey(const uint8_t* key16, mesh::Packet* pkt, uint32_t delay_millis);
+  void heardRemember(const ContactInfo& c);
+  void heardForget(const uint8_t* pub_key);
   int configuredChannelIdx(const mesh::GroupChannel& ch);
   bool startServerRequest(const uint8_t pub_prefix[6], McReq kind, const uint8_t* data, uint8_t len);
   void expireServerWaits();
@@ -226,6 +266,10 @@ class McMesh : public BaseChatMesh {
   int32_t self_lat_ = 0;   // degrees x 1e6; 0/0 = no position
   int32_t self_lon_ = 0;
   McCompanionSink* sink_ = nullptr;
+  uint8_t send_scope_[16] = {};   // phone's override; zero = none
+  static constexpr int kHeardMax = 16;
+  ContactInfo* heard_ = nullptr;  // PSRAM, kHeardMax, newest first
+  int heard_count_ = 0;
   // The last raw advert of recently heard contacts (RAM, PSRAM), for contact
   // export / share. Oldest entry replaced first.
   struct AdvertBlob {

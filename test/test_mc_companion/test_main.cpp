@@ -183,6 +183,24 @@ static void test_send_table_retry_and_ack() {
   TEST_ASSERT_TRUE(t.findRetry(p, 1000, h, 2000)->acked);
 }
 
+static void test_device_info_v10_tail() {
+  MccDeviceInfo d = {};
+  d.ver_code = 10;
+  d.max_contacts = 100;
+  d.max_channels = 8;
+  d.build_date = "1 Jan 2027";
+  d.manufacturer = "LilyGo";
+  d.version = "v1";
+  d.client_repeat = 1;
+  d.path_hash_mode = 2;
+  uint8_t out[MCC_MAX_FRAME];
+  const size_t n = mccEncodeDeviceInfo(d, out);
+  TEST_ASSERT_EQUAL(1 + 1 + 1 + 1 + 4 + 12 + 40 + 20 + 2, n);
+  TEST_ASSERT_EQUAL_UINT8(10, out[1]);
+  TEST_ASSERT_EQUAL_UINT8(1, out[n - 2]);
+  TEST_ASSERT_EQUAL_UINT8(2, out[n - 1]);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_contact_roundtrip);
@@ -195,5 +213,6 @@ int main(int, char**) {
   RUN_TEST(test_pin_rules);
   RUN_TEST(test_offline_queue_evicts_channel_first);
   RUN_TEST(test_send_table_retry_and_ack);
+  RUN_TEST(test_device_info_v10_tail);
   return UNITY_END();
 }

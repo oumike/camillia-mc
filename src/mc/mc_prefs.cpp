@@ -24,6 +24,7 @@ void mcPrefsLoad(McPrefs& out, const char* default_name) {
   out.ble_on = false;
   out.usb_companion = false;
   out.ble_pin = 0;
+  mcOptsDefaults(out.opts);
 
   Preferences p;
   if (!p.begin("cmc", true)) return;
@@ -39,6 +40,24 @@ void mcPrefsLoad(McPrefs& out, const char* default_name) {
   out.usb_companion = p.getBool("usb_comp", out.usb_companion);
   out.ble_pin = p.getUInt("ble_pin", out.ble_pin);
   if (out.ble_pin != 0 && (out.ble_pin < 100000 || out.ble_pin > 999999)) out.ble_pin = 0;
+  McMeshOpts& o = out.opts;
+  o.manual_add = p.getUChar("man_add", o.manual_add);
+  o.autoadd_config = p.getUChar("aa_cfg", o.autoadd_config);
+  o.autoadd_max_hops = p.getUChar("aa_hops", o.autoadd_max_hops);
+  o.telem_base = p.getUChar("tm_base", o.telem_base);
+  o.telem_loc = p.getUChar("tm_loc", o.telem_loc);
+  o.telem_env = p.getUChar("tm_env", o.telem_env);
+  o.multi_acks = p.getUChar("m_acks", o.multi_acks);
+  o.airtime_factor = p.getFloat("af", o.airtime_factor);
+  o.rx_delay_base = p.getFloat("rxd", o.rx_delay_base);
+  o.rx_boost = p.getBool("rx_boost", o.rx_boost);
+  o.client_repeat = p.getBool("c_rep", o.client_repeat);
+  o.path_hash_mode = p.getUChar("ph_mode", o.path_hash_mode);
+  if (p.isKey("scope_n") && p.getBytesLength("scope_n") == sizeof o.scope_name) p.getBytes("scope_n", o.scope_name, sizeof o.scope_name);
+  if (p.isKey("scope_k") && p.getBytesLength("scope_k") == sizeof o.scope_key) p.getBytes("scope_k", o.scope_key, sizeof o.scope_key);
+  o.manual_lat = p.getInt("m_lat", o.manual_lat);
+  o.manual_lon = p.getInt("m_lon", o.manual_lon);
+  mcOptsSanitize(o);
   p.end();
   if (!out.node_name[0]) strncpy(out.node_name, default_name, sizeof out.node_name - 1);
 }
@@ -57,6 +76,23 @@ bool mcPrefsSave(const McPrefs& in) {
   ok = p.putBool("ble_on", in.ble_on) > 0 && ok;
   ok = p.putBool("usb_comp", in.usb_companion) > 0 && ok;
   ok = p.putUInt("ble_pin", in.ble_pin) > 0 && ok;
+  const McMeshOpts& o = in.opts;
+  ok = p.putUChar("man_add", o.manual_add) > 0 && ok;
+  ok = p.putUChar("aa_cfg", o.autoadd_config) > 0 && ok;
+  ok = p.putUChar("aa_hops", o.autoadd_max_hops) > 0 && ok;
+  ok = p.putUChar("tm_base", o.telem_base) > 0 && ok;
+  ok = p.putUChar("tm_loc", o.telem_loc) > 0 && ok;
+  ok = p.putUChar("tm_env", o.telem_env) > 0 && ok;
+  ok = p.putUChar("m_acks", o.multi_acks) > 0 && ok;
+  ok = p.putFloat("af", o.airtime_factor) > 0 && ok;
+  ok = p.putFloat("rxd", o.rx_delay_base) > 0 && ok;
+  ok = p.putBool("rx_boost", o.rx_boost) > 0 && ok;
+  ok = p.putBool("c_rep", o.client_repeat) > 0 && ok;
+  ok = p.putUChar("ph_mode", o.path_hash_mode) > 0 && ok;
+  ok = p.putBytes("scope_n", o.scope_name, sizeof o.scope_name) > 0 && ok;
+  ok = p.putBytes("scope_k", o.scope_key, sizeof o.scope_key) > 0 && ok;
+  ok = p.putInt("m_lat", o.manual_lat) > 0 && ok;
+  ok = p.putInt("m_lon", o.manual_lon) > 0 && ok;
   p.end();
   return ok;
 }

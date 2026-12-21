@@ -4,8 +4,13 @@
 #include "mc_mesh.h"
 
 #include <esp_heap_caps.h>
+#include <CayenneLPP.h>
+#include <helpers/SensorManager.h>
+#include <math.h>
 #include <new>
 #include <string.h>
+
+#include "battery_util.h"
 
 #include "mc/mc_channel_util.h"
 #include "mc/mc_contact_util.h"
@@ -94,6 +99,9 @@ void McMesh::begin() {
     ds_.saveChannels(*this);
   }
 
+  if (!heard_) {
+    heard_ = (ContactInfo*)heap_caps_calloc(kHeardMax, sizeof(ContactInfo), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  }
   if (!blobs_) {
     blobs_ = (AdvertBlob*)heap_caps_calloc(kAdvertBlobs, sizeof(AdvertBlob), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   }
@@ -111,9 +119,7 @@ void McMesh::applyRadio() {
   radio_driver.setParams(prefs_.freq, prefs_.bw, prefs_.sf, prefs_.cr);
   radio_driver.radioRelease();
   radio_driver.setTxPower(prefs_.tx_power);
-#ifdef SX126X_RX_BOOSTED_GAIN
-  radio_driver.setRxBoostedGainMode(SX126X_RX_BOOSTED_GAIN != 0);
-#endif
+  radio_driver.setRxBoostedGainMode(prefs_.opts.rx_boost);
 }
 
 void McMesh::loop() {
@@ -259,12 +265,14 @@ bool McMesh::sendAdvert(bool flood) {
   Lock lock(mu_);
   // As companion_radio does with advert_loc_policy: the position only when
   // sharing is on, and only once there is one to share.
-  const bool with_loc = prefs_.share_loc && (self_lat_ != 0 || self_lon_ != 0);
-  mesh::Packet* pkt = with_loc ? createSelfAdvert(prefs_.node_name, self_lat_ / 1e6, self_lon_ / 1e6)
+  int32_t lat = 0, lon = 0;
+  const bool with_loc = prefs_.share_loc && selfPosition(lat, lon);
+  mesh::Packet* pkt = with_loc ? createSelfAdvert(prefs_.node_name, lat / 1e6, lon / 1e6)
                                : createSelfAdvert(prefs_.node_name);
   if (!pkt) return false;
   if (flood) {
-    sendFlood(pkt);
+    // As stock: adverts carry the default scope and our path hash size.
+    sendFloodWithKey(prefs_.opts.scope_key, pkt, 0);
   } else {
     sendZeroHop(pkt);
   }
@@ -279,9 +287,65 @@ void McMesh::setSelfPosition(int32_t lat_e6, int32_t lon_e6) {
 
 bool McMesh::selfPosition(int32_t& lat_e6, int32_t& lon_e6) {
   Lock lock(mu_);
-  lat_e6 = self_lat_;
-  lon_e6 = self_lon_;
-  return self_lat_ != 0 || self_lon_ != 0;
+  if (self_lat_ != 0 || self_lon_ != 0) {
+    lat_e6 = self_lat_;
+    lon_e6 = self_lon_;
+    return true;
+  }
+  lat_e6 = prefs_.opts.manual_lat;
+  lon_e6 = prefs_.opts.manual_lon;
+  return lat_e6 != 0 || lon_e6 != 0;
+}
+
+bool McMesh::setManualPosition(int32_t lat_e6, int32_t lon_e6) {
+  Lock lock(mu_);
+  McMeshOpts o = prefs_.opts;
+  o.manual_lat = lat_e6;
+  o.manual_lon = lon_e6;
+  return applyOpts(o);
+}
+
+void McMesh::meshOpts(McMeshOpts& out) {
+  Lock lock(mu_);
+  out = prefs_.opts;
+}
+
+bool McMesh::setMeshOpts(const McMeshOpts& in) {
+  McMeshOpts o = in;
+  o.scope_name[sizeof o.scope_name - 1] = '\0';
+  mcScopeKey(o.scope_name, o.scope_key);
+  Lock lock(mu_);
+  return applyOpts(o);
+}
+
+bool McMesh::setMeshOptsRaw(const McMeshOpts& in) {
+  Lock lock(mu_);
+  return applyOpts(in);
+}
+
+// Caller holds the lock.
+bool McMesh::applyOpts(const McMeshOpts& in) {
+  if (!prefs_loaded_ || !mcOptsValid(in)) return false;
+  if (in.client_repeat && !mcRepeatFreqAllowed((uint32_t)lroundf(prefs_.freq * 1000.0f))) return false;
+  const bool boost_changed = in.rx_boost != prefs_.opts.rx_boost;
+  prefs_.opts = in;
+  const bool saved = mcPrefsSave(prefs_);
+  if (boost_changed) radio_driver.setRxBoostedGainMode(in.rx_boost);
+  return saved;
+}
+
+bool McMesh::repeatAllowedHere() {
+  Lock lock(mu_);
+  return mcRepeatFreqAllowed((uint32_t)lroundf(prefs_.freq * 1000.0f));
+}
+
+void McMesh::setSendScope(const uint8_t* key16) {
+  Lock lock(mu_);
+  if (key16) {
+    memcpy(send_scope_, key16, sizeof send_scope_);
+  } else {
+    memset(send_scope_, 0, sizeof send_scope_);
+  }
 }
 
 bool McMesh::shareLocation() {
@@ -325,6 +389,10 @@ bool McMesh::setRadio(const McRadioParams& p) {
   prefs_.sf = p.sf;
   prefs_.cr = p.cr;
   prefs_.tx_power = p.tx_power;
+  // Client repeat is only allowed on stock's list of frequencies.
+  if (prefs_.opts.client_repeat && !mcRepeatFreqAllowed((uint32_t)lroundf(p.freq * 1000.0f))) {
+    prefs_.opts.client_repeat = false;
+  }
   bool saved = mcPrefsSave(prefs_);
   applyRadio();
   Serial.printf("MC: radio set %.3f MHz bw %.2f sf %u cr %u %d dBm\n", (double)p.freq,
@@ -514,6 +582,69 @@ bool McMesh::setFavourite(const uint8_t pub_prefix[6], bool fav) {
   return true;
 }
 
+bool McMesh::setContactFlags(const uint8_t pub_prefix[6], uint8_t flags) {
+  Lock lock(mu_);
+  ContactInfo* c = lookupContactByPubKey(pub_prefix, 6);
+  if (!c) return false;
+  if (flags == c->flags) return true;
+  c->flags = flags;
+  contacts_save_at_ = nowMs() + kContactsSaveDelayMs;
+  post(McEvt::ContactChanged, dmKey(c->id.pub_key));
+  return true;
+}
+
+int McMesh::heardCount() {
+  Lock lock(mu_);
+  return heard_count_;
+}
+
+bool McMesh::heardAt(int idx, ContactInfo& out) {
+  Lock lock(mu_);
+  if (!heard_ || idx < 0 || idx >= heard_count_) return false;
+  out = heard_[idx];
+  return true;
+}
+
+bool McMesh::addHeard(const uint8_t pub_prefix[6]) {
+  Lock lock(mu_);
+  if (!heard_) return false;
+  for (int i = 0; i < heard_count_; i++) {
+    if (memcmp(heard_[i].id.pub_key, pub_prefix, 6) != 0) continue;
+    ContactInfo c = heard_[i];
+    c.lastmod = rtcNow();
+    if (!addOrUpdateContact(c)) return false;
+    heardForget(c.id.pub_key);
+    return true;
+  }
+  return false;
+}
+
+// Caller holds the lock.
+void McMesh::heardRemember(const ContactInfo& c) {
+  if (!heard_) return;
+  int at = heard_count_ < kHeardMax ? heard_count_ : kHeardMax - 1;
+  for (int i = 0; i < heard_count_; i++) {
+    if (memcmp(heard_[i].id.pub_key, c.id.pub_key, PUB_KEY_SIZE) == 0) {
+      at = i;
+      break;
+    }
+  }
+  if (at == heard_count_) heard_count_++;
+  memmove(&heard_[1], &heard_[0], at * sizeof(ContactInfo));
+  heard_[0] = c;
+}
+
+// Caller holds the lock.
+void McMesh::heardForget(const uint8_t* pub_key) {
+  if (!heard_) return;
+  for (int i = 0; i < heard_count_; i++) {
+    if (memcmp(heard_[i].id.pub_key, pub_key, PUB_KEY_SIZE) != 0) continue;
+    memmove(&heard_[i], &heard_[i + 1], (heard_count_ - i - 1) * sizeof(ContactInfo));
+    heard_count_--;
+    return;
+  }
+}
+
 bool McMesh::deleteContact(const uint8_t pub_prefix[6]) {
   Lock lock(mu_);
   ContactInfo* c = lookupContactByPubKey(pub_prefix, 6);
@@ -640,9 +771,52 @@ void McMesh::onContactOverwrite(const uint8_t* pub_key) {
 }
 
 void McMesh::onDiscoveredContact(ContactInfo& contact, bool is_new, uint8_t, const uint8_t*) {
-  contacts_save_at_ = nowMs() + kContactsSaveDelayMs;
+  // BaseChatMesh hands over a temporary for an advert it did not add.
+  const bool stored = lookupContactByPubKey(contact.id.pub_key, PUB_KEY_SIZE) != nullptr;
+  if (stored) {
+    contacts_save_at_ = nowMs() + kContactsSaveDelayMs;
+    heardForget(contact.id.pub_key);
+  } else {
+    heardRemember(contact);
+  }
   post(McEvt::ContactChanged, dmKey(contact.id.pub_key), 0, is_new ? 1 : 0);
-  if (sink_) sink_->onAdvert(contact, is_new);
+  if (sink_) sink_->onAdvert(contact, is_new, stored);
+}
+
+// --- stock companion_radio's NodePrefs hooks ----------------------------------
+
+bool McMesh::shouldOverwriteWhenFull() const { return (prefs_.opts.autoadd_config & MC_AUTOADD_OVERWRITE) != 0; }
+bool McMesh::isAutoAddEnabled() const { return (prefs_.opts.manual_add & 1) == 0; }
+bool McMesh::shouldAutoAddContactType(uint8_t type) const { return mcAutoAddType(prefs_.opts, type); }
+uint8_t McMesh::getAutoAddMaxHops() const { return prefs_.opts.autoadd_max_hops; }
+float McMesh::getAirtimeBudgetFactor() const { return prefs_.opts.airtime_factor; }
+int McMesh::calcRxDelay(float score, uint32_t air_time) const {
+  return mcRxDelayMs(prefs_.opts.rx_delay_base, score, air_time);
+}
+uint8_t McMesh::getExtraAckTransmitCount() const { return prefs_.opts.multi_acks; }
+bool McMesh::allowPacketForward(const mesh::Packet*) { return prefs_.opts.client_repeat; }
+
+void McMesh::sendFloodWithKey(const uint8_t* key16, mesh::Packet* pkt, uint32_t delay_millis) {
+  const uint8_t phs = (uint8_t)(prefs_.opts.path_hash_mode + 1);
+  if (!key16 || mcScopeKeyIsNull(key16)) {
+    sendFlood(pkt, delay_millis, phs);
+    return;
+  }
+  TransportKey scope;
+  memcpy(scope.key, key16, sizeof scope.key);
+  uint16_t codes[2] = {scope.calcTransportCode(pkt), 0};
+  sendFlood(pkt, codes, delay_millis, phs);
+}
+
+// As stock: a flood to one contact is scoped only by the phone's explicit
+// override, so it can reach the contact outside our region.
+void McMesh::sendFloodScoped(const ContactInfo&, mesh::Packet* pkt, uint32_t delay_millis) {
+  sendFloodWithKey(send_scope_, pkt, delay_millis);
+}
+
+// Channel floods carry the override, else the default scope.
+void McMesh::sendFloodScoped(const mesh::GroupChannel&, mesh::Packet* pkt, uint32_t delay_millis) {
+  sendFloodWithKey(mcScopeKeyIsNull(send_scope_) ? prefs_.opts.scope_key : send_scope_, pkt, delay_millis);
 }
 
 ContactInfo* McMesh::processAck(const uint8_t* data) {
@@ -719,7 +893,26 @@ void McMesh::onChannelMessageRecv(const mesh::GroupChannel& channel, mesh::Packe
   if (sink_) sink_->onChannelMsg((uint8_t)idx, pkt, timestamp, text);
 }
 
-uint8_t McMesh::onContactRequest(const ContactInfo&, uint32_t, const uint8_t*, uint8_t, uint8_t*) { return 0; }
+// Telemetry, as stock companion_radio: battery always, our position when the
+// contact may have it. reply holds MAX_PACKET_PAYLOAD bytes.
+uint8_t McMesh::onContactRequest(const ContactInfo& contact, uint32_t sender_timestamp, const uint8_t* data,
+                                 uint8_t len, uint8_t* reply) {
+  static constexpr uint8_t kReqTelemetry = 0x03;   // stock REQ_TYPE_GET_TELEMETRY_DATA
+  if (!data || len < 1 || data[0] != kReqTelemetry) return 0;
+  const uint8_t perms = mcTelemPermissions(prefs_.opts, contact.flags, len >= 2 ? data[1] : 0);
+  if (!(perms & MC_TELEM_PERM_BASE)) return 0;
+  CayenneLPP lpp(MAX_PACKET_PAYLOAD - 4);
+  const float v = batteryReadVoltage();
+  lpp.addVoltage(TELEM_CHANNEL_SELF, v > 0 ? v : 0.0f);
+  int32_t lat, lon;
+  if ((perms & MC_TELEM_PERM_LOC) && selfPosition(lat, lon)) {
+    lpp.addGPS(TELEM_CHANNEL_SELF, lat / 1e6f, lon / 1e6f, 0.0f);
+  }
+  memcpy(reply, &sender_timestamp, 4);
+  const uint8_t n = lpp.getSize();
+  memcpy(reply + 4, lpp.getBuffer(), n);
+  return 4 + n;
+}
 
 void McMesh::onContactResponse(const ContactInfo& contact, const uint8_t* data, uint8_t len) {
   if (!data || len < 5) return;
