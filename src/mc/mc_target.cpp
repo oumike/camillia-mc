@@ -6,15 +6,17 @@
 
 McBoard board;
 
-static SPIClass s_spi(FSPI);
-RADIO_CLASS radio = new Module(P_LORA_NSS, P_LORA_DIO_1, P_LORA_RESET, P_LORA_BUSY, s_spi);
+// The global Arduino SPI object, as camillia-mt drives the radio: the TFT
+// (LovyanGFX on SPI2_HOST), SD card and radio share SCLK40/MISO38/MOSI41, and
+// all of them are serviced from the Arduino loop task.
+RADIO_CLASS radio = new Module(P_LORA_NSS, P_LORA_DIO_1, P_LORA_RESET, P_LORA_BUSY, SPI);
 WRAPPER_CLASS radio_driver(radio, board);
 ESP32RTCClock rtc_clock;
 StdRNG fast_rng;
 SimpleMeshTables tables;
 SensorManager sensors;
 
-SPIClass* mcRadioSPI() { return &s_spi; }
+SPIClass* mcRadioSPI() { return &SPI; }
 
 void McBoard::begin() {
   ESP32Board::begin();
@@ -34,8 +36,14 @@ uint16_t McBoard::getBattMilliVolts() {
 
 bool mcTargetInit() {
   board.begin();
-  rtc_clock.begin();
-  return radio.std_init(&s_spi);
+  // The UI may already have set the clock (NTP, manual) before the radio comes
+  // up; only seed it when nothing has.
+  if (time(nullptr) < RTC_TIME_MIN) rtc_clock.begin();
+  // Chip select idle high before the first reset talks to the chip.
+  pinMode(P_LORA_NSS, OUTPUT);
+  digitalWrite(P_LORA_NSS, HIGH);
+  SPI.begin(P_LORA_SCLK, P_LORA_MISO, P_LORA_MOSI);
+  return radio.std_init(&SPI);
 }
 
 mesh::LocalIdentity mcNewIdentity() {
