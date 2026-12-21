@@ -78,22 +78,50 @@ static bool s_channelNeedsAttention[MAX_CHANNELS] = {};
 static inline bool globalTabShown() {
     return false;
 }
-// A channel the chat screen can show: a mesh slot or the shown Global tab.
+// Which of the MESH_CHANNELS slots hold a channel, bit per slot. Read from the
+// mesh on first use and again after ChannelsChanged clears s_chanMaskValid.
+static uint32_t s_chanConfiguredMask = 0;
+static bool s_chanMaskValid = false;
+static_assert(MESH_CHANNELS <= 32, "s_chanConfiguredMask holds a bit per slot");
+static uint32_t chanConfiguredMask() {
+    if (!s_chanMaskValid) {
+        uint32_t mask = 0;
+        ChannelDetails ch;
+        for (int i = 0; i < MESH_CHANNELS; i++) {
+            if (the_mesh.channelAt(i, ch) && ch.name[0]) mask |= (1u << i);
+        }
+        s_chanConfiguredMask = mask;
+        s_chanMaskValid = true;
+    }
+    return s_chanConfiguredMask;
+}
+// A channel the chat screen can show: a configured mesh slot.
 static inline bool isChatTab(int idx) {
-    if (idx >= 0 && idx < MESH_CHANNELS) return true;
-    return false;
+    return idx >= 0 && idx < MESH_CHANNELS && (chanConfiguredMask() & (1u << idx));
+}
+static int firstChatTab() {
+    for (int i = 0; i < MESH_CHANNELS; i++) {
+        if (isChatTab(i)) return i;
+    }
+    return 0;
 }
 static inline bool isGlobalTab(int idx) {
     LV_UNUSED(idx);
     return false;
 }
 // The tab `delta` steps from `idx`, wrapping through Global when it is shown.
+// Empty slots are skipped.
 static inline int stepChatTab(int idx, int delta) {
-    if (!isChatTab(idx)) idx = 0;
-    int next = idx + delta;
-    if (next < 0) next = MESH_CHANNELS - 1;
-    if (next >= MESH_CHANNELS) next = 0;
-    return next;
+    if (!isChatTab(idx)) idx = firstChatTab();
+    const int step = (delta < 0) ? -1 : 1;
+    int next = idx;
+    for (int n = 0; n < MESH_CHANNELS; n++) {
+        next += step;
+        if (next < 0) next = MESH_CHANNELS - 1;
+        if (next >= MESH_CHANNELS) next = 0;
+        if (isChatTab(next)) return next;
+    }
+    return idx;
 }
 static void applyGlobalEnabledChange();
 // Anything unread on any channel, as against DMs.hasUnread() for the private
@@ -788,6 +816,8 @@ static constexpr int kChatWindowGrowMsgs = 40;   // added each scroll-to-top loa
 static constexpr int kChatCursorWindowMsgs = 24;
 static constexpr lv_coord_t kChatWindowGrowScrollMargin = 12;  // px-from-top that loads older
 static int      s_chatWindowChannel      = -1;   // channel the window below belongs to
+// The open thread as last drawn; zeroed to force a redraw in place.
+static uint32_t s_lastChatThreadRevision = 0;
 static int      s_chatRenderWindowMsgs   = kChatWindowBaseMsgs;
 static bool     s_chatWindowMoreAbove    = false; // older messages exist outside the window
 static bool     s_chatWindowGrowPending  = false; // scroll cb asked to load older history
@@ -2263,20 +2293,22 @@ static void openLegendModal();
 static void closeLegendModal();
 static void openChannelActionsModal();
 static void closeChannelActionsModal();
-static void openComposePrompt(int initialChar, const char *prefill);
-static void closeComposePrompt();
 static int  mcPendingDmUnreadCount();
-static void mcPendingChannelLabel(int idx, char *out, size_t outLen);
 static bool mcPendingAnyOpen();
 static void mcPendingCloseAll();
 static void clearSelectedMsgContext();
 
 // ── MeshCore events ──────────────────────────────────────────────────────────
-// Drained once per loop pass on the UI task. Nothing acts on individual events
-// yet (Tasks 6-11 do); for now any event marks the mesh-backed views dirty.
+// Drained once per loop pass on the UI task. Channel events update the chat
+// (mcHandleChannelEvent(), 10_cfg_channels.inc); any event at all marks the
+// mesh-backed views dirty.
+static void mcHandleChannelEvent(const McEvent &ev);
 static bool serviceMcEvents() {
     bool any = false;
     McEvent ev;
-    for (int i = 0; i < 32 && mcPollEvent(ev); i++) any = true;
+    for (int i = 0; i < 32 && mcPollEvent(ev); i++) {
+        any = true;
+        mcHandleChannelEvent(ev);
+    }
     return any;
 }

@@ -82,3 +82,43 @@ int mcBase64Decode(const char* in, uint8_t* out, size_t out_cap) {
   }
   return (int)n;
 }
+
+int mcBase64Encode(const uint8_t* in, size_t len, char* out, size_t out_cap) {
+  static const char kAlpha[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  size_t need = ((len + 2) / 3) * 4;
+  if (!out || out_cap <= need || (!in && len)) return -1;
+  size_t o = 0;
+  for (size_t i = 0; i < len; i += 3) {
+    uint32_t v = (uint32_t)in[i] << 16;
+    if (i + 1 < len) v |= (uint32_t)in[i + 1] << 8;
+    if (i + 2 < len) v |= in[i + 2];
+    out[o++] = kAlpha[(v >> 18) & 0x3F];
+    out[o++] = kAlpha[(v >> 12) & 0x3F];
+    out[o++] = (i + 1 < len) ? kAlpha[(v >> 6) & 0x3F] : '=';
+    out[o++] = (i + 2 < len) ? kAlpha[v & 0x3F] : '=';
+  }
+  out[o] = '\0';
+  return (int)o;
+}
+
+int mcChannelKeyLen(const uint8_t secret[32]) {
+  for (int i = 16; i < 32; i++) {
+    if (secret[i]) return 32;
+  }
+  return 16;
+}
+
+McChanKind mcChannelKind(const uint8_t secret[32], const char* name) {
+  if (mcChannelKeyLen(secret) == 16) {
+    uint8_t pub[16];
+    if (mcBase64Decode(MC_PUBLIC_PSK, pub, sizeof pub) == 16 && memcmp(pub, secret, 16) == 0) {
+      return McChanKind::Public;
+    }
+    uint8_t tag[16];
+    if (name && name[0] == '#' && mcHashtagSecret(name, tag) && memcmp(tag, secret, 16) == 0) {
+      return McChanKind::Hashtag;
+    }
+  }
+  return McChanKind::Private;
+}

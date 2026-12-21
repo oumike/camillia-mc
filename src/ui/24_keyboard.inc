@@ -3,6 +3,209 @@
 // Part of main_lvgl.cpp: keyboard and navigation input handling.
 // Included in order from main_lvgl.cpp as one translation unit; not built on its own.
 
+// The compose box's own keys: send, close, the emoji tray, delete, and plain
+// characters typed into it.
+static void handleComposeKey(char k) {
+    switch (k) {
+        case KEY_ENTER:
+            sendComposeMessage();
+            break;
+        case KEY_ESCAPE:
+            closeComposePrompt();
+            break;
+        case KEY_SYMBOL:
+            openEmojiPicker(/*sendMode=*/false, /*symbolTray=*/true);
+            break;
+        case KEY_EMOJI_PICKER:
+            // Insert mode: the glyph lands in the message being typed.
+            openEmojiPicker(/*sendMode=*/false);
+            break;
+        case KEY_BACKSPACE:
+        case KEY_BACKSPACE_HOLD:
+            if (s_composeInput) {
+                const char *cur = lv_textarea_get_text(s_composeInput);
+                if (!cur || !cur[0]) {
+                    closeComposePrompt();
+                } else if (k == KEY_BACKSPACE) {
+                    lv_textarea_delete_char(s_composeInput);
+                }
+            }
+            break;
+        case KEY_BACK_BTN:
+            if (s_composeInput) {
+                lv_textarea_set_text(s_composeInput, "");
+                closeComposePrompt();
+            }
+            break;
+        default:
+            if (k >= 0x20 && k < 0x7F && s_composeInput) {
+                char one[2] = {k, '\0'};
+                lv_textarea_add_text(s_composeInput, one);
+            }
+            break;
+    }
+}
+
+// Channel settings, innermost first: text entry sits on top of the editor,
+// which sits on top of the slot picker. True when one of them took the key.
+static bool handleChanCfgKey(char k) {
+    if (s_chanTextModal) {
+        if (k == KEY_ENTER) {
+            commitChanTextModal();
+        } else if (isBackspaceKey(k)) {
+            if (s_chanTextInput && k == KEY_BACKSPACE) {
+                const char *cur = lv_textarea_get_text(s_chanTextInput);
+                // Backspace on an empty field backs out; a cleared field is
+                // committed with Enter.
+                if (!cur || !cur[0]) closeChanTextModal();
+                else                 lv_textarea_delete_char(s_chanTextInput);
+            } else {
+                closeChanTextModal();
+            }
+        } else if (isModalCloseKey(k)) {
+            closeChanTextModal();
+        } else if (k == KEY_PREV_CHAN && s_chanTextInput) {
+            lv_textarea_cursor_left(s_chanTextInput);
+        } else if (k == KEY_NEXT_CHAN && s_chanTextInput) {
+            lv_textarea_cursor_right(s_chanTextInput);
+        } else if (k >= 0x20 && k < 0x7F && s_chanTextInput) {
+            char one[2] = {k, '\0'};
+            lv_textarea_add_text(s_chanTextInput, one);
+        }
+        return true;
+    }
+
+    if (s_chanEditModal) {
+        if (isModalCloseKey(k)) {
+            closeChanEditModal();   // discards staged edits
+            return true;
+        }
+        if (k == KEY_ENTER || k == KEY_ROLLER) {
+            chanEditActivateRow(s_chanEditSelection);
+            return true;
+        }
+        // Left/right on Type cycle it in place, as the encryption row did.
+        if (s_chanEditSelection == CHAN_EDIT_TYPE
+            && (k == KEY_PREV_CHAN || k == KEY_NEXT_CHAN)) {
+            chanEditCycleKind();
+            return true;
+        }
+        int delta = 0;
+        if (k == KEY_SCROLL_UP)       delta = -1;
+        else if (k == KEY_SCROLL_DN)  delta = 1;
+        else if (k == KEY_PREV_CHAN || k == KEY_PAGE_UP) delta = -kChanEditRowsPerCol;
+        else if (k == KEY_NEXT_CHAN || k == KEY_PAGE_DN) delta = kChanEditRowsPerCol;
+        if (delta != 0) {
+            int next = s_chanEditSelection + delta;
+            if (next < 0) next = 0;
+            if (next >= CHAN_EDIT_ROW_COUNT) next = CHAN_EDIT_ROW_COUNT - 1;
+            if (next != s_chanEditSelection) {
+                s_chanEditSelection = next;
+                refreshChanEditRows();
+            }
+        }
+        return true;
+    }
+
+    if (s_chanCfgModal) {
+        if (isModalCloseKey(k)) {
+            closeChanCfgModal();
+            return true;
+        }
+        if (k == KEY_ENTER || k == KEY_ROLLER) {
+            openChanEditModal(s_chanCfgSelection);
+            return true;
+        }
+        int delta = 0;
+        if (k == KEY_SCROLL_UP)       delta = -1;
+        else if (k == KEY_SCROLL_DN)  delta = 1;
+        else if (k == KEY_PREV_CHAN || k == KEY_PAGE_UP) delta = -kChanModalRowsPerCol;
+        else if (k == KEY_NEXT_CHAN || k == KEY_PAGE_DN) delta = kChanModalRowsPerCol;
+        if (delta != 0) {
+            int next = s_chanCfgSelection + delta;
+            if (next < 0) next = 0;
+            if (next >= MESH_CHANNELS) next = MESH_CHANNELS - 1;
+            if (next != s_chanCfgSelection) {
+                s_chanCfgSelection = next;
+                refreshChanCfgSelection();
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+// The emoji tray sits on top of the chat, so it takes every key while it is
+// up. Up/down move a row, left/right (and j/k) a cell; Enter picks.
+static void handleEmojiPickerKey(char k, bool navFromJk) {
+    if (isModalCloseKey(k) || k == KEY_EMOJI_PICKER) {
+        closeEmojiPicker();
+        return;
+    }
+    if (k == KEY_SYMBOL) {
+        // Cycles: symbols, then emoji, then closed.
+        if (s_pickerTray == kSymbolTray) {
+            closeEmojiPicker();
+            openEmojiPicker(/*sendMode=*/false, /*symbolTray=*/false);
+        } else {
+            closeEmojiPicker();
+        }
+        return;
+    }
+    if (k == KEY_ENTER || k == KEY_ROLLER) {
+        emojiPickerActivate(s_emojiPickerSelection);
+        return;
+    }
+    int delta = 0;
+    if (navFromJk && k == KEY_SCROLL_UP)       delta = -1;
+    else if (navFromJk && k == KEY_SCROLL_DN)  delta = 1;
+    else if (k == KEY_SCROLL_UP)               delta = -s_emojiPickerCols;
+    else if (k == KEY_SCROLL_DN)               delta = s_emojiPickerCols;
+    else if (k == KEY_PREV_CHAN)               delta = -1;
+    else if (k == KEY_NEXT_CHAN)               delta = 1;
+    if (delta != 0) {
+        emojiPickerStep(delta);
+        s_emojiPickerRepeatDelta  = delta;
+        s_emojiPickerRepeatLastMs = millis();
+    }
+}
+
+// The open channel list: step the highlight, Enter switches. True when the
+// key was taken.
+static bool handleChannelDropdownKey(char k, bool navFromJk) {
+    if (!isChannelDropdownVisible()) return false;
+    if (k == KEY_NEXT_CHAN || k == KEY_PREV_CHAN
+        || k == KEY_SCROLL_UP || k == KEY_SCROLL_DN) {
+        int next = s_cardputerDropdownSelection;
+        if (!isChatTab(next)) next = s_activeChannel;
+        int stepDelta;
+        if (k == KEY_NEXT_CHAN)      stepDelta = 1;
+        else if (k == KEY_PREV_CHAN) stepDelta = -1;
+        else if (navFromJk)          stepDelta = (k == KEY_SCROLL_UP) ? -1 : 1;
+        else                         stepDelta = (k == KEY_SCROLL_UP) ? 1 : -1;
+        next = stepChatTab(next, stepDelta);
+        s_cardputerDropdownSelection = next;
+        if (s_channelBtns[next]) lv_obj_scroll_to_view(s_channelBtns[next], LV_ANIM_OFF);
+        refreshChannelSelectorLabel();
+        refreshChannelGlow(true);
+        return true;
+    }
+    if (k == KEY_ENTER || k == KEY_ROLLER) {
+        int chosen = s_cardputerDropdownSelection;
+        if (!isChatTab(chosen)) chosen = s_activeChannel;
+        setActiveChannel(chosen);
+        setChannelDropdownVisible(false);
+        refreshChannelGlow(true);
+        return true;
+    }
+    if (isModalCloseKey(k)) {
+        setChannelDropdownVisible(false);
+        refreshChannelGlow(true);
+        return true;
+    }
+    return false;
+}
+
 static void pumpKeyboardInput() {
     for (int i = 0; i < 8; i++) {
         // Prioritize keyboard keys (especially Enter) before trackball deltas
@@ -108,9 +311,9 @@ static void pumpKeyboardInput() {
         // dropped by the printable-character branch, so those two letters
         // silently cannot be typed — which is exactly what happened to the WiFi
         // password and channel name/PSK fields.
-        // No text field is reachable yet: compose, DMs and the settings
-        // fields return with Tasks 6, 7 and 9, and add themselves here.
-        const bool typingContext = false;
+        // DMs and the settings fields return with Tasks 7 and 9, and add
+        // themselves here.
+        const bool typingContext = (s_composeModal && !s_emojiPickerModal) || s_chanTextModal;
         // The glance carousel, on every board at once. KEY_PREV_CHAN and
         // KEY_NEXT_CHAN are what the T-Deck trackball's horizontal, the M9 and
         // Mesh Deck d-pads and the Cardputer's arrows already arrive as, so one
@@ -235,7 +438,40 @@ static void pumpKeyboardInput() {
             continue;
         }
 
-        // A Task 6-11 stand-in panel is up: it only closes.
+        // A notice raised from inside a channel screen or the composer sits
+        // on top of it: it alone closes, leaving the screen under it intact.
+        if (lvObjValid(s_cfgActionMsgModal)) {
+            if (isModalCloseKey(k) || k == KEY_ENTER || k == KEY_ROLLER) {
+                closeCfgActionMessageModal();
+            }
+            continue;
+        }
+
+        if (handleChanCfgKey(k)) continue;
+
+        if (s_emojiPickerModal) {
+            handleEmojiPickerKey(k, navFromJk);
+            continue;
+        }
+
+        if (s_composeModal && s_composeInput) {
+            // The trackball rolls the caret the way the ball moves, so the
+            // list-scroll invert applied where it enters the pipeline is undone.
+            if (fromTrackball && s_cfg.invertScroll) {
+                if (k == KEY_SCROLL_UP)      k = KEY_SCROLL_DN;
+                else if (k == KEY_SCROLL_DN) k = KEY_SCROLL_UP;
+            }
+            if (k == KEY_PREV_CHAN) { lv_textarea_cursor_left(s_composeInput);  continue; }
+            if (k == KEY_NEXT_CHAN) { lv_textarea_cursor_right(s_composeInput); continue; }
+            if (k == KEY_SCROLL_UP) { lv_textarea_cursor_up(s_composeInput);    continue; }
+            if (k == KEY_SCROLL_DN) { lv_textarea_cursor_down(s_composeInput);  continue; }
+            handleComposeKey(k);
+            continue;
+        }
+
+        if (handleChannelActionsKey(k)) continue;
+
+        // A Task 7-11 stand-in panel is up: it only closes.
         if (mcPendingAnyOpen()) {
             if (isModalCloseKey(k) || k == KEY_ENTER || k == KEY_ROLLER
                 || k == 'h' || k == 'H') {
@@ -244,9 +480,46 @@ static void pumpKeyboardInput() {
             continue;
         }
 
+        if (handleChannelDropdownKey(k, navFromJk)) continue;
+
+        // The chat screen proper. j/k and the trackball's vertical put a cursor
+        // on the messages and move it; Enter does the same, then replies to the
+        // highlighted message; Backspace drops the cursor.
+        const bool chatUp = chatScreenIsForeground() && isChatTab(s_activeChannel);
+        if (chatUp && (k == KEY_SCROLL_UP || k == KEY_SCROLL_DN)) {
+            if (!s_pagerChatCursorMode) {
+                s_pagerChatCursorMode = true;
+                if (!pagerSelectChatCursorIndex(-1)) s_pagerChatCursorMode = false;
+            } else {
+                int navDelta;
+                if (navFromJk) navDelta = (k == KEY_SCROLL_UP) ? -1 : 1;
+                else           navDelta = (k == KEY_SCROLL_UP) ? 1 : -1;
+                pagerSelectChatCursorIndex(s_pagerChatCursorDisplayIndex + navDelta);
+            }
+            continue;
+        }
+        if (chatUp && (k == KEY_ENTER || k == KEY_ROLLER)) {
+            if (!s_pagerChatCursorMode) {
+                s_pagerChatCursorMode = true;
+                if (!pagerSelectChatCursorIndex(-1)) s_pagerChatCursorMode = false;
+            } else if (s_selectedMsgSenderNodeId != 0 && s_selectedMsgText[0]) {
+                openComposePrompt(s_selectedMsgReplyPacketId, s_selectedMsgText);
+            }
+            continue;
+        }
+        if (chatUp && isBackspaceKey(k)) {
+            if (s_pagerChatCursorMode) {
+                pagerExitChatCursorMode(true);
+                refreshChatView(true);
+            } else if (s_selectedMsgReplyPacketId != 0 || s_selectedMsgText[0]) {
+                clearSelectedMsgContext();
+                refreshChatView(true);
+            }
+            continue;
+        }
+
         // C is chat and F is config, matching the buttons; H is Home (the
-        // dashboard). Compose, the chat cursor and the channel list return with
-        // Task 6.
+        // dashboard); A is Channel Actions; E sends an emoji.
         if (k == 'l' || k == 'L') {
             openLiveToolsModal();
         } else if (k == 'a' || k == 'A') {
@@ -263,9 +536,15 @@ static void pumpKeyboardInput() {
             openLegendModal();
         } else if (k == 'h' || k == 'H') {
             openNavHomeDashboardShortcut();
-        } else if ((k == ' ' || k == KEY_ENTER) && isChatTab(s_activeChannel)
-                   && !homeDashboardIsForeground()) {
-            openComposePrompt(0, nullptr);
+        } else if ((k == 'e' || k == 'E') && chatUp) {
+            openEmojiPicker(true);
+        } else if (k == ' ' && chatUp) {
+            // Space replies when a message is highlighted, else starts a new one.
+            if (s_selectedMsgSenderNodeId != 0 && s_selectedMsgText[0]) {
+                openComposePrompt(s_selectedMsgReplyPacketId, s_selectedMsgText);
+            } else {
+                openComposePrompt(0, nullptr);
+            }
         }
         (void)rawKey;
         (void)jkDirectionInvert;

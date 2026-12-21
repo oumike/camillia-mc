@@ -287,6 +287,7 @@ static void buildUi() {
     lv_obj_set_style_radius(s_chatList, 2, LV_PART_SCROLLBAR);
     lv_obj_set_flex_flow(s_chatList, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(s_chatList, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_add_event_cb(s_chatList, onChatListScroll, LV_EVENT_SCROLL, nullptr);
 
     const lv_font_t *channelNavFont = kMainScreenFont;
     channelNavFont = &lv_font_montserrat_14; // nearest built-in to requested size 13
@@ -487,13 +488,15 @@ static void buildUi() {
             lv_label_set_text(lbl, TR("Channel"));
         }
         lv_obj_center(lbl);
+        // Only configured slots get a tab; applyChannelSlotVisibility() keeps
+        // this current as channels are added and deleted.
+        if (!isChatTab(i)) lv_obj_add_flag(btn, LV_OBJ_FLAG_HIDDEN);
     }
 
 
     refreshChatComposeButtonState();
 
-    int initialChannel = isChatTab(s_activeChannel)
-                             ? s_activeChannel : constrain(s_activeChannel, 0, MESH_CHANNELS - 1);
+    int initialChannel = isChatTab(s_activeChannel) ? s_activeChannel : firstChatTab();
     setActiveChannel(initialChannel);
     // After setActiveChannel, so the selector button has already measured itself
     // and the dropdown can match its width.
@@ -517,8 +520,7 @@ static void closeAllModalsForRebuild() {
 }
 
 static void rebuildUiForThemeChange(bool reopenCfg) {
-    int preservedChannel = isChatTab(s_activeChannel)
-                               ? s_activeChannel : constrain(s_activeChannel, 0, MESH_CHANNELS - 1);
+    int preservedChannel = isChatTab(s_activeChannel) ? s_activeChannel : firstChatTab();
 
     for (lv_indev_t *indev = lv_indev_get_next(nullptr); indev;
          indev = lv_indev_get_next(indev)) {

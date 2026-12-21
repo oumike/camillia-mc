@@ -20,7 +20,6 @@ static constexpr uint32_t kContactsSaveDelayMs = 5000;   // wadamesh LAZY_CONTAC
 static constexpr uint32_t kHistorySaveEveryMs = 60000;
 static constexpr uint16_t kRoomKeepAliveSecs = 128;      // wadamesh ROOM_KEEPALIVE_SECS
 static constexpr uint32_t kResendAfterFailMs = 1000;
-static const char* kPublicPsk = "izOH6cXN6mrJ5e26oRXNcg==";
 static const char* kHistoryFile = "/cmc/history.bin";
 
 static uint32_t nowMs() { return millis(); }
@@ -73,7 +72,7 @@ void McMesh::begin() {
   resetContacts();
   ds_.loadContacts(*this);
   if (!ds_.loadChannels(*this)) {
-    addChannel("Public", kPublicPsk);
+    addChannel("Public", MC_PUBLIC_PSK);
     ds_.saveChannels(*this);
   }
 

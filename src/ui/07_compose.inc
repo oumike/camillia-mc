@@ -1,0 +1,653 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Adapted from camillia-mt (same author, GPL-3.0).
+// Part of main_lvgl.cpp: the chat cursor, the emoji picker and the channel
+// composer, sending through McMesh.
+// Included in order from main_lvgl.cpp as one translation unit; not built on its own.
+
+// ── Chat cursor ──────────────────────────────────────────────────────────────
+// The cursor walks the open thread by message index (0 = oldest). What it is
+// parked on is kept in the reply-context slots: the packet id slot holds
+// index + 1 (0 = nothing selected), the sender slot is non-zero only for a
+// message someone else wrote, which is what makes it something to answer.
+static char s_selectedMsgSender[32] = "";
+
+static void clearSelectedMsgContext() {
+    s_selectedMsgReplyPacketId = 0;
+    s_selectedMsgSenderNodeId = 0;
+    s_selectedMsgText[0] = '\0';
+    s_selectedMsgSender[0] = '\0';
+}
+
+static bool pagerSelectChatCursorIndex(int displayIndex) {
+    const int count = isChatTab(s_activeChannel)
+        ? the_mesh.msgCount(McMesh::channelKey((uint8_t)s_activeChannel)) : 0;
+    if (count <= 0) {
+        s_pagerChatCursorDisplayIndex = -1;
+        clearSelectedMsgContext();
+        s_lastRenderedChannel = -1;
+        return false;
+    }
+    if (displayIndex < 0 || displayIndex >= count) displayIndex = count - 1;
+
+    McMsg m;
+    if (!the_mesh.msgAt(McMesh::channelKey((uint8_t)s_activeChannel), displayIndex, m)) {
+        clearSelectedMsgContext();
+        return false;
+    }
+    s_pagerChatCursorDisplayIndex = displayIndex;
+    s_selectedMsgReplyPacketId = (uint32_t)displayIndex + 1;
+    s_selectedMsgSenderNodeId = (!m.outgoing && m.sender[0]) ? 1 : 0;
+    utf8util::copyTruncate(s_selectedMsgText, sizeof(s_selectedMsgText), m.text);
+    utf8util::copyTruncate(s_selectedMsgSender, sizeof(s_selectedMsgSender), m.sender);
+    s_lastRenderedChannel = -1;
+    return true;
+}
+
+static void pagerExitChatCursorMode(bool clearSelection) {
+    s_pagerChatCursorMode = false;
+    s_pagerChatCursorDisplayIndex = -1;
+    s_chatScrollToLatestOnce = true;
+    // The cursor runs its own window; a pending grow anchor from an earlier
+    // scroll-back pass does not apply once it is gone.
+    s_chatWindowGrowPending = false;
+    s_chatWindowAnchorActive = false;
+    if (clearSelection) clearSelectedMsgContext();
+    s_lastRenderedChannel = -1;
+}
+
+static void closeComposePrompt() {
+    // The emoji picker is a child of compose; never leave it orphaned.
+    closeEmojiPicker();
+    lvObjDeleteSafe(s_composeModal);
+    s_composeModal = nullptr;
+    s_composeInput = nullptr;
+    s_composeKeyboard = nullptr;
+    s_composeCharCount = nullptr;
+    s_composeEmojiBtn = nullptr;
+    s_composeTitle = nullptr;
+    s_composeTarget = COMPOSE_TARGET_CHANNEL;
+    s_composeDmNodeId = 0;
+    s_composeReplyPacketId = 0;
+    s_composeChannelIdx = s_activeChannel;
+}
+
+// ── On-device emoji picker ───────────────────────────────────────────────────
+// A grid of common emoji, opened from the composer, that inserts the picked
+// glyph; opened with 'e' from the chat it sends the glyph on its own.
+static const char *const kEmojiTray[] = {
+    // Faces
+    "\U0001F600", "\U0001F602", "\U0001F603", "\U0001F604", "\U0001F609",
+    "\U0001F60A", "\U0001F60D", "\U0001F618", "\U0001F60E", "\U0001F914",
+    "\U0001F610", "\U0001F644", "\U0001F60F", "\U0001F622", "\U0001F62D",
+    "\U0001F621", "\U0001F631", "\U0001F633", "\U0001F634", "\U0001F925",
+    "\U0001F92F", "\U0001F642", "\U0001F643", "\U0001F615", "\U0001F62C",
+    // Hands & people
+    "\U0001F44D", "\U0001F44E", "\U0001F44C", "\U0001F44B", "\U0001F44F",
+    "\U0001F64F", "\U0001F4AA", "\U0001F91D", "\U0000270C", "\U0001F44A",
+    "\U0001F595",
+    // Symbols
+    "\U00002764", "\U0001F494", "\U0001F525", "\U00002B50", "\U00002705",
+    "\U0000274C", "\U00002757", "\U00002753", "\U0001F4A1", "\U0001F4AF",
+    "\U0001F440", "\U0001F4CD",
+    // Celebrate & objects
+    "\U0001F389", "\U0001F38A", "\U0001F381", "\U0001F680",
+    // Weather & nature
+    "\U00002600", "\U00002601", "\U0001F327", "\U000026A1", "\U00002744",
+    "\U0001F30A",
+    // Food & drink
+    "\U0001F355", "\U00002615", "\U0001F37A", "\U0001F36A", "\U0001F34E",
+};
+constexpr int kEmojiTrayCount = (int)(sizeof(kEmojiTray) / sizeof(kEmojiTray[0]));
+
+// Punctuation for keyboards that cannot reach it.
+static const char *const kSymbolTray[] = {
+    "!", "?", ".", ",", ":", ";", "'", "\"",
+    "-", "_", "/", "@", "#", "&", "+", "=",
+    "(", ")", "[", "]", "{", "}", "<", ">",
+    "*", "%", "$", "|", "\\", "~", "^", "`",
+};
+constexpr int kSymbolTrayCount = (int)(sizeof(kSymbolTray) / sizeof(kSymbolTray[0]));
+
+static const char *const *s_pickerTray  = kEmojiTray;
+static int                s_pickerCount = kEmojiTrayCount;
+
+static void refreshEmojiPickerSelection() {
+    if (!s_emojiPickerModal) return;
+    lv_obj_t *grid = lv_obj_get_child(s_emojiPickerModal, 1);   // [0]=hint, [1]=grid
+    if (!grid) return;
+    const bool light = (s_cfg.uiMode == UI_MODE_LIGHT);
+    for (int i = 0; i < s_pickerCount; i++) {
+        lv_obj_t *cell = lv_obj_get_child(grid, i);
+        if (!cell) continue;
+        const bool sel = (i == s_emojiPickerSelection);
+        lv_obj_set_style_bg_opa(cell, sel ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        lv_obj_set_style_bg_color(cell, light ? lv_color_hex(0xC7D8F5)
+                                              : lv_color_hex(0x2A4E8F), 0);
+        lv_obj_set_style_border_width(cell, sel ? 2 : 0, 0);
+        lv_obj_set_style_border_color(cell, light ? lv_color_hex(0x3A5F9E)
+                                                  : lv_color_hex(0x9BC0FF), 0);
+        if (sel) lv_obj_scroll_to_view(cell, LV_ANIM_OFF);
+    }
+}
+
+// One glyph, sent on its own to the open channel.
+static void sendQuickEmoji(const char *emoji) {
+    if (!emoji || !emoji[0] || !isChatTab(s_activeChannel)) return;
+    if (!the_mesh.sendChannelText((uint8_t)s_activeChannel, emoji)) {
+        openCfgActionMessageModal(TR("Message could not be sent."), TR("Send failed"));
+        return;
+    }
+    refreshChatView(true);
+}
+
+static void emojiPickerStep(int delta) {
+    if (delta == 0 || s_pickerCount <= 0) return;
+    int nxt = s_emojiPickerSelection + delta;
+    if (s_emojiPickerWrap) {
+        nxt = ((nxt % s_pickerCount) + s_pickerCount) % s_pickerCount;
+    } else {
+        if (nxt < 0) nxt = 0;
+        if (nxt >= s_pickerCount) nxt = s_pickerCount - 1;
+    }
+    if (nxt == s_emojiPickerSelection) return;
+    s_emojiPickerSelection = nxt;
+    refreshEmojiPickerSelection();
+}
+
+// Hold-to-repeat for the tray cursor.
+static constexpr uint32_t kEmojiRepeatDelayMs    = 1000;
+static constexpr uint32_t kEmojiRepeatIntervalMs = 120;
+
+static void serviceEmojiPickerRepeat(uint32_t nowMs) {
+    if (!s_emojiPickerModal || s_emojiPickerRepeatDelta == 0) return;
+    if (keyboardHeldKey() == KEY_NONE) {
+        s_emojiPickerRepeatDelta = 0;
+        return;
+    }
+    if (keyboardHeldMs() < kEmojiRepeatDelayMs) return;
+    if ((uint32_t)(nowMs - s_emojiPickerRepeatLastMs) < kEmojiRepeatIntervalMs) return;
+    s_emojiPickerRepeatLastMs = nowMs;
+    emojiPickerStep(s_emojiPickerRepeatDelta);
+}
+
+// "That went in", while the tray hides the message box it went into.
+static void showEmojiInsertToast(const char *glyph) {
+    if (!lvObjValid(s_emojiPickerModal) || !glyph || !glyph[0]) return;
+
+    lv_obj_t *toast = lv_obj_create(s_emojiPickerModal);
+    if (!toast) return;
+    lv_obj_remove_style_all(toast);
+    lv_obj_add_flag(toast, LV_OBJ_FLAG_FLOATING);
+    lv_obj_clear_flag(toast, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_clear_flag(toast, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(toast, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_align(toast, LV_ALIGN_BOTTOM_MID, 0, -2);
+    lv_obj_set_style_radius(toast, 6, 0);
+    lv_obj_set_style_pad_hor(toast, 8, 0);
+    lv_obj_set_style_pad_ver(toast, 3, 0);
+    lv_obj_set_style_bg_color(toast, lv_color_hex(0x16386F), 0);
+    lv_obj_set_style_bg_opa(toast, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(toast, 1, 0);
+    lv_obj_set_style_border_color(toast, lv_color_hex(0x8FB5E6), 0);
+
+    lv_obj_t *lbl = lv_label_create(toast);
+    if (lbl) {
+        lv_obj_set_style_text_font(lbl, emojiFont(&lv_font_montserrat_12), 0);
+        lv_obj_set_style_text_color(lbl, lv_color_hex(0xE8F1FF), 0);
+        char buf[32];
+        snprintf(buf, sizeof(buf), "%s added", glyph);
+        setLabelTextEmojiSafe(lbl, buf);
+        lv_obj_center(lbl);
+    }
+    lv_obj_move_foreground(toast);
+    lv_obj_delete_delayed(toast, 900);
+}
+
+static void emojiPickerActivate(int idx) {
+    if (idx < 0 || idx >= s_pickerCount) return;
+    if (s_emojiPickerSendMode) {
+        closeEmojiPicker();   // one-shot: tear the tray down before the send refresh
+        sendQuickEmoji(s_pickerTray[idx]);
+        return;
+    }
+    if (s_composeInput) {
+        lv_textarea_add_text(s_composeInput, s_pickerTray[idx]);
+        updateComposeCharCount();
+        if (s_pickerTray != kSymbolTray) showEmojiInsertToast(s_pickerTray[idx]);
+    }
+    // The symbol tray is one-shot; emoji stay up for picking several in a row.
+    if (s_pickerTray == kSymbolTray) closeEmojiPicker();
+}
+
+static void onEmojiCellPressed(lv_event_t *e) {
+    int idx = (int)(intptr_t)lv_event_get_user_data(e);
+    if (!s_emojiPickerSendMode) {
+        s_emojiPickerSelection = idx;
+        refreshEmojiPickerSelection();
+    }
+    emojiPickerActivate(idx);
+}
+
+static void onEmojiBackdropPressed(lv_event_t *e) {
+    if (lv_event_get_target_obj(e) != s_emojiPickerBackdrop) return;
+    closeEmojiPicker();
+}
+
+static void closeEmojiPicker() {
+    if (lvObjValid(s_emojiPickerBackdrop)) {
+        lv_obj_del(s_emojiPickerBackdrop);
+    } else if (lvObjValid(s_emojiPickerModal)) {
+        lv_obj_del(s_emojiPickerModal);
+    }
+    s_emojiPickerBackdrop = nullptr;
+    s_emojiPickerModal = nullptr;
+    s_emojiPickerTapbackId = 0;
+    s_emojiPickerRepeatDelta = 0;
+    s_emojiPickerWrap = false;
+}
+
+static void openEmojiPicker(bool sendMode, bool symbolTray) {
+    if (!s_rootScreen || s_emojiPickerModal) return;
+    s_pickerTray  = symbolTray ? kSymbolTray : kEmojiTray;
+    s_pickerCount = symbolTray ? kSymbolTrayCount : kEmojiTrayCount;
+    if (symbolTray) sendMode = false;
+    s_emojiPickerSendMode = sendMode;
+    s_emojiPickerSelection = 0;
+    s_emojiPickerWrap = false;
+    s_emojiPickerTapbackId = 0;
+
+    const int w = lv_disp_get_hor_res(NULL);
+    const int h = lv_disp_get_ver_res(NULL);
+    int modalW = w - 12;
+    if (modalW > 340) modalW = 340;
+
+    const lv_font_t *cellFont = symbolTray ? &lv_font_montserrat_24
+                                           : emojiFont(&lv_font_montserrat_24);
+    const int cell = (w <= 160) ? 24 : 38;
+
+    s_emojiPickerBackdrop = lv_obj_create(s_rootScreen);
+    lv_obj_set_size(s_emojiPickerBackdrop, w, h);
+    lv_obj_align(s_emojiPickerBackdrop, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_clear_flag(s_emojiPickerBackdrop, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_emojiPickerBackdrop, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_color(s_emojiPickerBackdrop, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_opa(s_emojiPickerBackdrop, LV_OPA_50, 0);
+    lv_obj_set_style_border_width(s_emojiPickerBackdrop, 0, 0);
+    lv_obj_set_style_pad_all(s_emojiPickerBackdrop, 0, 0);
+    lv_obj_add_event_cb(s_emojiPickerBackdrop, onEmojiBackdropPressed, LV_EVENT_CLICKED, nullptr);
+
+    s_emojiPickerModal = lv_obj_create(s_emojiPickerBackdrop);
+    lv_obj_set_width(s_emojiPickerModal, modalW);
+    lv_obj_set_height(s_emojiPickerModal, LV_SIZE_CONTENT);
+    lv_obj_set_style_max_height(s_emojiPickerModal, (h > 40) ? (h - 14) : LV_SIZE_CONTENT, 0);
+    lv_obj_align(s_emojiPickerModal, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_clear_flag(s_emojiPickerModal, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(s_emojiPickerModal, lv_color_hex(0x0E285B), 0);
+    lv_obj_set_style_bg_opa(s_emojiPickerModal, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(s_emojiPickerModal, 1, 0);
+    lv_obj_set_style_border_color(s_emojiPickerModal, lv_color_hex(0x5C86C6), 0);
+    lv_obj_set_style_pad_all(s_emojiPickerModal, 6, 0);
+    lv_obj_set_style_pad_row(s_emojiPickerModal, 4, 0);
+    lv_obj_set_flex_flow(s_emojiPickerModal, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_emojiPickerModal, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_move_foreground(s_emojiPickerBackdrop);
+
+    lv_obj_t *hint = lv_label_create(s_emojiPickerModal);
+    lv_obj_set_width(hint, lv_pct(100));
+    lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
+    lv_obj_set_style_text_color(hint, lv_color_hex(0xA7C7FF), 0);
+    lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_text_fmt(hint, symbolTray ? TR("Move • Enter=Insert • %s=Close")
+                                : sendMode ? TR("Move • Enter=Send • %s=Close")
+                                           : TR("Move • Enter=Add • %s=Close"),
+                          modalCloseKeyLabel());
+
+    lv_obj_t *grid = lv_obj_create(s_emojiPickerModal);
+    lv_obj_remove_style_all(grid);
+    lv_obj_set_width(grid, lv_pct(100));
+    lv_obj_set_height(grid, LV_SIZE_CONTENT);
+    lv_obj_set_style_max_height(grid, (h > 60) ? (h - 44) : LV_SIZE_CONTENT, 0);
+    lv_obj_add_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(grid, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(grid, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_flex_align(grid, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(grid, 2, 0);
+    lv_obj_set_style_pad_column(grid, 2, 0);
+    static constexpr int kEmojiScrollbarGutter = 4;
+    lv_obj_set_style_pad_right(grid, kEmojiScrollbarGutter, 0);
+    lv_obj_set_style_width(grid, 2, LV_PART_SCROLLBAR);
+    lv_obj_set_style_radius(grid, 2, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(grid, lv_color_hex(0x8FB5E6), LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(grid, LV_OPA_70, LV_PART_SCROLLBAR);
+
+    // Cells per row, from the numbers the grid is built with, so up/down move
+    // a row rather than one cell.
+    s_emojiPickerCols = (modalW - 12 - kEmojiScrollbarGutter + 2) / (cell + 2);
+    if (s_emojiPickerCols < 1) s_emojiPickerCols = 1;
+    s_emojiPickerCell = cell;
+
+    for (int i = 0; i < s_pickerCount; i++) {
+        lv_obj_t *c = lv_obj_create(grid);
+        if (!c) {
+            closeEmojiPicker();   // out of LVGL pool: no half-built grid
+            return;
+        }
+        lv_obj_remove_style_all(c);
+        lv_obj_set_size(c, cell, cell);
+        lv_obj_clear_flag(c, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_radius(c, 4, 0);
+        lv_obj_add_event_cb(c, onEmojiCellPressed, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        lv_obj_t *g = lv_label_create(c);
+        if (!g) {
+            closeEmojiPicker();
+            return;
+        }
+        lv_obj_set_style_text_font(g, cellFont, 0);
+        // The emoji font is monochrome: glyphs take the label's text colour.
+        lv_obj_set_style_text_color(g,
+                                    (s_cfg.uiMode == UI_MODE_LIGHT)
+                                        ? lv_color_hex(0x16233A)
+                                        : lv_color_hex(0xFFFFFF),
+                                    0);
+        setLabelTextEmojiSafe(g, s_pickerTray[i]);
+        lv_obj_center(g);
+    }
+
+    refreshEmojiPickerSelection();
+}
+
+// One caret that looks the same in every state. Keys reach these boxes by hand,
+// not through an LVGL group, so the theme's FOCUSED-only cursor style would
+// leave the caret invisible; the part is restyled for the default state.
+static void showTextareaCursor(lv_obj_t *ta) {
+    if (!ta) return;
+    lv_obj_remove_style(ta, NULL, LV_PART_CURSOR | LV_STATE_ANY);
+    lv_obj_set_style_border_side(ta, LV_BORDER_SIDE_LEFT, LV_PART_CURSOR);
+    lv_obj_set_style_border_width(ta, 2, LV_PART_CURSOR);
+    lv_obj_set_style_border_color(ta, lv_color_hex(0xE8F1FF), LV_PART_CURSOR);
+    lv_obj_set_style_border_opa(ta, LV_OPA_COVER, LV_PART_CURSOR);
+    lv_obj_set_style_bg_opa(ta, LV_OPA_TRANSP, LV_PART_CURSOR);
+    lv_obj_set_style_anim_duration(ta, 500, LV_PART_CURSOR);
+    lv_obj_add_flag(ta, LV_OBJ_FLAG_CLICKABLE);
+    lv_textarea_set_cursor_click_pos(ta, true);
+    lv_textarea_set_cursor_pos(ta, LV_TEXTAREA_CURSOR_LAST);
+}
+
+// Names the destination channel in the composer's title row.
+static void composeSetTitle(bool isReply) {
+    if (!lvObjValid(s_composeTitle)) return;
+    const char *kind = isReply ? TR("Reply") : TR("New Message");
+    const char *icon = isReply ? LV_SYMBOL_NEW_LINE : LV_SYMBOL_EDIT;
+    char text[80];
+    const char *chan = channelName(s_composeChannelIdx);
+    if (!chan || !chan[0]) chan = TR("Channel");
+    snprintf(text, sizeof(text), "%s  %s: %s", icon, kind, chan);
+    lv_label_set_text(s_composeTitle, text);
+}
+
+// ── Composer look ────────────────────────────────────────────────────────────
+// Every colour comes from s_ui, the palette the active theme derives.
+static void composeStyleModal(lv_obj_t *modal, int modalW, int modalH) {
+    if (!modal) return;
+    const bool fullW = modalW >= (int)lv_disp_get_hor_res(NULL);
+    const bool fullH = modalH >= (int)lv_disp_get_ver_res(NULL);
+    lv_obj_set_style_bg_color(modal, lvColorFrom565(s_ui.panelBg), 0);
+    lv_obj_set_style_bg_opa(modal, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(modal, 1, 0);
+    lv_obj_set_style_border_color(modal, lvColorFrom565(s_ui.dividerHi), 0);
+    lv_obj_set_style_radius(modal, fullW ? 0 : 6, 0);
+    if (!fullW && !fullH) {
+        lv_obj_set_style_shadow_color(modal, lvColorFrom565(s_ui.accent), 0);
+        lv_obj_set_style_shadow_width(modal, 16, 0);
+        lv_obj_set_style_shadow_spread(modal, 0, 0);
+        lv_obj_set_style_shadow_opa(modal, LV_OPA_40, 0);
+    } else {
+        lv_obj_set_style_shadow_width(modal, 0, 0);
+    }
+}
+
+static void composeStyleTitle(lv_obj_t *title) {
+    if (!title) return;
+    lv_obj_set_style_text_color(title, lvColorFrom565(s_ui.accent), 0);
+}
+
+static void composeStyleInput(lv_obj_t *ta) {
+    if (!ta) return;
+    lv_obj_set_style_text_color(ta, lvColorFrom565(s_ui.textMain), 0);
+    lv_obj_set_style_bg_color(ta, lvColorFrom565(s_ui.inputBg), 0);
+    lv_obj_set_style_bg_opa(ta, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(ta, 5, 0);
+    lv_obj_set_style_border_width(ta, 1, 0);
+    lv_obj_set_style_border_color(ta, lvColorFrom565(s_ui.dividerHi), 0);
+    lv_obj_set_style_border_color(ta, lvColorFrom565(s_ui.accent), LV_STATE_FOCUSED);
+    lv_obj_set_style_border_color(ta, lvColorFrom565(s_ui.accent), LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_outline_width(ta, 0, LV_STATE_FOCUSED);
+    lv_obj_set_style_outline_width(ta, 0, LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_text_color(ta, lvColorFrom565(s_ui.textDim), LV_PART_TEXTAREA_PLACEHOLDER);
+    lv_obj_set_style_border_color(ta, lvColorFrom565(s_ui.cursor), LV_PART_CURSOR);
+}
+
+static void composeStyleMeta(lv_obj_t *lbl) {
+    if (!lbl) return;
+    lv_obj_set_style_text_color(lbl, lvColorFrom565(s_ui.textDim), 0);
+}
+
+// MeshCore has no reply threading on channels. A reply is a new message that
+// starts by mentioning the sender, "@[name] ", the way the phone apps write it.
+static void openComposePrompt(uint32_t replyPacketId,
+                              const char *replyText,
+                              bool allowSelectedReplyFallback) {
+    LV_UNUSED(replyText);
+    if (!s_rootScreen) return;
+    if (!isChatTab(s_activeChannel)) return;
+
+    if (allowSelectedReplyFallback && replyPacketId == 0 && s_selectedMsgReplyPacketId != 0) {
+        replyPacketId = s_selectedMsgReplyPacketId;
+    }
+    // Only someone else's message is something to answer.
+    const bool isReply = replyPacketId != 0 && s_selectedMsgSenderNodeId != 0
+                         && s_selectedMsgSender[0];
+
+    const lv_font_t *composeBodyFont = emojiFont(&lv_font_montserrat_12);
+    const lv_coord_t composeInputH = (lv_coord_t)((lv_font_get_line_height(composeBodyFont) * 3) + 6);
+    const lv_coord_t composeModalBottomPad = 2;
+
+    // closeComposePrompt() clears the selection-derived values; take them first.
+    char mention[48] = "";
+    if (isReply) snprintf(mention, sizeof(mention), "@[%s] ", s_selectedMsgSender);
+
+    closeComposePrompt();
+
+    s_composeTarget = COMPOSE_TARGET_CHANNEL;
+    s_composeDmNodeId = 0;
+    s_composeReplyPacketId = isReply ? replyPacketId : 0;
+    s_composeChannelIdx = s_activeChannel;
+
+    int modalW = lv_disp_get_hor_res(NULL) - 24;
+    if (modalW < 140) modalW = lv_disp_get_hor_res(NULL) - 8;
+    const int modalH = 104;
+
+    s_composeModal = lv_obj_create(s_rootScreen);
+    lv_obj_set_size(s_composeModal, modalW, modalH);
+    lv_obj_align(s_composeModal, LV_ALIGN_CENTER, 0, 10);
+    lv_obj_clear_flag(s_composeModal, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_composeModal, LV_OBJ_FLAG_CLICKABLE);
+    composeStyleModal(s_composeModal, modalW, modalH);
+    lv_obj_set_style_pad_all(s_composeModal, 4, 0);
+    lv_obj_set_style_pad_bottom(s_composeModal, composeModalBottomPad, 0);
+    lv_obj_set_style_pad_row(s_composeModal, 1, 0);
+    lv_obj_set_flex_flow(s_composeModal, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_composeModal, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+
+    lv_obj_t *title = lv_label_create(s_composeModal);
+    lv_obj_set_width(title, lv_pct(100));
+    lv_obj_set_style_text_font(title, &lv_font_montserrat_10, 0);
+    composeStyleTitle(title);
+    // Ellipsised, not wrapped: a second line would come out of the input box.
+    lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
+    s_composeTitle = title;
+    composeSetTitle(isReply);
+
+    lv_obj_t *composeCenterBand = lv_obj_create(s_composeModal);
+    lv_obj_set_width(composeCenterBand, lv_pct(100));
+    lv_obj_set_flex_grow(composeCenterBand, 1);
+    lv_obj_clear_flag(composeCenterBand, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_opa(composeCenterBand, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(composeCenterBand, 0, 0);
+    lv_obj_set_style_pad_all(composeCenterBand, 0, 0);
+    lv_obj_set_flex_flow(composeCenterBand, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(composeCenterBand, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    // The box and the emoji button share a row.
+    lv_obj_t *composeInputRow = lv_obj_create(composeCenterBand);
+    lv_obj_set_width(composeInputRow, lv_pct(100));
+    lv_obj_set_flex_grow(composeInputRow, 1);
+    lv_obj_set_style_min_height(composeInputRow, composeInputH, 0);
+    lv_obj_clear_flag(composeInputRow, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_opa(composeInputRow, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(composeInputRow, 0, 0);
+    lv_obj_set_style_pad_all(composeInputRow, 0, 0);
+    lv_obj_set_style_pad_column(composeInputRow, 4, 0);
+    lv_obj_set_flex_flow(composeInputRow, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(composeInputRow, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+
+    s_composeInput = lv_textarea_create(composeInputRow);
+    if (!s_composeInput) {
+        closeComposePrompt();
+        return;
+    }
+    lv_obj_set_flex_grow(s_composeInput, 1);
+    lv_obj_set_height(s_composeInput, composeInputH);
+    lv_obj_set_style_text_font(s_composeInput, composeBodyFont, 0);
+    lv_obj_set_style_pad_top(s_composeInput, 1, 0);
+    lv_obj_set_style_pad_bottom(s_composeInput, 1, 0);
+    lv_obj_set_style_pad_left(s_composeInput, 3, 0);
+    lv_obj_set_style_pad_right(s_composeInput, 3, 0);
+    lv_textarea_set_one_line(s_composeInput, false);
+    // Characters never outnumber bytes, so this is only a backstop; the byte
+    // cap is enforced in onComposeInputChanged().
+    lv_textarea_set_max_length(s_composeInput, (uint32_t)the_mesh.channelTextCap());
+    lv_textarea_set_placeholder_text(s_composeInput, TR("Type message..."));
+    showTextareaCursor(s_composeInput);
+    composeStyleInput(s_composeInput);
+    if (mention[0]) {
+        lv_textarea_set_text(s_composeInput, mention);
+        lv_textarea_set_cursor_pos(s_composeInput, LV_TEXTAREA_CURSOR_LAST);
+    }
+    lv_obj_add_event_cb(s_composeInput, onComposeInputChanged, LV_EVENT_VALUE_CHANGED, nullptr);
+
+    s_composeEmojiBtn = lv_btn_create(composeInputRow);
+    if (s_composeEmojiBtn) {
+        lv_obj_set_width(s_composeEmojiBtn, 30);
+        lv_obj_set_height(s_composeEmojiBtn, lv_pct(100));
+        lv_obj_set_style_radius(s_composeEmojiBtn, 5, 0);
+        lv_obj_set_style_pad_all(s_composeEmojiBtn, 0, 0);
+        lv_obj_set_style_shadow_width(s_composeEmojiBtn, 0, 0);
+        lv_obj_add_event_cb(s_composeEmojiBtn,
+                            [](lv_event_t *) { openEmojiPicker(/*sendMode=*/false); },
+                            LV_EVENT_CLICKED, nullptr);
+        lv_obj_t *emojiLbl = lv_label_create(s_composeEmojiBtn);
+        lv_obj_set_style_text_font(emojiLbl, emojiFont(&lv_font_montserrat_16), 0);
+        setLabelTextEmojiSafe(emojiLbl, "\U0001F600");
+        lv_obj_center(emojiLbl);
+        lv_obj_set_style_bg_color(s_composeEmojiBtn, lvColorFrom565(s_ui.panelStrong), 0);
+        lv_obj_set_style_bg_opa(s_composeEmojiBtn, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(s_composeEmojiBtn, 1, 0);
+        lv_obj_set_style_border_color(s_composeEmojiBtn, lvColorFrom565(s_ui.dividerHi), 0);
+    }
+
+    lv_obj_t *hint = lv_label_create(s_composeModal);
+    lv_obj_set_width(hint, lv_pct(100));
+    lv_obj_set_style_text_font(hint, composeBodyFont, 0);
+    composeStyleMeta(hint);
+    lv_obj_set_style_pad_top(hint, 0, 0);
+    lv_obj_set_style_pad_bottom(hint, 0, 0);
+    lv_label_set_text(hint, TR("Enter=Send  Bksp(empty)=Cancel"));
+
+    s_composeCharCount = lv_label_create(s_composeModal);
+    lv_obj_add_flag(s_composeCharCount, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_style_text_font(s_composeCharCount, composeBodyFont, 0);
+    composeStyleMeta(s_composeCharCount);
+    lv_obj_align(s_composeCharCount, LV_ALIGN_BOTTOM_RIGHT, -4, -composeModalBottomPad);
+
+    updateComposeCharCount();
+}
+
+static void onComposeKeyboardEvent(lv_event_t *e) {
+    lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_READY) {
+        sendComposeMessage();
+    } else if (code == LV_EVENT_CANCEL) {
+        closeComposePrompt();
+    }
+}
+
+static void onComposeSendPressed(lv_event_t *e) {
+    LV_UNUSED(e);
+    sendComposeMessage();
+}
+
+static void onComposeCancelPressed(lv_event_t *e) {
+    LV_UNUSED(e);
+    closeComposePrompt();
+}
+
+// Bytes left of what one channel post carries. MeshCore sends "<name>: <text>"
+// in a fixed frame, so the room is in bytes, not characters: an emoji is four.
+static void updateComposeCharCount() {
+    if (!s_composeCharCount || !s_composeInput) return;
+    const char *txt = lv_textarea_get_text(s_composeInput);
+    const size_t cap = the_mesh.channelTextCap();
+    const size_t used = txt ? strlen(txt) : 0;
+    const size_t left = used >= cap ? 0 : cap - used;
+    uint16_t countColor = s_ui.textDim;
+    if (left == 0) {
+        countColor = s_ui.battBad;
+    } else if (left * 10 <= cap) {
+        countColor = s_ui.battWarn;
+    }
+    lv_obj_set_style_text_color(s_composeCharCount, lvColorFrom565(countColor), 0);
+    lv_label_set_text_fmt(s_composeCharCount, TR("%u left"), (unsigned)left);
+}
+
+// Anything past the byte cap is cut at a whole code point, so a long paste
+// keeps what fits rather than going out truncated mid-character.
+static void onComposeInputChanged(lv_event_t *e) {
+    LV_UNUSED(e);
+    if (!s_composeInput) return;
+    const char *txt = lv_textarea_get_text(s_composeInput);
+    if (txt) {
+        const size_t len = strlen(txt);
+        const size_t keep = mcUtf8Cap(txt, the_mesh.channelTextCap());
+        if (keep < len) {
+            char buf[sizeof(McMsg::text)];
+            const size_t n = keep < sizeof(buf) - 1 ? keep : sizeof(buf) - 1;
+            memcpy(buf, txt, n);
+            buf[n] = '\0';
+            lv_textarea_set_text(s_composeInput, buf);
+            lv_textarea_set_cursor_pos(s_composeInput, LV_TEXTAREA_CURSOR_LAST);
+        }
+    }
+    updateComposeCharCount();
+}
+
+static void sendComposeMessage() {
+    if (!s_composeInput) return;
+    const char *msg = lv_textarea_get_text(s_composeInput);
+    if (!msg || !msg[0]) return;
+
+    int txChan = isChatTab(s_composeChannelIdx) ? s_composeChannelIdx : s_activeChannel;
+    const bool sentOk = isChatTab(txChan) && the_mesh.sendChannelText((uint8_t)txChan, msg);
+
+    closeComposePrompt();
+    if (s_pagerChatCursorMode) pagerExitChatCursorMode(true);
+    refreshChatView(true);
+    if (!sentOk) {
+        openCfgActionMessageModal(TR("Message could not be sent."), TR("Send failed"));
+    }
+}

@@ -53,6 +53,7 @@ LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 #include "mc/mc_target.h"
 #include "mc/mc_mesh.h"
 #include "mc/mc_events.h"
+#include "mc/mc_channel_util.h"
 
 #ifndef APP_VERSION
 #define APP_VERSION "unknown"
@@ -68,6 +69,9 @@ LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 #include "ui/04_power_header.inc"
 #include "ui/05_sleep_lock.inc"
 #include "ui/06_persistence.inc"
+#include "ui/07_compose.inc"
+#include "ui/10_cfg_channels.inc"
+#include "ui/29_chat_view.inc"
 #include "ui/13_sysstats_nav.inc"
 #include "ui/19_home.inc"
 #include "ui/23_nav.inc"
@@ -563,6 +567,7 @@ void loop() {
     if (s_radioReady) LOOP_PHASE("mesh", the_mesh.loop());
     const bool meshChanged = serviceMcEvents();
     LOOP_PHASE("timesync", serviceAutoTimeSync(now));
+    LOOP_PHASE("emoji:rpt", serviceEmojiPickerRepeat(now));
 
     // Refreshed on purpose: the screen-timeout comparisons below want a current
     // reading, and reusing the loop's start time here would age them by however
@@ -650,6 +655,9 @@ void loop() {
         refreshHeaderTime(false);
         refreshHeaderStatus(meshDirty);
         refreshHomeDashboard(meshDirty);
+        serviceActiveChannelRead();
+        refreshChannelGlow(false);
+        refreshChatView(false);
         loopPhaseNote("ui:refresh", millis() - uiPhaseStartMs);
     }
 

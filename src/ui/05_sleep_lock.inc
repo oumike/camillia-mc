@@ -143,7 +143,9 @@ static void tdeckProSleepChannelLabel(int chanIdx, char *out, size_t outLen) {
         snprintf(out, outLen, "DM");
         return;
     }
-    mcPendingChannelLabel(chanIdx, out, outLen);
+    const char *name = channelName(chanIdx);
+    if (name && name[0]) snprintf(out, outLen, "%s", name);
+    else                 snprintf(out, outLen, "ch%d", chanIdx);
 }
 
 // Still-unread messages, newest first, up to the number of rows there are.

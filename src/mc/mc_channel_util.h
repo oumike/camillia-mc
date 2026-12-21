@@ -21,3 +21,18 @@ const char* mcSplitSender(const char* text, char* sender_out, size_t sender_cap)
 // Standard base64 (padding optional). Returns the decoded length, or -1 on a
 // bad character or when out_cap is too small.
 int mcBase64Decode(const char* in, uint8_t* out, size_t out_cap);
+
+// Standard base64 with padding. Returns the encoded length, or -1 when out_cap
+// cannot hold it and its terminator.
+int mcBase64Encode(const uint8_t* in, size_t len, char* out, size_t out_cap);
+
+// MeshCore's default Public channel key (base64 of 16 bytes).
+#define MC_PUBLIC_PSK "izOH6cXN6mrJ5e26oRXNcg=="
+
+// A slot's key length: 32 when anything is set past the first 16 bytes.
+int mcChannelKeyLen(const uint8_t secret[32]);
+
+// What a channel is, for the settings screen: the default Public key, a
+// hashtag channel whose key is derived from its "#name", or a private key.
+enum class McChanKind : uint8_t { Public, Hashtag, Private };
+McChanKind mcChannelKind(const uint8_t secret[32], const char* name);

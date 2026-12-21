@@ -53,33 +53,6 @@ static void mcPendingClose(lv_obj_t *&slot) {
     slot = nullptr;
 }
 
-// ── Task 6: channels, chat and compose ───────────────────────────────────────
-static void openChannelActionsModal() {
-    mcPendingOpenPanel(s_channelActionsModal, TR("Channels"), "MeshCore channels (Task 6)");
-}
-static void closeChannelActionsModal() { mcPendingClose(s_channelActionsModal); }
-static void openComposePrompt(int initialChar, const char *prefill) {
-    (void)initialChar; (void)prefill;
-    mcPendingOpenPanel(s_composeModal, TR("Compose"), "Channel messages (Task 6)");
-}
-static void closeComposePrompt() { mcPendingClose(s_composeModal); }
-// No message selection until the chat view exists.
-static void clearSelectedMsgContext() {}
-static void refreshChatView(bool force) { (void)force; }
-static void refreshChatComposeButtonState() {}
-
-// Channel label for the chat header and the lock screen. Task 6 replaces it
-// with the channel list proper.
-static void mcPendingChannelLabel(int idx, char *out, size_t outLen) {
-    if (!out || outLen == 0) return;
-    ChannelDetails ch;
-    if (idx >= 0 && the_mesh.channelAt(idx, ch) && ch.name[0]) {
-        snprintf(out, outLen, "%s", ch.name);
-    } else {
-        snprintf(out, outLen, "ch%d", idx);
-    }
-}
-
 // ── Task 7: contacts and direct messages ─────────────────────────────────────
 static void openDmModal() {
     mcPendingOpenPanel(s_dmModal, TR("Direct Messages"), "MeshCore direct messages (Task 7)");
@@ -126,8 +99,7 @@ static void closeToolScreens(bool closeLive) {
 
 // ── Shared ───────────────────────────────────────────────────────────────────
 static bool mcPendingAnyOpen() {
-    return lvObjValid(s_channelActionsModal) || lvObjValid(s_composeModal)
-        || lvObjValid(s_dmModal) || lvObjValid(s_nodesModal)
+    return lvObjValid(s_dmModal) || lvObjValid(s_nodesModal)
         || lvObjValid(s_cfgModal) || lvObjValid(s_legendModal)
         || lvObjValid(s_liveToolsModal) || lvObjValid(s_liveModal)
         || lvObjValid(s_cfgActionMsgModal);
@@ -135,6 +107,8 @@ static bool mcPendingAnyOpen() {
 
 static void mcPendingCloseAll() {
     closeChannelActionsModal();
+    closeChanCfgModal();
+    closeEmojiPicker();
     closeComposePrompt();
     closeDmModal();
     closeNodesModal();

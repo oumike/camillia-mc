@@ -67,6 +67,59 @@ static void test_base64_decode() {
   TEST_ASSERT_EQUAL_MEMORY("hi", out, 2);
 }
 
+static void test_base64_encode() {
+  static const uint8_t pub[16] = {0x8b, 0x33, 0x87, 0xe9, 0xc5, 0xcd, 0xea, 0x6a,
+                                  0xc9, 0xe5, 0xed, 0xba, 0xa1, 0x15, 0xcd, 0x72};
+  char out[48];
+  TEST_ASSERT_EQUAL(24, mcBase64Encode(pub, 16, out, sizeof out));
+  TEST_ASSERT_EQUAL_STRING("izOH6cXN6mrJ5e26oRXNcg==", out);
+  TEST_ASSERT_EQUAL(4, mcBase64Encode((const uint8_t*)"hi", 2, out, sizeof out));
+  TEST_ASSERT_EQUAL_STRING("aGk=", out);
+  TEST_ASSERT_EQUAL(4, mcBase64Encode((const uint8_t*)"abc", 3, out, sizeof out));
+  TEST_ASSERT_EQUAL_STRING("YWJj", out);
+  // No room for the terminator: nothing written.
+  TEST_ASSERT_EQUAL(-1, mcBase64Encode(pub, 16, out, 24));
+
+  uint8_t key32[32];
+  for (int i = 0; i < 32; i++) key32[i] = (uint8_t)(i * 7 + 1);
+  uint8_t back[32];
+  TEST_ASSERT_EQUAL(44, mcBase64Encode(key32, 32, out, sizeof out));
+  TEST_ASSERT_EQUAL(32, mcBase64Decode(out, back, sizeof back));
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(key32, back, 32);
+}
+
+static void test_channel_key_len() {
+  uint8_t secret[32] = {0};
+  secret[0] = 1;
+  TEST_ASSERT_EQUAL(16, mcChannelKeyLen(secret));
+  secret[31] = 1;
+  TEST_ASSERT_EQUAL(32, mcChannelKeyLen(secret));
+}
+
+static void test_channel_kind() {
+  uint8_t secret[32] = {0};
+  TEST_ASSERT_EQUAL(16, mcBase64Decode(MC_PUBLIC_PSK, secret, sizeof secret));
+  TEST_ASSERT_EQUAL(McChanKind::Public, mcChannelKind(secret, "Public"));
+  // The public key under another name is still the public channel.
+  TEST_ASSERT_EQUAL(McChanKind::Public, mcChannelKind(secret, "Everyone"));
+
+  uint8_t tag[32] = {0};
+  TEST_ASSERT_TRUE(mcHashtagSecret("#test", tag));
+  TEST_ASSERT_EQUAL(McChanKind::Hashtag, mcChannelKind(tag, "#test"));
+  // A '#' name whose key is not the derived one is a private channel.
+  TEST_ASSERT_EQUAL(McChanKind::Private, mcChannelKind(tag, "#other"));
+  // The derived key under a plain name is private too: nobody can join it by name.
+  TEST_ASSERT_EQUAL(McChanKind::Private, mcChannelKind(tag, "test"));
+
+  uint8_t priv[32] = {0};
+  for (int i = 0; i < 16; i++) priv[i] = (uint8_t)(0xA0 + i);
+  TEST_ASSERT_EQUAL(McChanKind::Private, mcChannelKind(priv, "Friends"));
+  // The public key's first half with more bytes after it is a 32-byte key.
+  memcpy(priv, secret, 16);
+  priv[20] = 9;
+  TEST_ASSERT_EQUAL(McChanKind::Private, mcChannelKind(priv, "Public"));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_zero_slot_is_not_a_channel);
@@ -74,5 +127,8 @@ int main() {
   RUN_TEST(test_hashtag_secret_matches_meshcore);
   RUN_TEST(test_split_sender);
   RUN_TEST(test_base64_decode);
+  RUN_TEST(test_base64_encode);
+  RUN_TEST(test_channel_key_len);
+  RUN_TEST(test_channel_kind);
   return UNITY_END();
 }
