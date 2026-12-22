@@ -18,9 +18,11 @@ two means reflashing.
 - Heltec WiFi LoRa 32 V4 with the TFT expansion
 - Heltec V4-R8 with the Expansion Kit V2
 - Seeed Wio Tracker L2
-- Coming: M5 Cardputer-Adv,
-  Attaky Mesh Deck, ThinkNode M9, Elecrow CrowPanel 3.5
-  and 5, LilyGo T-Display P4, Tanmatsu, and the M5 CardputerZero.
+- Elecrow ThinkNode M9
+- Attaky Mesh Deck 1.0
+- Elecrow CrowPanel Advance 3.5" and 5.0"
+- Coming: M5 Cardputer-Adv, LilyGo T-Display P4, Tanmatsu, and the M5
+  CardputerZero.
 
 ## Using it
 

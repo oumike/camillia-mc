@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Board and radio bring-up for meshcomod. Adapted from wadamesh
-// variants/lilygo_tdeck/target.{h,cpp} and TDeckBoard.* (GPL-3.0,
-// ALLFATHER-BV/wadamesh).
+// variants/<board>/target.{h,cpp} and the board classes there (GPL-3.0,
+// ALLFATHER-BV/wadamesh); each board's arm in mc_target.cpp cites its source.
 #pragma once
 
 #define RADIOLIB_STATIC_ONLY 1
 #include <RadioLib.h>
 #include <helpers/radiolib/RadioLibWrappers.h>
+#if defined(USE_LR1110)
+#include <helpers/radiolib/CustomLR1110Wrapper.h>
+#if defined(DEVICE_M9)
+#include "mc/mc_m9_lr1110.h"
+#endif
+#else
 #include <helpers/radiolib/CustomSX1262Wrapper.h>
+#endif
 #if !defined(DEVICE_CARDPUTER_ZERO)
 #include <helpers/ESP32Board.h>
 #endif
@@ -86,7 +93,17 @@ class McBoard : public ESP32Board {
  public:
   void begin();
   uint16_t getBattMilliVolts() override;
+#if defined(DEVICE_M9)
+  const char* getManufacturerName() const override { return "Elecrow ThinkNode M9"; }
+#elif defined(DEVICE_MESH_DECK)
+  const char* getManufacturerName() const override { return "Attaky Mesh Deck"; }
+#elif defined(DEVICE_CROWPANEL_50)
+  const char* getManufacturerName() const override { return "Elecrow CrowPanel Advance 5.0"; }
+#elif defined(DEVICE_CROWPANEL_35)
+  const char* getManufacturerName() const override { return "Elecrow CrowPanel Advance 3.5"; }
+#else
   const char* getManufacturerName() const override { return "LilyGo T-Deck"; }
+#endif
 };
 #endif
 
@@ -103,7 +120,9 @@ extern McTables tables;
 // No sensors yet; meshcomod's ESP32Board asks it for a GPS to stop before sleep.
 extern SensorManager sensors;
 
-// The radio's SPI bus (SCLK40/MISO38/MOSI41), shared with the TFT and SD card.
+// The radio's SPI bus. On the T-Deck (SCLK40/MISO38/MOSI41) and the M9
+// (SCLK40/MISO38/MOSI47) it is the global Arduino SPI, shared with the TFT and
+// SD card.
 // On the Wio Tracker L2 the radio has the FSPI bus to itself.
 // On the T-Deck Pro it is SCLK36/MISO47/MOSI33, shared with the e-paper and SD.
 // On the CardputerZero the radio is on spidev, not an SPIClass: nullptr.

@@ -1846,6 +1846,91 @@ static bool serviceWakeButton(WakeButtonPoll &st, bool pressed, uint32_t nowMs,
 
 #endif  // HAS_WAKE_BUTTON
 
+#if defined(DEVICE_MESH_DECK)
+// The front buttons hang off expander 0x59, not GPIO, so they are polled rather
+// than interrupt-driven. Per the Attaky docs the right shoulder is R1 = P06 and
+// Power = P07. P06 is bound here; P07 is left alone so Power keeps the meaning
+// wadamesh gives it, including the long-press hardware power-cut that never
+// reaches firmware.
+//
+// Deliberately not routed through the normal key path: every key there wakes
+// the screen as a side effect, so a press would light the panel straight back
+// up and the button could never turn it off.
+static void meshDeckPollButtons() {
+    if (!s_mdButtonsReady) return;
+
+    static uint32_t lastPollMs = 0;
+    const uint32_t now = millis();
+    if ((uint32_t)(now - lastPollMs) < 40) return;   // debounce + bus courtesy
+    lastPollMs = now;
+
+    uint8_t p0 = 0xFF;
+    if (!s_mdButtons.readPort(0, p0)) return;
+
+    // Same reasoning as the matrix scan: every button reading pressed at once
+    // is a bad read, not a hand. Acting on it would inject D-pad keys, and any
+    // key wakes the panel — which is how a glitched read while the screen is
+    // off becomes a screen that refuses to stay off.
+    if (p0 == 0x00) {
+        s_mdBtnPrev = 0xFF;   // resync; do not treat the recovery as presses
+        return;
+    }
+
+    // BTN_R2 (P06) is the screen key: the R button, rightmost of the shoulder
+    // pair along the top edge. It takes the same tap/hold rule as every other
+    // board's wake button -- which needs the button's *level* every poll, not
+    // just its press edge, because the hold has to be timed. Serviced ahead of
+    // the edge work below for that reason: a poll with no fresh edges in it is
+    // still a poll that has to advance a hold in progress.
+    //
+    // The hardware Power button (P07) is left alone; see hw_mesh_deck.h for why
+    // a hold there is unusable.
+    //
+    // Handled here rather than folded into the key path below, and returning
+    // before it: every key there wakes the panel as a side effect, so a press
+    // that became a key would light the display straight back up and the button
+    // could never turn it off.
+    //
+    // An expander pin cannot wake the CPU out of a light-sleep nap, so a press
+    // made mid-nap registers when the nap ends rather than immediately. That is
+    // why the BOOT button keeps this job as well (see pollUserButton): it is a
+    // real GPIO and the board's only input that works while the CPU is down.
+    static WakeButtonPoll s_mdScreenBtn;
+    const bool screenBtnDown = (p0 & (uint8_t)(1u << BTN_R2_BIT)) == 0;   // active low
+    const bool screenBtnActed = serviceWakeButton(s_mdScreenBtn, screenBtnDown, now,
+                                                  "BTN_R2");
+
+    // Fresh press edges across the whole port, active low. BTN_R2 is masked out:
+    // it has had its say above, and leaving it in would have the edge path act
+    // on the same press a second time.
+    const uint8_t pressed =
+        (uint8_t)(~p0 & (uint8_t)(s_mdBtnPrev) & (uint8_t)~(1u << BTN_R2_BIT));
+    s_mdBtnPrev = p0;
+    if (screenBtnActed) return;
+    if (!pressed) return;
+
+    // The D-pad folds onto the same navigation tokens the keyboard produces, so
+    // it drives every screen exactly as j/k and the arrows already do — no
+    // per-screen handling needed. These DO go through the key path, so they
+    // wake the display like any other key.
+    char k = KEY_NONE;
+    if      (pressed & (1u << 4)) k = KEY_SCROLL_UP;   // P04 UP
+    else if (pressed & (1u << 0)) k = KEY_SCROLL_DN;   // P00 DOWN
+    else if (pressed & (1u << 1)) k = KEY_PREV_CHAN;   // P01 LEFT
+    else if (pressed & (1u << 3)) k = KEY_NEXT_CHAN;   // P03 RIGHT
+    else if (pressed & (1u << 2)) k = KEY_ENTER;       // P02 SELECT
+    else if (pressed & (1u << BTN_L1_BIT)) k = KEY_OPEN_HOME;   // top-left: Home
+    if (k != KEY_NONE) s_mdPendingKey = k;
+}
+
+// Handed to pumpKeyboardInput() so D-pad presses enter the same queue as the
+// matrix keys and need no special-casing anywhere downstream.
+static char meshDeckReadDpadKey() {
+    const char k = s_mdPendingKey;
+    s_mdPendingKey = KEY_NONE;
+    return k;
+}
+#endif
 
 static bool serviceTdeckTrackballSleepHold(uint32_t nowMs) {
 #if defined(DEVICE_TDECK) && HAS_TRACKBALL && (TBALL_CLICK >= 0)

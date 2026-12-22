@@ -2,8 +2,10 @@
 
 Camillia for Meshcore builds with [PlatformIO](https://platformio.org/). Every
 shipping board is listed, one env per line, in [`RELEASE_ENVS`](../RELEASE_ENVS);
-today that is `tdeck` (LilyGo T-Deck Plus). See [HARDWARE.md](HARDWARE.md) for
-the board itself.
+today that is `tdeck` (LilyGo T-Deck Plus), `m9` (Elecrow ThinkNode M9),
+`mesh-deck` (Attaky Mesh Deck 1.0), `crowpanel-35` and `crowpanel-50` (Elecrow
+CrowPanel Advance 3.5" and 5.0"). See [HARDWARE.md](HARDWARE.md) for the
+boards themselves.
 
 ## Install PlatformIO
 
@@ -233,3 +235,26 @@ needs a video of the app running on the device posted on that pull request.
 holds what Preferences keeps in NVS on other boards (namespaces `cmc` and
 `cmc_id`), `fs/cmc/` what they keep under `/cmc/` on LittleFS (identity,
 contacts, channels, history), and `app.log` the last run's log.
+
+### Elecrow ThinkNode M9 (`m9`)
+
+- Uses the custom board definition `boards/thinknode_m9.json` (from
+  camillia-mt).
+- The LR1110 radio builds with `USE_LR1110` and meshcomod's
+  `CustomLR1110Wrapper`; `tools/patch_radiolib_lr11x0.py` patches RadioLib
+  7.8.1 at build time and fails the build if RadioLib drifts.
+- Console is a USB-UART bridge (`ARDUINO_USB_CDC_ON_BOOT=0`).
+
+### Attaky Mesh Deck 1.0 (`mesh-deck`)
+
+- Console is UART0 through the board's USB-UART bridge
+  (`ARDUINO_USB_CDC_ON_BOOT=0`, `ARDUINO_USB_MODE=0`).
+- esptool leaves the board halted after upload (`no_reset`): power-cycle it to
+  boot, as with camillia-mt.
+
+### Elecrow CrowPanel Advance 3.5" / 5.0" (`crowpanel-35`, `crowpanel-50`)
+
+- `crowpanel-50` extends `crowpanel-35`.
+- The 5.0" env builds for V1.1+ boards; V1.0 boards need `-D P_LORA_NSS=0
+  -DCROWPANEL_50_HW_V10=1` (see HARDWARE.md).
+- Both are touch-only and have no keyboard.

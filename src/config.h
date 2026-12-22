@@ -1346,3 +1346,5 @@ extern int VISIBLE_LINES;   // visible rows at LINE_H spacing
 #define HAS_BLE_KEYBOARD 0             // later plan
 #undef  HAS_ENV_SENSOR_TELEMETRY
 #define HAS_ENV_SENSOR_TELEMETRY 0     // Meshtastic telemetry: removed
+#undef  HAS_NOTIFY_LED
+#define HAS_NOTIFY_LED 0               // later plan (Mesh Deck RGB LED)

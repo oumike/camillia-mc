@@ -129,11 +129,22 @@ static void openNavHomeDashboardShortcut() {
 // chord. The M9's controller resolves Alt itself and reports no chords at all,
 // so on that board the code can only have come from the Messages button; on
 // every other board it can only have come from Alt+C/Sym+C.
+#if defined(DEVICE_M9)
+static constexpr bool kNavChatKeyIsDeliberate = true;
+#else
 static constexpr bool kNavChatKeyIsDeliberate = false;
+#endif
 
 
 // Returns true when the key was a navigation shortcut and has been acted on.
 static bool handleGlobalNavigationKey(char key) {
+#if defined(DEVICE_M9)
+    // The controller reports a held d-pad centre as KEY_SLEEP_SCREEN.
+    if (key == KEY_SLEEP_SCREEN) {
+        requestScreenOff("M9 d-pad centre hold");
+        return true;
+    }
+#endif
     // Home is the dashboard on every board that has one; chat is its own
     // destination beside it. Outside the M9 block above because the boards
     // without hardware buttons reach both of these by chord.

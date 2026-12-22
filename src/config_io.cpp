@@ -718,7 +718,10 @@ static bool sdBeginProbe() {
         sdReady = true;
         return true;
     }
-#if   (SD_CS < 0)
+#if (defined(HAS_SD_MMC) && HAS_SD_MMC) || (defined(HAS_SD_SOFT_SPI) && HAS_SD_SOFT_SPI)
+    sdReady = storageBegin();
+    return sdReady;
+#elif (SD_CS < 0)
     sdReady = false;
     Serial.println("[sd] disabled");
     return sdReady;
@@ -962,14 +965,20 @@ bool sdBegin(bool force) {
 
 void sdGetProbeStatus(SdProbeStatus &out) {
     out = SdProbeStatus{};
-#if   HAS_SD_CARD && (SD_CS >= 0)
+#if (defined(HAS_SD_MMC) && HAS_SD_MMC) || (defined(HAS_SD_SOFT_SPI) && HAS_SD_SOFT_SPI)
+    out.hasSlot = true;
+#elif HAS_SD_CARD && (SD_CS >= 0)
     out.hasSlot = true;
 #else
     // Either no slot at all, or one the board does not wire to this driver —
     // both mean the same thing to a screen: do not offer a card diagnosis.
     out.hasSlot = false;
 #endif
+#if defined(HAS_SD_SOFT_SPI) && HAS_SD_SOFT_SPI
+    out.mounted        = sdSoftMounted();
+#else
     out.mounted        = sdCardMounted();
+#endif
     out.mountedHz      = sdMountedHz;
     out.failStreak     = sdFailStreak;
     out.triedAllSpeeds = sdLastProbeWalkedLadder;

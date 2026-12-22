@@ -995,7 +995,7 @@ static void playAlertSound(uint8_t mode) {
         default:                     speakerPlayMelody(alertMelody(kSpeakerDefault)); break;
     }
 #else
-    (void)mode;   // no speaker or buzzer (T-Deck Pro)
+    (void)mode;   // no speaker or buzzer
 #endif
 }
 

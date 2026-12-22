@@ -941,7 +941,13 @@ enum HeltecNavTarget : uint8_t {
 // for a while, on the reasoning that their bar is a second way in beside the
 // keys — but a tap target is a tap target whoever is aiming at it, and the four
 // pixels come out of a message list that can spare them.
+#if defined(DEVICE_CROWPANEL_50)
+// Twice the usual 28: an 800x480 panel has the height, and these are the
+// targets a finger aims at most.
+static constexpr int kBottomNavHeight = 56;
+#else
 static constexpr int kBottomNavHeight = 28;
+#endif
 
 // Whether to draw the bottom nav bar at all. A touch-only board always does —
 // there is no keyboard to fall back on, so this is not a preference. Where the
@@ -1152,6 +1158,23 @@ static constexpr bool kUseScrollKeysForMainNav = true;
 static constexpr bool kModalCloseUsesEscape = false;
 static const lv_font_t *kMainScreenFont = &lv_font_montserrat_12;
 static constexpr int kMainScreenChannelBtnHeight = 24;
+#elif defined(DEVICE_M9)
+// No trackball: j/k and the d-pad fold onto KEY_SCROLL_UP/DN, the only
+// pointer this hardware has.
+static constexpr bool kPagerWheelChatNav = false;
+static constexpr bool kUseScrollKeysForMainNav = true;
+static constexpr bool kModalCloseUsesEscape = false;
+static const lv_font_t *kMainScreenFont = &lv_font_montserrat_10;
+static constexpr int kMainScreenChannelBtnHeight = 22;
+#elif defined(DEVICE_CROWPANEL_50)
+// The default below is sized for a 320x240 panel and read as tiny at 800x480:
+// list text and the channel buttons twice as big. Named 18, drawn as 20
+// (hal/crowpanel_50_fonts.h).
+static constexpr bool kPagerWheelChatNav = false;
+static constexpr bool kUseScrollKeysForMainNav = false;
+static constexpr bool kModalCloseUsesEscape = false;
+static const lv_font_t *kMainScreenFont = &lv_font_montserrat_18;
+static constexpr int kMainScreenChannelBtnHeight = 44;
 #else
 static constexpr bool kPagerWheelChatNav = false;
 static constexpr bool kUseScrollKeysForMainNav = false;
@@ -1160,8 +1183,8 @@ static const lv_font_t *kMainScreenFont = &lv_font_montserrat_10;
 static constexpr int kMainScreenChannelBtnHeight = 22;
 #endif
 // The T-Deck's 320x240 panel takes a roomier chat font than the small-screen
-// default.
-#if defined(DEVICE_TDECK)
+// default, and so do the Mesh Deck's (the same size) and the M9's.
+#if defined(DEVICE_TDECK) || defined(DEVICE_MESH_DECK) || defined(DEVICE_M9)
 static const lv_font_t *kChannelChatFont = &lv_font_montserrat_12;
 #else
 static const lv_font_t *kChannelChatFont = kMainScreenFont;
@@ -1188,6 +1211,17 @@ static const lv_font_t *scaledChatFontBase(const lv_font_t *base) {
 #if defined(DEVICE_TLORA_PAGER_TFT) || defined(DEVICE_TDECK_PRO)
     (void)base;
     return explicitChatFont();
+#elif defined(DEVICE_CROWPANEL)
+    // Fixed sizes from camillia-mt: Medium as elsewhere, Large/Extra Large
+    // readable on the CrowPanels' bigger panels.
+    (void)base;
+    switch (s_cfg.fontSize) {
+        case FONT_SIZE_SMALL:  return &lv_font_montserrat_8;
+        case FONT_SIZE_LARGE:  return &lv_font_montserrat_18;
+        case FONT_SIZE_XLARGE: return &lv_font_montserrat_24;
+        case FONT_SIZE_MEDIUM:
+        default:               return &lv_font_montserrat_10;
+    }
 #else
     const lv_font_t *out = base;
     switch (s_cfg.fontSize) {

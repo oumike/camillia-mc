@@ -218,6 +218,116 @@ static constexpr uint32_t kPreSleepDimMs  = 5000;  // dim for the last 5 s
 static constexpr uint8_t  kPreSleepDimPct = 25;    // % of the configured level
 static bool s_preSleepDimmed = false;
 
+#if defined(DEVICE_MESH_DECK)
+// One shared handle for expander 0x59. It carries both the FT6636 reset line
+// (P13) and the front buttons (P00-P07), and Aw9523::begin() issues a soft
+// reset — calling it a second time would drop P13 and put the touch controller
+// straight back into reset, so it is opened exactly once here.
+static Aw9523 s_mdButtons;
+static bool   s_mdButtonsReady = false;
+static uint8_t s_mdBtnPrev = 0xFF;   // active-low; all released
+static char    s_mdPendingKey = KEY_NONE;   // D-pad press awaiting the key pump
+
+// Pulls the FT6636 out of reset. Its RST line is expander 0x59 P13, held low at
+// power-up, so the controller is mute until this runs — which has to be before
+// LovyanGFX probes the touch bus in lcd.init().
+//
+// Sequence and timings follow the wadamesh port (GPL-3.0-or-later, as here):
+// put P13 in GPIO mode, make it an output, drive it low, then release. The
+// 300 ms tail is the FT6636's own boot; a shorter wait and the first probe
+// still finds nothing.
+// Frees an I2C bus left stuck by a reset.
+//
+// A CPU reset can land in the middle of a transfer, and a slave that was mid-
+// byte keeps driving SDA low waiting for clocks that never come. Every later
+// transfer then fails or times out, and nothing recovers it — except removing
+// power, which is why the device needs an off/on after a flash but not after a
+// clean boot. This board scans its keyboard matrix continuously, so a reset
+// landing mid-transaction is likely rather than exotic.
+//
+// The fix is the standard one: clock SCL by hand until the slave finishes the
+// byte it thinks it is sending and lets SDA go, then issue a STOP.
+static void meshDeckI2cBusRecover() {
+    pinMode(I2C_SDA, INPUT_PULLUP);
+    pinMode(I2C_SCL, INPUT_PULLUP);
+    delayMicroseconds(10);
+    const bool sdaLow = (digitalRead(I2C_SDA) == LOW);
+
+    // Clock unconditionally rather than only when SDA reads low. A slave caught
+    // mid-byte releases SDA for every 1 bit it is shifting out, so a high SDA
+    // does not mean the bus is idle — it may simply be between low bits. That
+    // is what the earlier check got wrong: it skipped recovery, and the next
+    // transfer to the chip that was mid-byte timed out (ESP_ERR_TIMEOUT 263).
+    //
+    // Nine clocks with no START are ignored by an idle slave, and the whole
+    // sequence costs about 100 us, so running it every boot is free insurance.
+    pinMode(I2C_SCL, OUTPUT_OPEN_DRAIN);
+    digitalWrite(I2C_SCL, HIGH);
+    for (int i = 0; i < 9; i++) {
+        digitalWrite(I2C_SCL, LOW);
+        delayMicroseconds(5);
+        digitalWrite(I2C_SCL, HIGH);
+        delayMicroseconds(5);
+    }
+
+    // STOP condition: SDA released while SCL is high.
+    pinMode(I2C_SDA, OUTPUT_OPEN_DRAIN);
+    digitalWrite(I2C_SDA, LOW);
+    delayMicroseconds(5);
+    digitalWrite(I2C_SCL, HIGH);
+    delayMicroseconds(5);
+    digitalWrite(I2C_SDA, HIGH);
+    delayMicroseconds(5);
+
+    pinMode(I2C_SDA, INPUT_PULLUP);
+    pinMode(I2C_SCL, INPUT_PULLUP);
+    delayMicroseconds(10);
+    if (sdaLow || digitalRead(I2C_SDA) != HIGH) {
+        Serial.printf("[meshdeck] I2C recovery: sda was %s, now %s\n",
+                      sdaLow ? "LOW" : "high",
+                      digitalRead(I2C_SDA) == HIGH ? "released" : "STILL LOW");
+    }
+}
+
+static void meshDeckReleaseTouchReset() {
+    Aw9523 &exp = s_mdButtons;
+    if (!exp.begin(TOUCH_RST_EXPANDER, Wire)) {
+        Serial.printf("[meshdeck] touch reset expander 0x%02X not found\n",
+                      TOUCH_RST_EXPANDER);
+        return;
+    }
+    s_mdButtonsReady = true;   // same chip backs the front buttons
+    // begin() already put both ports in GPIO mode and made them inputs.
+    constexpr uint8_t kP13 = (1u << 3);
+    uint8_t cfg = 0xFF, out = 0xFF;
+    exp.readReg(Aw9523::REG_CONFIG1, cfg);
+    exp.readReg(Aw9523::REG_OUTPUT1, out);
+
+    exp.writeReg(Aw9523::REG_OUTPUT1, (uint8_t)(out & ~kP13));   // assert reset
+    exp.writeReg(Aw9523::REG_CONFIG1, (uint8_t)(cfg & ~kP13));   // P13 -> output
+    delay(10);
+    exp.writeReg(Aw9523::REG_OUTPUT1, (uint8_t)(out | kP13));    // release
+    delay(300);                                                  // controller boot
+
+    // Report whether the controller actually came up. LovyanGFX disables touch
+    // silently when its probe inside lcd.init() finds nothing, so without this
+    // a dead panel and a mis-wired one look identical from the outside.
+    Wire.beginTransmission((uint8_t)TOUCH_ADDR);
+    const bool acked = (Wire.endTransmission() == 0);
+    Serial.printf("[meshdeck] FT6636 out of reset, 0x%02X %s\n",
+                  (unsigned)TOUCH_ADDR, acked ? "ACK" : "NO ACK");
+    if (!acked) {
+        // Everything that answers, so a wrong address or a dead bus is obvious.
+        Serial.print("[meshdeck] I2C scan:");
+        for (uint8_t a = 0x08; a < 0x78; a++) {
+            Wire.beginTransmission(a);
+            if (Wire.endTransmission() == 0) Serial.printf(" 0x%02X", a);
+        }
+        Serial.println();
+    }
+}
+#endif
+
 
 #if defined(DEVICE_TDECK) && HAS_TOUCH && !SCREEN_WAKE_FROM_TOUCH
 // One-shot boot diagnostic. LilyGO has shipped T-Deck boards whose GT911 latches
@@ -358,9 +468,15 @@ static inline void loadBootOrientation() {}
 // choice on every board with the bar now.
 //
 // Read live: changing it rebuilds the screen, and nothing caches it.
+#if defined(DEVICE_CROWPANEL_50)
+// Wider than the bottom bar is tall (56), unlike the other boards' column, so
+// its 24 px icons (navIconFont) have padding either side.
+static constexpr int kSideNavW = 72;
+#else
 // The bottom bar's height on these boards (kBottomNavHeight): the same 28 px
 // cell edge, turned on its side.
 static constexpr int kSideNavW = 28;
+#endif
 // Where the column starts. Below the P4 panel's rounded top corner, which
 // clipped the top cell when the column ran from y = 0 with only
 // UI_CORNER_SAFE_X of padding; square panels start at the top. The bottom

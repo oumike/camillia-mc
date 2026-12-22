@@ -267,6 +267,11 @@ static void pumpKeyboardInput() {
         if (!fromVnc) k = s_keyboard.readKey();
         bool fromTrackball = false;
         const char *src = fromVnc ? "vnc" : "key";
+#if defined(DEVICE_MESH_DECK)
+        // D-pad presses arrive here as ordinary keys, so screen wake, the j/k
+        // remap and every per-screen handler treat them identically.
+        if (k == KEY_NONE) k = meshDeckReadDpadKey();
+#endif
         if (k == KEY_NONE) {
             k = s_keyboard.readTrackball();
             src = "track";
@@ -303,6 +308,13 @@ static void pumpKeyboardInput() {
 #else
                 mayWake = false;
 #endif
+#if defined(DEVICE_M9)
+                // The d-pad centre, and only held. The controller reports a
+                // held centre as KEY_SLEEP_SCREEN on its own (0xA3) and a tap as
+                // KEY_ENTER, so the two gestures arrive as two different keys.
+                // A tap is swallowed like any other input the lock screen eats.
+                mayWake = (k == KEY_SLEEP_SCREEN);
+#endif
             }
             (void)tryExitLockScreenFromInput(millis(), mayWake);
             return;   // the wake gesture never also acts on the hidden UI
@@ -330,6 +342,32 @@ static void pumpKeyboardInput() {
 #endif
                 continue;
             }
+#endif
+#if defined(DEVICE_M9)
+            // Pocket guard. This board rides in a pocket with a bare keyboard
+            // and six dedicated buttons facing outward, and with any key able
+            // to wake it the first press woke the screen and everything after
+            // it landed as real input. Only the d-pad centre wakes it (and
+            // Enter, the same byte on the wire). Keys are still drained rather
+            // than left to back up in the controller. VNC is exempt: a remote
+            // key was typed deliberately by someone looking at the screen.
+            if (!fromVnc && k != KEY_ENTER && k != KEY_SLEEP_SCREEN) {
+                continue;
+            }
+#if FEATURE_LOCK_SCREEN
+            // Tap versus hold, as on the wake buttons: a tap is worth the lock
+            // screen and no more, and only a held centre (KEY_SLEEP_SCREEN)
+            // goes through to the UI. With the lock screen switched off a tap
+            // does nothing at all and the hold is the only way back.
+            if (!fromVnc && k == KEY_ENTER) {
+                if (s_cfg.lockScreenEnabled
+                    && (int32_t)(millis() - s_screenWakeBlockedUntilMs) >= 0) {
+                    wakeToLockScreen("M9 d-pad centre");
+                    return;
+                }
+                continue;
+            }
+#endif
 #endif
             if (!tryWakeScreenFromInput(millis())) {
                 continue;
@@ -468,6 +506,28 @@ static void pumpKeyboardInput() {
         // physical arrows, and those must keep their own direction.
         bool jkDirectionInvert = false;
 
+#if defined(DEVICE_M9)
+        // From camillia-mt: keep the d-pad's Left/Right distinct only where the
+        // visible surface is genuinely multi-column, or drives a caret or a map.
+        // Everywhere else the pad is paired vertical nav: Up/Left move up,
+        // Down/Right move down. Done before rawKey is taken, so nothing
+        // downstream can tell Left from Up once it has run.
+        const bool m9FourWay = s_emojiPickerModal
+                               || s_cfgColorModal
+                               || s_fontSizeModal
+                               || s_alertSoundModal
+                               || (s_chanCfgModal && !s_chanEditModal)
+                               || (s_chanEditModal && !s_chanTextModal)
+                               || s_cfgSliderModal
+                               || s_cfgBrightModal
+                               || (s_cfgModal && cfgGridShown())
+                               || (s_composeModal && !s_emojiPickerModal)
+                               || s_nodeLocateModal;
+        if (!m9FourWay) {
+            if (k == KEY_PREV_CHAN)      k = KEY_SCROLL_UP;
+            else if (k == KEY_NEXT_CHAN) k = KEY_SCROLL_DN;
+        }
+#endif
 
         char rawKey = k;
 
@@ -476,6 +536,14 @@ static void pumpKeyboardInput() {
         jkDirectionInvert = navFromJk;
         // Enable vim-style j/k navigation for all keyboard-capable builds.
         k = remapJkUiKey(k, !typingContext);
+
+#if defined(DEVICE_M9) || defined(DEVICE_MESH_DECK)
+        // The physical D-pads arrive as scroll keys in one-dimensional
+        // contexts and must keep j/k direction (camillia-mt's parity rule).
+        if (!typingContext && (rawKey == KEY_SCROLL_UP || rawKey == KEY_SCROLL_DN)) {
+            navFromJk = true;
+        }
+#endif
 
 
 
@@ -537,6 +605,14 @@ static void pumpKeyboardInput() {
         }
 
         if (s_composeModal && s_composeInput) {
+#if defined(DEVICE_M9)
+            // Control opens the emoji tray (open-only, never a toggle); the
+            // key has no other meaning on this board.
+            if (k == KEY_M9_CTRL) {
+                openEmojiPicker(/*sendMode=*/false);
+                continue;
+            }
+#endif
             // The trackball rolls the caret the way the ball moves, so the
             // list-scroll invert applied where it enters the pipeline is undone.
             if (fromTrackball && s_cfg.invertScroll) {

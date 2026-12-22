@@ -462,6 +462,14 @@ const char *otaCurrentDeviceAssetSlug() {
     return "heltec-r8";
 #elif defined(DEVICE_HELTEC_V4_EXPANSION)
     return "heltec-v4";
+#elif defined(DEVICE_M9)
+    return "m9";
+#elif defined(DEVICE_MESH_DECK)
+    return "mesh-deck";
+#elif defined(DEVICE_CROWPANEL_50)
+    return "crowpanel-50";
+#elif defined(DEVICE_CROWPANEL_35)
+    return "crowpanel-35";
 #else
     return "";
 #endif
