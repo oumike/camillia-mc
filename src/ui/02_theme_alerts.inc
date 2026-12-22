@@ -121,7 +121,318 @@ static const char *notifyLedColorName(uint8_t color) {
 }
 
 
+// Ported from camillia-mt (T-Display P4 and Tanmatsu arms): ES8311 codec via
+// AudioBoard on the P4, ES8156 via the coprocessor on the Tanmatsu; the speaker
+// amp is powered only while a sound plays.
+#if defined(DEVICE_TDISPLAY_P4) || defined(DEVICE_TANMATSU)
+namespace {
+static bool sPagerAudioInitTried = false;
+static bool sPagerAudioReady = false;
+static constexpr i2s_port_t kPagerI2SPort = I2S_NUM_0;
+static constexpr uint8_t kPagerAudioVolActive = 50;
+static constexpr uint8_t kPagerAudioVolIdle = 10;
+static constexpr float kPagerToneAmplitude = 7800.0f;
+static uint8_t sPagerAudioVolume = 0xFF;
+#if !defined(DEVICE_TANMATSU)
+static audio_driver::DriverPins sPagerAudioPins;
+static audio_driver::AudioBoard sPagerAudioBoard(audio_driver::AudioDriverES8311,
+                                                 sPagerAudioPins);
+#endif
 
+// The codec's I2C bus. On the T-Display P4 that is controller 1 re-pinned to
+// the codec's 20/21, which it shares with the keyboard accessory -- so every
+// codec access points it back here first (tdisplayP4I2c1()). Elsewhere the
+// codec has the main bus to itself.
+#if defined(DEVICE_TANMATSU)
+// The Tanmatsu's ES8156 is driven directly (tanmatsu_coproc.cpp), not through
+// AudioBoard, which has no driver for it. Its digital volume stays fixed and the
+// amplifier, switched per sound, is what keeps idle silent; loudness is scaled
+// in the samples as on every board.
+static inline void pagerAudioSetMute(bool) {}
+static inline void pagerAudioApplyVolume(uint8_t volume) { sPagerAudioVolume = volume; }
+#else
+static inline TwoWire &pagerAudioCodecBus() {
+    return tdisplayP4I2c1(TDISPLAY_P4_I2C1_AUDIO);
+}
+
+static inline void pagerAudioSetMute(bool mute) {
+    (void)pagerAudioCodecBus();
+    sPagerAudioBoard.setMute(mute);
+}
+
+static inline void pagerAudioApplyVolume(uint8_t volume) {
+    if (sPagerAudioVolume == volume) return;
+    (void)pagerAudioCodecBus();
+    sPagerAudioBoard.setVolume(volume);
+    sPagerAudioVolume = volume;
+}
+#endif
+
+// Gate the speaker power amp. It stays off while idle so power-supply
+// transients (for example LoRa TX current spikes) cannot become random clicks.
+static void pagerAudioSetAmp(bool on) {
+#if defined(DEVICE_TDISPLAY_P4)
+    // XL9535 bit 6 (TDISPLAY_P4_EXP_AUDIO_POWER), LilyGO's amplifier enable.
+    if (!tdisplayP4IoSetAudioPower(on)) {
+        Serial.printf("[audio] T-Display P4 amp %s failed\n", on ? "on" : "off");
+    }
+#elif defined(DEVICE_TANMATSU)
+    // Coprocessor OUTPUT bit 0.
+    if (!tanmatsuCoprocSetAmplifier(on)) {
+        Serial.printf("[audio] Tanmatsu amp %s failed\n", on ? "on" : "off");
+    }
+#endif
+}
+
+static bool pagerAudioSelectCommFormat(i2s_config_t &cfg) {
+#if defined(ESP_IDF_VERSION_MAJOR) && (ESP_IDF_VERSION_MAJOR >= 4)
+    cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
+#else
+    // Legacy drivers expect I2S Philips mode as I2S | I2S_MSB.
+    cfg.communication_format = (i2s_comm_format_t)(I2S_COMM_FORMAT_I2S | I2S_COMM_FORMAT_I2S_MSB);
+#endif
+    return true;
+}
+
+static bool pagerAudioInitI2S() {
+    i2s_config_t cfg = {};
+    cfg.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX);
+    cfg.sample_rate = 44100;
+    cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
+    cfg.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
+    if (!pagerAudioSelectCommFormat(cfg)) return false;
+    cfg.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1;
+    cfg.dma_buf_count = 6;
+    cfg.dma_buf_len = 256;
+    cfg.use_apll = false;
+    cfg.tx_desc_auto_clear = true;
+    cfg.fixed_mclk = 0;
+
+    esp_err_t err = i2s_driver_install(kPagerI2SPort, &cfg, 0, nullptr);
+    if (err == ESP_ERR_INVALID_STATE) {
+        i2s_driver_uninstall(kPagerI2SPort);
+        err = i2s_driver_install(kPagerI2SPort, &cfg, 0, nullptr);
+    }
+    if (err != ESP_OK) {
+        Serial.printf("[audio] i2s install failed err=%d\n", (int)err);
+        return false;
+    }
+
+    i2s_pin_config_t pinCfg = {};
+    pinCfg.bck_io_num = AUDIO_DAC_I2S_BCK;
+    pinCfg.ws_io_num = AUDIO_DAC_I2S_WS;
+    pinCfg.data_out_num = AUDIO_DAC_I2S_DOUT;
+    pinCfg.data_in_num = I2S_PIN_NO_CHANGE;
+#if defined(ESP_IDF_VERSION) && (ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(4, 4, 0))
+    pinCfg.mck_io_num = AUDIO_DAC_I2S_MCLK;
+#endif
+
+    err = i2s_set_pin(kPagerI2SPort, &pinCfg);
+    if (err != ESP_OK) {
+        Serial.printf("[audio] i2s set pin failed err=%d\n", (int)err);
+        i2s_driver_uninstall(kPagerI2SPort);
+        return false;
+    }
+
+    err = i2s_set_clk(kPagerI2SPort, 44100, I2S_BITS_PER_SAMPLE_16BIT,
+                      I2S_CHANNEL_STEREO);
+    if (err != ESP_OK) {
+        Serial.printf("[audio] i2s set clk failed err=%d\n", (int)err);
+        i2s_driver_uninstall(kPagerI2SPort);
+        return false;
+    }
+
+    i2s_zero_dma_buffer(kPagerI2SPort);
+    return true;
+}
+
+static bool pagerAudioEnsureReady() {
+    if (sPagerAudioReady) return true;
+    if (!sPagerAudioInitTried) {
+        sPagerAudioInitTried = true;
+    } else {
+        // Splash playback can run before full UI init; keep retrying.
+        Serial.println("[audio] codec init retry");
+    }
+
+#if defined(DEVICE_TANMATSU)
+    if (!tanmatsuCodecBegin()) {
+        Serial.println("[audio] codec init failed");
+        return false;
+    }
+    sPagerAudioVolume = 0xFF;
+    pagerAudioSetAmp(false);  // amp powered only during playback (see pagerAudioSetAmp)
+#else
+    sPagerAudioPins.addI2C(audio_driver::PinFunction::CODEC, pagerAudioCodecBus());
+    sPagerAudioPins.addI2S(audio_driver::PinFunction::CODEC,
+                           AUDIO_DAC_I2S_MCLK,
+                           AUDIO_DAC_I2S_BCK,
+                           AUDIO_DAC_I2S_WS,
+                           AUDIO_DAC_I2S_DOUT,
+                           AUDIO_DAC_I2S_DIN);
+
+    (void)sPagerAudioBoard.driver().setI2CAddress(AUDIO_CODEC_ADDR);
+
+    audio_driver::CodecConfig cfg;
+    cfg.input_device = audio_driver::ADC_INPUT_NONE;
+    cfg.output_device = audio_driver::DAC_OUTPUT_ALL;
+    cfg.i2s.bits = audio_driver::BIT_LENGTH_16BITS;
+    cfg.i2s.rate = audio_driver::RATE_44K;
+    cfg.i2s.channels = audio_driver::CHANNELS2;
+    cfg.i2s.fmt = audio_driver::I2S_NORMAL;
+    cfg.i2s.mode = audio_driver::MODE_SLAVE;
+
+    if (!sPagerAudioBoard.begin(cfg)) {
+        Serial.println("[audio] codec init failed");
+        sPagerAudioReady = false;
+        return false;
+    }
+
+    sPagerAudioVolume = 0xFF;
+    pagerAudioApplyVolume(kPagerAudioVolIdle);
+    // Stay muted while idle: an unmuted DAC sitting between sounds emits random
+    // DC-offset clicks/snaps. We unmute only while a tone is actually playing.
+    sPagerAudioBoard.setMute(true);
+    pagerAudioSetAmp(false);  // amp powered only during playback (see pagerAudioSetAmp)
+#endif
+
+    if (!pagerAudioInitI2S()) {
+        sPagerAudioReady = false;
+        return false;
+    }
+
+    sPagerAudioReady = true;
+    Serial.println("[audio] codec/i2s ready");
+    return true;
+}
+
+static inline void pagerAudioStartPlayback() {
+    // Power the speaker amp and let the class-D output stage settle before audio.
+    pagerAudioSetAmp(true);
+    delay(AUDIO_AMP_SETTLE_MS);
+    // Raise the gain while still muted so the analog volume step is inaudible.
+    pagerAudioApplyVolume(kPagerAudioVolActive);
+    i2s_zero_dma_buffer(kPagerI2SPort);
+    // Prime codec/I2S with a short silent pre-roll so the first note isn't clipped.
+    int16_t preRoll[256] = {0};
+    size_t preRollWritten = 0;
+    (void)i2s_write(kPagerI2SPort, preRoll, sizeof(preRoll),
+                    &preRollWritten, 10 / portTICK_PERIOD_MS);
+    // Unmute only once a clean stream of silence is already flowing → click-free.
+    pagerAudioSetMute(false);
+}
+
+static void pagerAudioWriteSilence(uint16_t durationMs);
+
+// Longer than the I2S DMA queue: 6 buffers x 256 frames at 44.1 kHz = 34.8 ms.
+static constexpr uint16_t kPagerI2SDrainMs = 40;
+
+static inline void pagerAudioStopPlayback() {
+    // Drain before muting. i2s_write() returns once a block is in the DMA queue,
+    // not once it has played, so up to ~35 ms of the last note is still queued
+    // here. The old 512-frame (11.6 ms) tail was shorter than that queue, and the
+    // mute and i2s_zero_dma_buffer() below cut the end of the note off.
+    pagerAudioWriteSilence(kPagerI2SDrainMs);
+    // Mute while the output is silent, then drop the gain (now inaudible) and
+    // leave the DAC muted for idle so it can't emit stray clicks between sounds.
+    pagerAudioSetMute(true);
+    i2s_zero_dma_buffer(kPagerI2SPort);
+    pagerAudioApplyVolume(kPagerAudioVolIdle);
+    pagerAudioSetAmp(false);  // power down the amp for idle → no idle snaps
+}
+
+static void pagerAudioWriteSilence(uint16_t durationMs) {
+    if (!pagerAudioEnsureReady() || durationMs == 0) return;
+
+    static constexpr uint32_t kSampleRate = 44100;
+    static constexpr int kChunkFrames = 120;
+    int16_t zeroPcm[kChunkFrames * 2] = {0};
+
+    uint32_t framesRemaining = ((uint32_t)durationMs * kSampleRate) / 1000U;
+    while (framesRemaining > 0) {
+        int framesNow = (framesRemaining > (uint32_t)kChunkFrames)
+                        ? kChunkFrames
+                        : (int)framesRemaining;
+        size_t written = 0;
+        esp_err_t err = i2s_write(kPagerI2SPort, zeroPcm,
+                                  (size_t)(framesNow * 2 * (int)sizeof(int16_t)),
+                                  &written, portMAX_DELAY);
+        if (err != ESP_OK) {
+            Serial.printf("[audio] i2s silence write failed err=%d\n", (int)err);
+            break;
+        }
+        framesRemaining -= (uint32_t)framesNow;
+    }
+}
+
+static void pagerAudioPlayTone(uint16_t freqHz, uint16_t durationMs) {
+    if (!pagerAudioEnsureReady()) return;
+
+    static constexpr uint32_t kSampleRate = 44100;
+    static constexpr int kChunkFrames = 120;
+    int16_t pcm[kChunkFrames * 2];
+
+    uint32_t framesRemaining = ((uint32_t)durationMs * kSampleRate) / 1000U;
+    if (framesRemaining == 0) return;
+    const uint32_t totalFrames = framesRemaining;
+    uint32_t frameIndex = 0;
+    uint32_t attackFrames = kSampleRate / 500;
+    uint32_t releaseFrames = kSampleRate / 400;
+    if (attackFrames < 8) attackFrames = 8;
+    if (releaseFrames < 8) releaseFrames = 8;
+    uint32_t maxRamp = totalFrames / 5;
+    if (maxRamp < 8) maxRamp = 8;
+    if (attackFrames > maxRamp) attackFrames = maxRamp;
+    if (releaseFrames > maxRamp) releaseFrames = maxRamp;
+
+    // Hoisted: the volume cannot change mid-tone, and inside the loop this was
+    // a config read, a clamp and a float divide on every one of 44,100 samples
+    // a second.
+    const float gain = kPagerToneAmplitude * notifyVolumeScale();
+    const float phaseStep = 2.0f * (float)M_PI * (float)freqHz / (float)kSampleRate;
+    float phase = 0.0f;
+
+    while (framesRemaining > 0) {
+        int framesNow = (framesRemaining > (uint32_t)kChunkFrames)
+                        ? kChunkFrames
+                        : (int)framesRemaining;
+        for (int i = 0; i < framesNow; i++) {
+            float s = sinf(phase);
+            phase += phaseStep;
+            if (phase >= 2.0f * (float)M_PI) phase -= 2.0f * (float)M_PI;
+
+            float env = 1.0f;
+            if (frameIndex < attackFrames) {
+                env = (float)frameIndex / (float)attackFrames;
+            }
+            uint32_t framesToEnd = totalFrames - frameIndex;
+            if (framesToEnd < releaseFrames) {
+                float tail = (float)framesToEnd / (float)releaseFrames;
+                if (tail < env) env = tail;
+            }
+
+            int16_t v = (int16_t)(s * gain * env);
+            pcm[(i * 2)] = v;
+            pcm[(i * 2) + 1] = v;
+            frameIndex++;
+        }
+
+        size_t written = 0;
+        esp_err_t err = i2s_write(kPagerI2SPort, pcm,
+                                  (size_t)(framesNow * 2 * (int)sizeof(int16_t)),
+                                  &written, portMAX_DELAY);
+        if (err != ESP_OK) {
+            Serial.printf("[audio] i2s write failed err=%d\n", (int)err);
+            break;
+        }
+        framesRemaining -= (uint32_t)framesNow;
+    }
+}
+
+} // namespace
+#endif
+
+#if defined(DEVICE_TDECK)
 namespace {
 static bool sTdeckAudioInitTried = false;
 static bool sTdeckAudioReady = false;
@@ -299,6 +610,7 @@ static void tdeckAudioPlayTone(uint16_t freqHz, uint16_t durationMs) {
 }
 
 } // namespace
+#endif
 
 
 // ── Notification melodies ────────────────────────────────────────────────────
@@ -392,6 +704,15 @@ static const AlertNote kSpeakerBass[] = {
 // Blocks until the melody has played; the buzzer path is the only one that
 // queues notes and returns.
 static void speakerPlayMelody(const AlertMelody &m) {
+#if defined(DEVICE_TDISPLAY_P4) || defined(DEVICE_TANMATSU)
+    if (!pagerAudioEnsureReady()) return;
+    pagerAudioStartPlayback();
+    for (size_t i = 0; i < m.count; i++) {
+        if (m.notes[i].hz) pagerAudioPlayTone(m.notes[i].hz, m.notes[i].durMs);
+        else               pagerAudioWriteSilence(m.notes[i].durMs);
+    }
+    pagerAudioStopPlayback();
+#elif defined(DEVICE_TDECK)
     if (!tdeckAudioEnsureReady()) return;
     tdeckAudioStartPlayback();
     for (size_t i = 0; i < m.count; i++) {
@@ -399,6 +720,9 @@ static void speakerPlayMelody(const AlertMelody &m) {
         else               tdeckAudioWriteSilence(m.notes[i].durMs);
     }
     tdeckAudioStopPlayback();
+#else
+    (void)m;
+#endif
 }
 #endif
 
@@ -470,7 +794,14 @@ static void triggerMessageAlert(uint8_t visualSource) {
     // burst inside 120 ms is one arrival as far as the window is concerned.
     lightNotifyArm();
 
-
+#if HAS_HAPTIC
+    // Ahead of the sound, which is skipped when the tone is off: a silent
+    // device is exactly when a buzz matters. Started before the tone, whose
+    // blocking I2S writes would otherwise delay it -- the motor runs on the
+    // chip while they play. Once for a channel message, twice for a DM.
+    tdisplayP4HapticPlay(cfgHapticStyle(s_cfg),
+                         visualSource == MSG_ALERT_VISUAL_DM ? 2 : 1);
+#endif
 
     // Ahead of the sound, for the same reason as the Mesh Deck LED: a device
     // with the alert tone off is exactly when a visual cue matters. Called for every message; it decides

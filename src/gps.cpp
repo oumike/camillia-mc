@@ -4,6 +4,9 @@
 #include "config.h"
 #include <TinyGPSPlus.h>
 #include <Wire.h>
+#if defined(DEVICE_TDISPLAY_P4)
+#include "hal/tdisplay_p4_io.h"
+#endif
 
 #define debugLogGps(...)                                   \
     do {                                                   \
@@ -273,6 +276,11 @@ static bool gpsNextProbeConfig() {
 
 void gpsBegin() {
     _powered = true;   // priming below restores the rail on boards that gate it
+#if defined(DEVICE_TDISPLAY_P4)
+    // The receiver's WAKE line is on the XL9535 (camillia-mt gps.cpp).
+    if (!tdisplayP4IoSetGpsAwake(true)) Serial.println("[gps] P4 GPS wake failed");
+    delay(20);
+#endif
     // Power and release the module before the first probe, so the prober is
     // listening to a receiver that is actually running.
     gpsSetEnablePin(true);
@@ -333,6 +341,13 @@ static const uint32_t GPS_STANDBY_INDEF_S = 86400;
 
 static void gpsPowerDown() {
     if (!_powered) return;
+#if defined(DEVICE_TDISPLAY_P4)
+    // A real line to drop, so no standby sentences (camillia-mt gps.cpp).
+    if (!tdisplayP4IoSetGpsAwake(false)) return;
+    _powered = false;
+    Serial.println("[gps] powered down");
+    return;
+#endif
     // Standby first, and it has to be sent before the UART closes. On a board
     // with no enable line that is the only lever there is; on one that has a
     // line (Heltec, M9) the pin is cut afterwards, because standby is a request
@@ -368,6 +383,13 @@ static void gpsPowerDown() {
 
 static void gpsPowerUp() {
     if (_powered) return;
+#if defined(DEVICE_TDISPLAY_P4)
+    if (!tdisplayP4IoSetGpsAwake(true)) return;
+    delay(20);
+    _powered = true;
+    Serial.println("[gps] powered up");
+    return;
+#endif
     // Restore the enable line and release reset. A board with neither still
     // needs no action: the module keeps power and gpsBegin() nudges it out of
     // standby once the UART is open, which is what these calls compile down to

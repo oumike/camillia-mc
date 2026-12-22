@@ -274,7 +274,12 @@ static void lvglFlush(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map
     int32_t h = area->y2 - area->y1 + 1;
     // v9 hands over a raw byte buffer in the display's colour format (RGB565).
     uint16_t *pixels = (uint16_t *)px_map;
+#if UI_PIXEL_SCALE > 1
+    // LVGL draws at 1/UI_PIXEL_SCALE of the panel (board.h).
+    pushPixelScaled(area->x1, area->y1, w, h, (const lgfx::rgb565_t *)pixels, w);
+#else
     displayDev().pushImage(area->x1, area->y1, w, h, (lgfx::rgb565_t *)pixels);
+#endif
     lv_display_flush_ready(disp);
 }
 
@@ -316,6 +321,19 @@ static void lvglTouchRead(lv_indev_t *indev, lv_indev_data_t *data) {
     int32_t tx = 0;
     int32_t ty = 0;
     const bool touched = displayDev().getTouch(&tx, &ty);
+#if UI_PIXEL_SCALE > 1
+    // Panel pixels back into LVGL's scaled-down space (board.h).
+    tx /= UI_PIXEL_SCALE;
+    ty /= UI_PIXEL_SCALE;
+#endif
+#if UI_BOTTOM_SAFE_H > 0
+    // A finger in the blank strip under the UI (board.h) meant the row just
+    // above it -- the nav bar, as often as not -- so give it that row.
+    {
+        const int32_t maxY = (int32_t)lv_disp_get_ver_res(NULL) - 1;
+        if (ty > maxY) ty = maxY;
+    }
+#endif
 
 
 

@@ -929,7 +929,14 @@ enum HeltecNavTarget : uint8_t {
 // for a while, on the reasoning that their bar is a second way in beside the
 // keys — but a tap target is a tap target whoever is aiming at it, and the four
 // pixels come out of a message list that can spare them.
+#if defined(DEVICE_TDISPLAY_P4)
+// Half as tall again on the pixel-doubled P4, which has nearly twice the
+// height of a 240x320-class screen; portrait takes 63, set once the boot's
+// orientation is read (setup()). From camillia-mt.
+static int kBottomNavHeight = 42;
+#else
 static constexpr int kBottomNavHeight = 28;
+#endif
 
 // Whether to draw the bottom nav bar at all. A touch-only board always does —
 // there is no keyboard to fall back on, so this is not a preference. Where the
@@ -1719,6 +1726,13 @@ static void bootSplashStatusEnd();
 static bool useCompactVerticalHeltecSelector();
 static bool pollUserButton(uint32_t nowMs);
 static bool tryWakeScreenFromInput(uint32_t nowMs);
+#if HAS_WAKE_BUTTON
+// The sleep/wake code far below defines these.
+static bool serviceWakeButtonDebounce(WakeButtonPoll &st, bool pressed,
+                                      uint32_t nowMs);
+static bool serviceWakeButton(WakeButtonPoll &st, bool pressed, uint32_t nowMs,
+                              const char *reason);
+#endif
 // Same arrangement as meshDeckLedNotify above: defined further down with the
 // keyboard-backlight code, called from triggerMessageAlert().
 static void kbBlinkNotify(bool isDm);

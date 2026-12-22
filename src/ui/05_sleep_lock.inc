@@ -1293,6 +1293,7 @@ static bool kbBlinkAllowedNow() {
 
 static void kbBlinkSetLit(bool lit) {
     s_kbBlinkLit = lit;
+#if defined(DEVICE_TDECK)
     // Unlit is the user's resting level, not 0. This board used to rest dark
     // with no say in it, so "off" was the only thing the dark half of a blink
     // could mean; now that the keyboard has a level of its own, a blink has to
@@ -1301,6 +1302,9 @@ static void kbBlinkSetLit(bool lit) {
     // Dark rather than the level while the idle timeout has it out.
     tdeckKeyboardSetBacklight(lit ? kKbBlinkDuty
                                   : (kbLightIdleDark() ? 0 : s_cfg.kbBacklightLevel));
+#else
+    LV_UNUSED(lit);
+#endif
 }
 
 static bool kbBlinkHasUnreadChannels() {
@@ -1480,6 +1484,74 @@ static void wakeScreen() {
     Serial.println("[screen] woke");
 }
 
+#if FEATURE_LOCK_SCREEN && (HAS_WAKE_BUTTON || defined(DEVICE_M9))
+// Brings a dark panel back up onto the lock screen rather than onto the UI.
+// This is the tap half of the wake button's two gestures -- and on the M9, of
+// the d-pad centre's, which the controller splits into two key codes for us: glancing at the clock
+// and at what has arrived should not cost the user their unlock, and it is the
+// most a press made in a pocket can reach.
+//
+// Deliberately not wakeScreen() followed by enterLockScreen(). That order comes
+// up on the UI first and runs noteUiVisibleAgain() on the way, which marks the
+// selected channel and any open DM as read -- for a screen the user is not
+// being shown, which is the one thing the lock screen exists not to do. The
+// panel bring-up below is wakeScreen()'s, line for line; what follows it is not.
+static void wakeToLockScreen(const char *reason) {
+    if (!s_screenAsleep || s_lockScreenActive) return;
+
+    // Full clock first: the overlay build and repaint that follow on this same
+    // loop pass should run at speed.
+    applyCpuMhz(kCpuMhzActive);
+
+    // SLPOUT, then straight back to a dark backlight -- the controller still
+    // holds the pre-sleep frame of the UI across SLPIN/SLPOUT, and lighting it
+    // before the overlay is drawn would flash the chat screen at someone who
+    // asked for the lock screen. serviceBacklightWake() lights it after the
+    // repaint lands.
+    displayDev().wakeup();
+    displayDev().setBrightness(0);
+    const uint32_t panelWakeStartMs = millis();
+    setTouchSleep(false);
+    const uint32_t settledMs = millis() - panelWakeStartMs;
+    if (settledMs < kPanelWakeSettleMs) delay(kPanelWakeSettleMs - settledMs);
+
+    s_screenAsleep = false;
+    s_backlightPendingOn = true;
+    s_preSleepDimmed = false;
+    // Stays dark: nothing on this screen takes typing.
+    setPagerKeyboardBacklight(false);
+
+    // Set before the overlay is built, so that applyBrightness() -- reached
+    // through serviceBacklightWake() once the repaint has landed -- resolves to
+    // lockScreenBrightness rather than to the UI's own level.
+    s_lockScreenActive = true;
+    s_lockScreenSinceMs = millis();
+    // Same guard enterLockScreen() sets, for the same reason: the press that
+    // brought this screen up must not also be read as the input that dismisses
+    // it. It does not latch -- a button held through it unlocks the moment it
+    // expires rather than needing a second press.
+    s_screenWakeBlockedUntilMs = s_lockScreenSinceMs + kScreenWakeInputDelayMs;
+
+    showTdeckProSleepClock();
+    // The panel's RAM no longer holds anything valid (on the Wio Tracker L2
+    // setSleep(false) reruns the whole controller init), and the overlay is a
+    // fresh object tree either way. Mark the lot dirty while the backlight is
+    // still down.
+    if (s_rootScreen) lv_obj_invalidate(s_rootScreen);
+
+    serviceCpuScaling();
+
+    if (s_cfg.lockScreenOffSecs == LOCK_SCREEN_OFF_NEVER) {
+        Serial.printf("[screen] woke to lock screen (%s), staying on\n",
+                      reason ? reason : "");
+    } else {
+        Serial.printf("[screen] woke to lock screen (%s), panel out in %lus\n",
+                      reason ? reason : "",
+                      (unsigned long)s_cfg.lockScreenOffSecs);
+    }
+}
+#endif  // FEATURE_LOCK_SCREEN && (HAS_WAKE_BUTTON || DEVICE_M9)
+
 
 // Lights the backlight once the panel has settled and the loop has repainted.
 // The flag persists until this runs, so a loop pass that bails out early just
@@ -1503,6 +1575,162 @@ static bool tryWakeScreenFromInput(uint32_t nowMs) {
     wakeScreen();
     return true;
 }
+
+#if HAS_WAKE_BUTTON
+// ── What a board's dedicated wake button means ───────────────────────────────
+// Every board with one routes its press through this pair, so the gesture reads
+// the same on all of them:
+//
+//   tap   -- UI in front of the user: put it away, which lands on the lock
+//            screen where that is enabled and on a dark panel where it is not.
+//            Dark panel: bring the lock screen up. Lock screen already up, or a
+//            dark panel with the lock screen disabled: nothing.
+//   hold  -- two seconds, from the lock screen and from a dark panel alike:
+//            unlock, straight through to the UI.
+//
+// One rule in every state, so the gesture does not depend on which state the
+// user is looking at -- and on a dark panel that is the point, because there is
+// nothing there to read it off. The asymmetry is deliberate rather than
+// cosmetic: putting the device away is cheap to undo and wants the quick
+// gesture, while bringing it back is what a pocket does by accident, and a
+// button held for two seconds is the one input a pocket does not produce. A tap
+// can never reach the UI, so the worst a pocket press costs is a lit lock
+// screen that times itself back out.
+//
+// This is the rule the Wio Tracker L2 already had; the only board-specific part
+// left is how the press is read off the hardware.
+//
+// Returns true when the press was consumed.
+static bool wakeButtonTap(uint32_t nowMs, const char *reason) {
+#if FEATURE_LOCK_SCREEN
+    if (s_lockScreenActive) {
+        // Swallowed. The hold is the only way in, from here and from a dark
+        // panel both -- see above.
+        return true;
+    }
+    if (s_screenAsleep) {
+        if (!s_cfg.lockScreenEnabled) return true;
+        // The post-sleep guard, used for exactly what it is there for: a press
+        // that arrives while the panel is on its way out should not turn round
+        // and bring it straight back.
+        if ((int32_t)(nowMs - s_screenWakeBlockedUntilMs) < 0) return true;
+        wakeToLockScreen(reason);
+        return true;
+    }
+#else
+    // No lock screen on this board, so a dark panel has nothing to show short
+    // of the UI itself, and the UI is what the hold is for.
+    if (s_screenAsleep) return true;
+#endif
+    s_lastActivityMs = nowMs;
+    requestScreenOff(reason);
+    return true;
+}
+
+// Returns true once the hold has been acted on, so the caller can stop
+// retrying it. False means "not yet" -- both paths below can refuse while the
+// post-sleep input guard is still running, and neither latches when they do, so
+// a button kept down takes effect the moment the guard expires rather than
+// needing a second press.
+static bool wakeButtonHold(uint32_t nowMs, const char *reason) {
+    const char *what = (reason && reason[0]) ? reason : "wake button";
+#if FEATURE_LOCK_SCREEN
+    if (s_lockScreenActive) {
+        // Not counted as the input that restarts the screen timeout;
+        // exitLockScreen() does that itself.
+        (void)tryExitLockScreenFromInput(nowMs, true);
+        if (s_lockScreenActive) return false;
+        Serial.printf("[screen] %s hold, unlocked\n", what);
+        return true;
+    }
+#endif
+    if (s_screenAsleep) {
+        if (!tryWakeScreenFromInput(nowMs)) return false;
+        Serial.printf("[screen] %s hold, woke panel\n", what);
+        return true;
+    }
+
+    // Awake and unlocked already, so there is nothing to bring back. Claimed
+    // anyway: it keeps the release from being read as a tap -- and the screen
+    // put away -- by someone who has simply been resting on the button.
+    s_lastActivityMs = nowMs;
+    return true;
+}
+
+// The debounce on its own. Updates the stable level and returns true when it
+// changed on this call. Split out because on the keyboard boards the BOOT
+// button doubles as Config's Enter key, which wants the press edge without any
+// of the tap/hold meaning -- and must not run a second debounce of its own, or
+// the two would disagree about when the button went down.
+static bool serviceWakeButtonDebounce(WakeButtonPoll &st, bool pressed,
+                                      uint32_t nowMs) {
+    if (pressed != st.rawPressed) {
+        st.rawPressed = pressed;
+        st.changedMs  = nowMs;
+        // Counted on the raw edge rather than the debounced one, deliberately.
+        // On the boards whose button hangs off an I2C expander the CPU is
+        // napping when the press lands, so the first poll after it only ever
+        // starts the debounce -- and if the loop were allowed straight back
+        // into a nap, the poll that confirms the press would be a full
+        // NAP_MAX_MS later, on top of the one the press already waited out.
+        // Blocking from the first read collapses that to one poll interval.
+        // Bounce costs nothing: it flips the count back and forth over a few
+        // milliseconds during which the loop is awake either way.
+        if (pressed) s_wakeButtonsHeld++;
+        else if (s_wakeButtonsHeld) s_wakeButtonsHeld--;
+    }
+    if ((uint32_t)(nowMs - st.changedMs) < kWakeButtonDebounceMs) return false;
+    if (st.stablePressed == st.rawPressed) return false;
+    st.stablePressed = st.rawPressed;
+    return true;
+}
+
+// Undoes a press the hardware can no longer confirm -- the Wio Tracker L2's
+// expander not answering its bus mid-hold. Puts the button back in the up state
+// without running either gesture, and hands the CPU its nap back; leaving the
+// count standing would disable power saving for as long as the bus stayed
+// silent.
+#if defined(DEVICE_WIO_TRACKER_L2)
+static void wakeButtonForceRelease(WakeButtonPoll &st) {
+    if (st.rawPressed && s_wakeButtonsHeld) s_wakeButtonsHeld--;
+    st = WakeButtonPoll{};
+}
+#endif
+
+// Debounces one wake button and tells its two gestures apart. The caller reads
+// the raw level however its hardware requires -- a GPIO, an I2C expander port --
+// and hands it in; everything downstream of that is shared.
+//
+// Returns true when this call consumed the input.
+static bool serviceWakeButton(WakeButtonPoll &st, bool pressed, uint32_t nowMs,
+                              const char *reason) {
+    bool acted = false;
+    if (serviceWakeButtonDebounce(st, pressed, nowMs)) {
+        if (st.stablePressed) {
+            st.holdStartMs = nowMs;
+            st.claimed = false;
+        } else {
+            // Release. The tap can only be recognised here: until the button
+            // comes up there is no telling it from a hold that has not reached
+            // kScreenSleepHoldMs yet.
+            const bool wasTap = !st.claimed
+                && st.holdStartMs != 0
+                && (uint32_t)(nowMs - st.holdStartMs) < kScreenSleepHoldMs;
+            st.holdStartMs = 0;
+            st.claimed = false;
+            if (wasTap) acted = wakeButtonTap(nowMs, reason);
+        }
+    }
+
+    if (!st.stablePressed || st.claimed) return acted;
+    if (st.holdStartMs == 0
+        || (uint32_t)(nowMs - st.holdStartMs) < kScreenSleepHoldMs) return acted;
+
+    st.claimed = wakeButtonHold(nowMs, reason);
+    return acted || st.claimed;
+}
+
+#endif  // HAS_WAKE_BUTTON
 
 
 static bool serviceTdeckTrackballSleepHold(uint32_t nowMs) {

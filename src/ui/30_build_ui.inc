@@ -671,6 +671,7 @@ static void handleSerialCommandLine(char *line) {
         return;
     }
 
+#if defined(DEVICE_TDECK)
     // For the keys the trace above cannot see. The keyboard's own controller
     // swallows some of them -- Alt, and the mic key -- so they never arrive as a
     // character and the only way to identify one is to read the matrix while it
@@ -679,6 +680,7 @@ static void handleSerialCommandLine(char *line) {
         tdeckKeyboardProbeRawMatrix(5000);
         return;
     }
+#endif
 
 
     s_cliOut->printf("[cli] unknown command: %s\n", line);
@@ -747,3 +749,38 @@ static void serviceSerialCommands() {
 #endif
 }
 
+
+#if UI_TANMATSU_LAYOUT
+// ── Scrollbar gutters ────────────────────────────────────────────────────────
+// LVGL draws a scrollbar inside its container's right edge, on top of the
+// children, so anything laid out to that edge is painted over. Rather than
+// re-pad the dozens of lists one by one, every container that actually scrolls
+// vertically is given enough right padding to clear its own bar. Run after
+// each redraw, when layout is current; the padding only ever grows, so a
+// container is touched once and the walk is otherwise read-only.
+static void reserveScrollbarGutters(lv_obj_t *obj) {
+    if (!obj || lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return;
+    if (lv_obj_has_flag(obj, LV_OBJ_FLAG_SCROLLABLE)
+        && (lv_obj_get_scroll_dir(obj) & LV_DIR_VER)) {
+        const lv_scrollbar_mode_t mode = lv_obj_get_scrollbar_mode(obj);
+        if (mode != LV_SCROLLBAR_MODE_OFF) {
+            const int32_t need = lv_obj_get_style_width(obj, LV_PART_SCROLLBAR)
+                               + lv_obj_get_style_pad_right(obj, LV_PART_SCROLLBAR) + 2;
+            if (lv_obj_get_style_pad_right(obj, LV_PART_MAIN) < need
+                && (mode == LV_SCROLLBAR_MODE_ON
+                    || lv_obj_get_scroll_top(obj) > 0
+                    || lv_obj_get_scroll_bottom(obj) > 0)) {
+                lv_obj_set_style_pad_right(obj, need, LV_PART_MAIN);
+            }
+        }
+    }
+    const uint32_t n = lv_obj_get_child_count(obj);
+    for (uint32_t i = 0; i < n; i++) reserveScrollbarGutters(lv_obj_get_child(obj, (int32_t)i));
+}
+
+static void onRefrReadyReserveGutters(lv_event_t *e) {
+    lv_display_t *disp = (lv_display_t *)lv_event_get_target(e);
+    reserveScrollbarGutters(lv_display_get_screen_active(disp));
+    reserveScrollbarGutters(lv_display_get_layer_top(disp));
+}
+#endif

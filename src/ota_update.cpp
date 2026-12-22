@@ -450,6 +450,14 @@ uint8_t otaCurrentChannel() {
 const char *otaCurrentDeviceAssetSlug() {
 #if defined(DEVICE_TDECK)
     return "tdeck";
+#elif defined(DEVICE_TANMATSU)
+    return "tanmatsu";
+#elif defined(DEVICE_TDISPLAY_P4)
+#if defined(MESH_LORA_LR2021) && MESH_LORA_LR2021
+    return "p4-amoled-lr2021";
+#else
+    return "p4-amoled-sx1262";
+#endif
 #else
     return "";
 #endif
