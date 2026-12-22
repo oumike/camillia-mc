@@ -463,6 +463,14 @@ void setup() {
     channelDrawerAttachTouch(touchIndev);
 
     loadUiConfig();
+#if defined(DEVICE_M9)
+    // Mount the SD card before the splash, where camillia-mt's
+    // loadConfigFromSd() does. The mount begins the shared SPI bus and parks
+    // every chip select (radio, SD, panel); until something does, the panel
+    // runs in a different state from the one it settles in once the radio
+    // starts, so the splash and the interface came out differently.
+    sdBegin();
+#endif
     // The panel came up at the hardware default above, before any config
     // existed; now that it's loaded, honour the user's level.
     applyBrightness();

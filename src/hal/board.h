@@ -135,12 +135,9 @@ DEVICE_CARDPUTER_ZERO"
 // the default (1) comes out upside down on this frame.
 #  define TFT_ROTATION_DEFAULT 3
 #elif defined(DEVICE_M9)
-// 7: LovyanGFX's mirrored landscape, MADCTL MV|MX|MY. On the M9 tested here,
-// 3 (MV|MY) came out flipped top to bottom and 1 (MV|MX) flipped left to
-// right, so this panel scans mirrored against the standard ST7789 table.
-// camillia-mt uses 3 and wadamesh 1 (variants/thinknode_m9/M9_PORT.md); both
-// were verified on their own units, so panels may differ between batches.
-#  define TFT_ROTATION_DEFAULT 7
+// camillia-mt's value: 3 puts the keyboard below the screen with LovyanGFX
+// (wadamesh's 1 is an Adafruit_ST7789 rotation number and does not carry over).
+#  define TFT_ROTATION_DEFAULT 3
 #elif defined(DEVICE_CROWPANEL_50)
 // The RGB panel is native 800x480 landscape.
 #  define TFT_ROTATION_DEFAULT 0
