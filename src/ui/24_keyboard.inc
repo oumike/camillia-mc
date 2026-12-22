@@ -215,6 +215,11 @@ static void pumpKeyboardInput() {
         if (!fromVnc) k = s_keyboard.readKey();
         bool fromTrackball = false;
         const char *src = fromVnc ? "vnc" : "key";
+#if defined(DEVICE_MESH_DECK)
+        // D-pad presses arrive here as ordinary keys, so screen wake, the j/k
+        // remap and every per-screen handler treat them identically.
+        if (k == KEY_NONE) k = meshDeckReadDpadKey();
+#endif
         if (k == KEY_NONE) {
             k = s_keyboard.readTrackball();
             src = "track";

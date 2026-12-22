@@ -24,6 +24,9 @@
 // Bold face for the sleep-overlay message rows.
 LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 #include "keyboard.h"
+#if defined(DEVICE_MESH_DECK)
+#include "aw9523.h"   // FT6636 reset sits on an expander, released at boot
+#endif
 #include "release_notes.h"   // generated from RELEASE_NOTES.md at build time
 #include "utf8_utils.h"
 #include "live_util.h"
@@ -203,6 +206,19 @@ void setup() {
     // carries the brownout-loop backstop. Does not return if it trips.
     powerMgrBootGate();
 
+#if defined(DEVICE_MESH_DECK)
+    // The FT6636's reset is not a GPIO — it hangs off expander 0x59 P13 and
+    // comes up asserted, so the controller is held in reset and never answers
+    // the probe LovyanGFX does inside lcd.init(). Release it first, and bring
+    // I2C up here because nothing else has yet (s_keyboard.begin() is below).
+    // The 300 ms is the controller's own start-up time; probing sooner finds
+    // nothing and touch stays dead for the session.
+    // Before the first transfer of the session: a warm reset may have left the
+    // bus wedged, and everything below depends on it.
+    meshDeckI2cBusRecover();
+    Wire.begin(I2C_SDA, I2C_SCL, 100000UL);
+    meshDeckReleaseTouchReset();
+#endif
     // Which way up. Has to precede lcd.init() and the setRotation() below it,
     // and it is only an NVS read, so it depends on nothing that is up yet.
     loadBootOrientation();
@@ -598,6 +614,11 @@ void loop() {
         delay(5);
         return;
     }
+#if defined(DEVICE_MESH_DECK)
+    // Front buttons live on an I2C expander, so they need polling. Kept out of
+    // the key path on purpose — see meshDeckPollButtons().
+    LOOP_PHASE("md:buttons", meshDeckPollButtons());
+#endif
     LOOP_PHASE("kbblink", serviceKbBlink());
     LOOP_PHASE("kb:light", serviceKbLightTimeout());
 

@@ -452,6 +452,8 @@ const char *otaCurrentDeviceAssetSlug() {
     return "tdeck";
 #elif defined(DEVICE_M9)
     return "m9";
+#elif defined(DEVICE_MESH_DECK)
+    return "mesh-deck";
 #else
     return "";
 #endif
