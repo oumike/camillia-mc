@@ -15,7 +15,7 @@ AI-assisted work in this workspace, alongside `CLAUDE.md`.
 Use these files as the source of truth before changing board-specific behavior:
 
 - `platformio.ini` for build environments and board flags.
-- `src/hal/hw_tdeck.h`
+- `src/hal/hw_<board>.h` (e.g. `src/hal/hw_tdeck.h`)
 - `src/mc/mc_target.{h,cpp}` for the radio and board wiring MeshCore uses.
 - `docs/HARDWARE.md`
 
@@ -63,6 +63,10 @@ before writing code.
 Every shipping environment is listed, one per line, in `RELEASE_ENVS`:
 
 - `tdeck` (LilyGo T-Deck Plus)
+- `m9` (Elecrow ThinkNode M9)
+- `mesh-deck` (Attaky Mesh Deck 1.0)
+- `crowpanel-35` (Elecrow CrowPanel Advance 3.5")
+- `crowpanel-50` (Elecrow CrowPanel Advance 5.0")
 
 `native` is the host-test environment.
 

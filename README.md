@@ -13,9 +13,12 @@ two means reflashing.
 ## Boards
 
 - LilyGo T-Deck / T-Deck Plus (first)
+- Elecrow ThinkNode M9
+- Attaky Mesh Deck 1.0
+- Elecrow CrowPanel Advance 3.5" and 5.0"
 - Coming: T-Deck Pro, T-Lora Pager, M5 Cardputer-Adv, Heltec V4, Heltec V4 R8,
-  Attaky Mesh Deck, ThinkNode M9, Seeed Wio Tracker L2, Elecrow CrowPanel 3.5
-  and 5, LilyGo T-Display P4, Tanmatsu, and the M5 CardputerZero.
+  Seeed Wio Tracker L2, LilyGo T-Display P4, Tanmatsu, and the M5
+  CardputerZero.
 
 ## Status
 
