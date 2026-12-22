@@ -1207,18 +1207,73 @@ namespace {
 //    440 Hz, which this part reproduces at a fraction of the volume — so "Bass"
 //    here is the lowest register it still projects and earns its name by being
 //    slower and longer, not by being inaudibly low.
-//  - tone() does not block the caller. It posts to the Arduino tone task, which
-//    holds the pin for each note's duration before taking the next one off the
-//    queue, so a whole pattern is enqueued in microseconds and plays out behind
-//    the main loop. An alert here never delays packet handling, which the
-//    blocking speaker paths above do for the length of their pattern.
+//  - Playing does not block the caller. Notes go on a queue that a small task
+//    plays out, holding the pin for each note's duration, so a whole pattern
+//    is enqueued in microseconds and plays out behind the main loop. An alert
+//    here never delays packet handling, which the blocking speaker paths above
+//    do for the length of their pattern.
 //
-// A rest is a note of frequency 0: ledcWriteTone() takes the duty to zero for
-// the duration, so gaps queue exactly like notes and keep their place in the
-// sequence. Without them the notes run together and the shape is lost.
+// A rest is a note of frequency 0: the duty goes to zero for the duration, so
+// gaps queue exactly like notes and keep their place in the sequence. Without
+// them the notes run together and the shape is lost.
+// tone() always drives 50% duty, so it has no volume. This plays the same
+// queue-and-return way through its own task, at a duty set by the volume:
+// a square wave's fundamental is sin(pi * duty), so the duty for each 10% step
+// is picked to drop about 3 dB a step, with 100% the full 50% duty.
+struct BuzzNote {
+    uint16_t hz;
+    uint16_t ms;
+    uint16_t duty;   // of 1024
+};
+static constexpr uint8_t kBuzzerLedcCh = 0;   // the channel tone() used
+static QueueHandle_t s_buzzQueue = nullptr;
+
+static uint16_t buzzerDutyForVolume(uint8_t pct) {
+    pct = cfgCoerceVolume(pct);
+    if (pct == 0) return 0;
+    const float db = -3.0f * (float)(VOLUME_PCT_MAX - pct) / (float)VOLUME_PCT_STEP;
+    const float amp = powf(10.0f, db / 20.0f);
+    const uint16_t d = (uint16_t)lroundf(asinf(amp) / (float)M_PI * 1024.0f);
+    return d ? d : 1;
+}
+
+static void buzzerTask(void *) {
+    BuzzNote n;
+    bool attached = false;
+    for (;;) {
+        if (xQueueReceive(s_buzzQueue, &n, portMAX_DELAY) != pdTRUE) continue;
+        if (n.hz && n.duty) {
+            ledcSetup(kBuzzerLedcCh, n.hz, 10);
+            if (!attached) {
+                ledcAttachPin(BOARD_BUZZER, kBuzzerLedcCh);
+                attached = true;
+            }
+            ledcWrite(kBuzzerLedcCh, n.duty);
+        } else if (attached) {
+            ledcWrite(kBuzzerLedcCh, 0);
+        }
+        vTaskDelay(pdMS_TO_TICKS(n.ms));
+        if (attached && uxQueueMessagesWaiting(s_buzzQueue) == 0) {
+            ledcWrite(kBuzzerLedcCh, 0);
+            ledcDetachPin(BOARD_BUZZER);
+            pinMode(BOARD_BUZZER, OUTPUT);
+            digitalWrite(BOARD_BUZZER, LOW);
+            attached = false;
+        }
+    }
+}
+
 static void buzzerPlayMelody(const AlertMelody &m) {
+    if (!s_buzzQueue) {
+        s_buzzQueue = xQueueCreate(24, sizeof(BuzzNote));
+        if (!s_buzzQueue) return;
+        xTaskCreate(buzzerTask, "buzzer", 2048, nullptr, 2, nullptr);
+    }
+    const uint16_t duty = buzzerDutyForVolume(s_cfg.volumePct);
+    if (!duty) return;
     for (size_t i = 0; i < m.count; i++) {
-        tone(BOARD_BUZZER, m.notes[i].hz, m.notes[i].durMs);
+        const BuzzNote n{m.notes[i].hz, m.notes[i].durMs, duty};
+        xQueueSend(s_buzzQueue, &n, 0);
     }
 }
 
@@ -1369,7 +1424,7 @@ static void triggerMessageAlert(uint8_t visualSource) {
     // for itself whether the current board permits a pulse while awake.
     kbBlinkNotify(visualSource == MSG_ALERT_VISUAL_DM);
 
-    playAlertSound(s_cfg.msgAlertSound);
+    if (!cfgAlertMuted(s_cfg.msgAlertSound)) playAlertSound(cfgAlertStyle(s_cfg.msgAlertSound));
 }
 
 // Sample tone for the volume slider. Plays even when notification sound is OFF,
@@ -1392,14 +1447,13 @@ static void playSplashStartupRiff() {
     };
     speakerPlayMelody(alertMelody(kRiff));
 #elif (BOARD_BUZZER >= 0)
-    static const uint16_t kNotesHz[] = {330, 349, 370, 349, 330, 311, 330};
-    static const uint16_t kQuarterMs = 220;
-    static const uint16_t kPause16thMs = 55;
-    static const size_t kCount = sizeof(kNotesHz) / sizeof(kNotesHz[0]);
-    for (size_t i = 0; i < kCount; i++) {
-        tone(BOARD_BUZZER, kNotesHz[i], kQuarterMs);
-        delay((uint32_t)kQuarterMs + (i + 1 < kCount ? kPause16thMs : 0));
-    }
+    static const AlertNote kRiff[] = {
+        {330, 220}, {0, 55}, {349, 220}, {0, 55}, {370, 220}, {0, 55}, {349, 220}, {0, 55},
+        {330, 220}, {0, 55}, {311, 220}, {0, 55}, {330, 220},
+    };
+    buzzerPlayMelody(alertMelody(kRiff));
+    // Played out behind the caller; the wait keeps the splash up as before.
+    delay(7 * 220 + 6 * 55);
 #endif
 }
 

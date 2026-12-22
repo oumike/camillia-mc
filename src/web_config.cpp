@@ -582,6 +582,34 @@ static void appendConfigForm(String &out) {
            "autocomplete=off><span id=theme-count></span></div><div id=theme-grid class=theme-grid>"
            "</div><p class=hint>A pick previews here; Save applies it to the device.</p></section>";
 
+#if HAS_AUDIO_ALERTS
+    // Sound
+    sectionOpen(out, "sound", "Sound", nullptr);
+    appendCheckbox(out, "amute", "Mute alerts", cfgAlertMuted(s_cfg.msgAlertSound));
+    out += "<label>Alert sound<select name=asound>";
+    {
+        static const char *const kNames[] = {"Default", "Chirpy", "Bass"};
+        const uint8_t cur = cfgAlertStyle(s_cfg.msgAlertSound);
+        for (uint8_t i = 0; i < MSG_ALERT_SOUND_OFF; i++) {
+            char val[4];
+            snprintf(val, sizeof val, "%u", (unsigned)i);
+            appendOption(out, val, kNames[i], i == cur);
+        }
+    }
+    out += "</select></label>";
+#if HAS_VOLUME_CONTROL
+    out += "<label>Volume<select name=vol>";
+    for (int pct = VOLUME_PCT_MIN; pct <= VOLUME_PCT_MAX; pct += VOLUME_PCT_STEP) {
+        char val[8];
+        snprintf(val, sizeof val, "%d", pct);
+        snprintf(buf, sizeof buf, "%d%%", pct);
+        appendOption(out, val, buf, pct == s_cfg.volumePct);
+    }
+    out += "</select></label>";
+#endif
+    out += "</section>";
+#endif
+
     out += "<button type=submit>Save</button></form>";
 }
 
@@ -1026,6 +1054,28 @@ static void handleSave() {
         uiDirty = true;
         if (sHooks.displayChanged) sHooks.displayChanged();
     }
+
+#if HAS_AUDIO_ALERTS
+    {
+        long style = cfgAlertStyle(s_cfg.msgAlertSound);
+        argInt("asound", style);
+        if (style < 0 || style >= MSG_ALERT_SOUND_OFF) style = cfgAlertStyle(s_cfg.msgAlertSound);
+        const uint8_t packed = cfgAlertSoundPack((uint8_t)style, sServer.hasArg("amute"));
+        if (packed != s_cfg.msgAlertSound) {
+            s_cfg.msgAlertSound = packed;
+            uiDirty = true;
+        }
+#if HAS_VOLUME_CONTROL
+        long vol = s_cfg.volumePct;
+        argInt("vol", vol);
+        const uint8_t volPct = cfgCoerceVolume((int)vol);
+        if (volPct != s_cfg.volumePct) {
+            s_cfg.volumePct = volPct;
+            uiDirty = true;
+        }
+#endif
+    }
+#endif
 
     if (newTheme != s_cfg.uiTheme || newMode != s_cfg.uiMode) {
         s_cfg.uiTheme = newTheme;

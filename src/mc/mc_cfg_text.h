@@ -35,7 +35,13 @@ enum McCfgField : uint32_t {
   MC_CFG_BLE = 1u << 16,
   MC_CFG_BLE_PIN = 1u << 17,
   MC_CFG_USB_COMP = 1u << 18,
+  MC_CFG_ALERT_SOUND = 1u << 19,
+  MC_CFG_ALERT_MUTE = 1u << 20,
+  MC_CFG_VOLUME = 1u << 21,
 };
+
+// alert_sound values, matching config.h's MSG_ALERT_SOUND_* styles.
+enum : uint8_t { MC_ALERT_DEFAULT = 0, MC_ALERT_CHIRPY = 1, MC_ALERT_BASS = 2 };
 
 // Which McMeshOpts fields a file carried (McCfgSnapshot::opts_has).
 enum McOptField : uint32_t {
@@ -78,6 +84,9 @@ struct McCfgSnapshot {
   bool ble_on;
   uint32_t ble_pin;
   bool usb_companion;
+  uint8_t alert_sound;   // MC_ALERT_*
+  bool alert_muted;
+  uint8_t volume_pct;    // 0..100
   McMeshOpts opts;
   uint32_t opts_has;   // McOptField bits
 };

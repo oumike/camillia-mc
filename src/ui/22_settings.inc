@@ -297,6 +297,9 @@ enum SetRowId : int8_t {
     SET_REPEAT,
     SET_PATH_HASH,
     SET_SCOPE,
+    SET_ALERT_MUTE,
+    SET_ALERT_SOUND,
+    SET_VOLUME,
     SET_ABOUT,
 };
 
@@ -355,6 +358,14 @@ static const SetRowSpec kSetRows[] = {
     {SET_SCREEN_TO,   TR_NOOP("Screen timeout")},
     {SET_CLOCK,       TR_NOOP("Clock")},
     {SET_UNITS,       TR_NOOP("Units")},
+#if HAS_AUDIO_ALERTS
+    {SET_HEADER,      TR_NOOP("Sound")},
+    {SET_ALERT_MUTE,  TR_NOOP("Mute alerts")},
+    {SET_ALERT_SOUND, TR_NOOP("Alert sound")},
+#if HAS_VOLUME_CONTROL
+    {SET_VOLUME,      TR_NOOP("Volume")},
+#endif
+#endif
     {SET_HEADER,      TR_NOOP("Firmware Update")},
     {SET_OTA_CHECK,   TR_NOOP("Check for updates")},
     {SET_OTA_CHANNEL, TR_NOOP("Release channel")},
@@ -557,6 +568,15 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             break;
         case SET_UNITS:
             snprintf(out, cap, "%s", s_cfg.displayUnits ? TR("Imperial") : TR("Metric"));
+            break;
+        case SET_ALERT_MUTE:
+            snprintf(out, cap, "%s", onOff(cfgAlertMuted(s_cfg.msgAlertSound)));
+            break;
+        case SET_ALERT_SOUND:
+            snprintf(out, cap, "%s", msgAlertSoundName(cfgAlertStyle(s_cfg.msgAlertSound)));
+            break;
+        case SET_VOLUME:
+            snprintf(out, cap, "%u%%", (unsigned)s_cfg.volumePct);
             break;
         case SET_OTA_CHECK:
             snprintf(out, cap, "%s", s_otaCheckRowNote[0] ? s_otaCheckRowNote : APP_VERSION);
@@ -1313,6 +1333,46 @@ static void setStepBrightness(int dir) {
     refreshCfgRows();
 }
 
+// ── Sound ────────────────────────────────────────────────────────────────────
+static void setToggleAlertMute() {
+    s_cfg.msgAlertSound = cfgAlertSoundPack(s_cfg.msgAlertSound, !cfgAlertMuted(s_cfg.msgAlertSound));
+    markConfigDirty();
+}
+
+static void onAlertSoundPicked(int idx) {
+    if (idx < 0 || idx >= MSG_ALERT_SOUND_OFF) return;
+    s_cfg.msgAlertSound = cfgAlertSoundPack((uint8_t)idx, cfgAlertMuted(s_cfg.msgAlertSound));
+    markConfigDirty();
+    playAlertSound((uint8_t)idx);
+    refreshCfgRows();
+}
+
+static void openAlertSoundMenu() {
+    static const char *labels[MSG_ALERT_SOUND_OFF];
+    for (int i = 0; i < MSG_ALERT_SOUND_OFF; i++) labels[i] = msgAlertSoundName((uint8_t)i);
+    openPickMenu(TR("Alert sound"), labels, MSG_ALERT_SOUND_OFF, "", onAlertSoundPicked,
+                 cfgAlertStyle(s_cfg.msgAlertSound));
+}
+
+static void setStepAlertSound(int dir) {
+    const int n = MSG_ALERT_SOUND_OFF;
+    onAlertSoundPicked(((int)cfgAlertStyle(s_cfg.msgAlertSound) + dir + n) % n);
+}
+
+// Steps the volume and plays a sample at the new level, muted or not.
+static void setStepVolume(int dir, bool wrap) {
+    int v = (int)s_cfg.volumePct + dir * VOLUME_PCT_STEP;
+    if (v > VOLUME_PCT_MAX) {
+        if (!wrap) return;
+        v = VOLUME_PCT_MIN;
+    }
+    if (v < VOLUME_PCT_MIN) return;
+    s_cfg.volumePct = cfgCoerceVolume(v);
+    markConfigDirty();
+    playVolumePreviewTone();
+    refreshCfgRows();
+}
+
 static int setScreenTimeoutIndex() {
     for (int i = 0; i < kCfgScreenTimeoutCount; i++) {
         if (kCfgScreenTimeouts[i] == s_cfg.screenOnSecs) return i;
@@ -1375,6 +1435,15 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
     s.has = MC_CFG_NAME | MC_CFG_RADIO | MC_CFG_SHARE_LOC | MC_CFG_GPS | MC_CFG_WIFI_ON
           | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS | MC_CFG_BRIGHTNESS | MC_CFG_SCREEN_ON
           | MC_CFG_THEME | MC_CFG_UI_MODE | MC_CFG_CLOCK | MC_CFG_UNITS | MC_CFG_TZ | MC_CFG_NTP;
+#if HAS_AUDIO_ALERTS
+    s.alert_sound = cfgAlertStyle(s_cfg.msgAlertSound);
+    s.alert_muted = cfgAlertMuted(s_cfg.msgAlertSound);
+    s.has |= MC_CFG_ALERT_SOUND | MC_CFG_ALERT_MUTE;
+#if HAS_VOLUME_CONTROL
+    s.volume_pct = s_cfg.volumePct;
+    s.has |= MC_CFG_VOLUME;
+#endif
+#endif
     if (s_radioReady) {
         s.ble_on = mcCompanionBleOn();
         s.ble_pin = mcCompanionPin();
@@ -1479,6 +1548,12 @@ static void applyImport() {
     }
     if (s.has & MC_CFG_BRIGHTNESS) s_cfg.brightness = cfgCoerceBrightness(s.brightness);
     if (s.has & MC_CFG_SCREEN_ON) s_cfg.screenOnSecs = s.screen_on_secs;
+    if (s.has & (MC_CFG_ALERT_SOUND | MC_CFG_ALERT_MUTE)) {
+        s_cfg.msgAlertSound = cfgAlertSoundPack(
+            (s.has & MC_CFG_ALERT_SOUND) ? s.alert_sound : cfgAlertStyle(s_cfg.msgAlertSound),
+            (s.has & MC_CFG_ALERT_MUTE) ? s.alert_muted : cfgAlertMuted(s_cfg.msgAlertSound));
+    }
+    if (s.has & MC_CFG_VOLUME) s_cfg.volumePct = cfgCoerceVolume(s.volume_pct);
     bool themeChanged = false;
     if ((s.has & MC_CFG_THEME) && uiThemeIdValid(s.ui_theme) && s.ui_theme != s_cfg.uiTheme) {
         s_cfg.uiTheme = s.ui_theme;
@@ -2066,6 +2141,9 @@ static void setActivateRow(int rowIdx) {
             s_cfg.displayUnits = s_cfg.displayUnits ? 0 : 1;
             markConfigDirty();
             break;
+        case SET_ALERT_MUTE:  setToggleAlertMute(); break;
+        case SET_ALERT_SOUND: openAlertSoundMenu(); break;
+        case SET_VOLUME:      setStepVolume(1, /*wrap=*/true); break;
         case SET_OTA_CHECK:   otaRequestCheck(); break;
         case SET_OTA_CHANNEL: otaStepChannel(1); break;
         case SET_OTA_BOOT:    otaSetBootCheckEnabled(!otaBootCheckEnabled()); break;
@@ -2122,6 +2200,9 @@ static void setAdjustRow(int rowIdx, int dir) {
             break;
         case SET_BRIGHT:    setStepBrightness(dir); break;
         case SET_SCREEN_TO: setStepScreenTimeout(dir); break;
+        case SET_ALERT_MUTE:  setToggleAlertMute(); break;
+        case SET_ALERT_SOUND: setStepAlertSound(dir); break;
+        case SET_VOLUME:      setStepVolume(dir, /*wrap=*/false); break;
         case SET_OTA_CHANNEL: otaStepChannel(dir); break;
         case SET_TM_BASE: case SET_TM_LOC: case SET_TM_ENV: setCycleTelem(id, dir); break;
         case SET_AA_MODE: case SET_AA_OVERWRITE: case SET_AA_HOPS: case SET_ACKS:

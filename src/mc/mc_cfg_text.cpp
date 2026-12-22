@@ -157,6 +157,9 @@ const TypeName kAutoAddTypes[] = {
     {"sensor", MC_AUTOADD_SENSOR},
 };
 
+// Indexed by MC_ALERT_*.
+const char* const kAlertSoundNames[] = {"default", "chirpy", "bass"};
+
 // "chat, room" into type bits; false on an unknown name.
 bool parseTypes(const char* v, uint8_t& out) {
   out = 0;
@@ -248,6 +251,10 @@ size_t mcCfgWrite(const McCfgSnapshot& s, bool withIdentity, char* out, size_t c
   if (s.has & MC_CFG_BLE) put(o, "bluetooth: %s\n", boolStr(s.ble_on));
   if (s.has & MC_CFG_BLE_PIN) put(o, "bluetooth_pin: %lu\n", (unsigned long)s.ble_pin);
   if (s.has & MC_CFG_USB_COMP) put(o, "usb_companion: %s\n", boolStr(s.usb_companion));
+  if ((s.has & MC_CFG_ALERT_SOUND) && s.alert_sound < sizeof kAlertSoundNames / sizeof *kAlertSoundNames)
+    put(o, "alert_sound: %s\n", kAlertSoundNames[s.alert_sound]);
+  if (s.has & MC_CFG_ALERT_MUTE) put(o, "alerts_muted: %s\n", boolStr(s.alert_muted));
+  if (s.has & MC_CFG_VOLUME) put(o, "volume: %u\n", (unsigned)s.volume_pct);
   const McMeshOpts& m = s.opts;
   const uint32_t oh = s.opts_has;
   if (oh & MC_OPT_MANUAL_ADD) put(o, "contacts_auto_add: %s\n", (m.manual_add & 1) ? "selected" : "all");
@@ -379,6 +386,23 @@ bool mcCfgParse(const char* text, size_t len, McCfgSnapshot& s) {
       if (parseLong(val, 10, 100, n)) {
         s.brightness = (uint8_t)n;
         s.has |= MC_CFG_BRIGHTNESS;
+      }
+    } else if (!strcmp(key, "alert_sound")) {
+      for (size_t i = 0; i < sizeof kAlertSoundNames / sizeof *kAlertSoundNames; i++) {
+        if (!strcmp(val, kAlertSoundNames[i])) {
+          s.alert_sound = (uint8_t)i;
+          s.has |= MC_CFG_ALERT_SOUND;
+        }
+      }
+    } else if (!strcmp(key, "alerts_muted")) {
+      if (parseBool(val, b)) {
+        s.alert_muted = b;
+        s.has |= MC_CFG_ALERT_MUTE;
+      }
+    } else if (!strcmp(key, "volume")) {
+      if (parseLong(val, 0, 100, n)) {
+        s.volume_pct = (uint8_t)n;
+        s.has |= MC_CFG_VOLUME;
       }
     } else if (!strcmp(key, "screen_on_secs")) {
       if (parseLong(val, 0, 86400, n)) {

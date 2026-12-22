@@ -614,14 +614,17 @@
 #define MY_SPLASH_MELODY_ENABLED 1
 
 // Notification volume, percent. Scales the tone amplitude on boards that
-// synthesize audio (Pager/Wio Tracker L2/T-Deck I2S, Cardputer speaker).
-// Boards that alert through a plain piezo buzzer have no amplitude control, so
-// the setting is hidden there rather than shown doing nothing. Same 10% steps
-// as brightness.
+// synthesize audio (Pager/Wio Tracker L2/T-Deck I2S, Cardputer speaker), and
+// the PWM duty on a passive buzzer, where 100% is the full 50% duty the buzzer
+// always had and nothing louder exists. Same 10% steps as brightness.
 #define VOLUME_PCT_MIN   0
 #define VOLUME_PCT_MAX   100
 #define VOLUME_PCT_STEP  10
+#if (BOARD_BUZZER >= 0)
+#define MY_VOLUME_PCT    100
+#else
 #define MY_VOLUME_PCT    50
+#endif
 
 // Settings the operating system owns. The CardputerZero's launcher sets the
 // backlight level, the screen timeout and the volume, and the OS keeps the
@@ -648,16 +651,10 @@
 #define HAS_AUDIO_ALERTS 0
 #endif
 
-// A passive buzzer driven by tone() has no amplitude control — only boards that
-// synthesize or route audio can honor a volume setting. Gate the UI on this so
-// the option is absent where it would do nothing rather than present and inert.
-//
-// The HAS_AUDIO_ALERTS term matters: this used to be "no buzzer", which is true
-// of a board with a codec *and* of a board with no audio hardware whatsoever,
-// so the Mesh Deck was offered a volume slider for silence.
-//
-// Not where the system owns the volume (HAS_SYSTEM_SETTINGS).
-#define HAS_VOLUME_CONTROL (HAS_AUDIO_ALERTS && (BOARD_BUZZER < 0) && !HAS_SYSTEM_SETTINGS)
+// Every board that makes a sound has a volume: speakers scale the amplitude, a
+// passive buzzer its PWM duty. Absent on silent boards (the Mesh Deck) and
+// where the system owns the volume (HAS_SYSTEM_SETTINGS).
+#define HAS_VOLUME_CONTROL (HAS_AUDIO_ALERTS && !HAS_SYSTEM_SETTINGS)
 
 // Offer a scroll-direction preference for the trackball. Named by board rather
 // than derived from HAS_TRACKBALL on purpose: the T-Deck is the only build this

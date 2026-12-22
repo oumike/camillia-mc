@@ -465,6 +465,21 @@ static inline uint8_t cfgCoerceVolume(int pct) {
     return (uint8_t)(((pct + VOLUME_PCT_STEP / 2) / VOLUME_PCT_STEP) * VOLUME_PCT_STEP);
 }
 
+// McConfig::msgAlertSound holds the alert style in its low bits and the mute
+// switch in the top bit, so muting keeps the style and the stored blob keeps
+// its layout. The old "Off" style still reads as muted.
+#define MSG_ALERT_MUTED_BIT 0x80
+static inline uint8_t cfgAlertStyle(uint8_t v) {
+    const uint8_t s = (uint8_t)(v & ~MSG_ALERT_MUTED_BIT);
+    return s < MSG_ALERT_SOUND_OFF ? s : MSG_ALERT_SOUND_DEFAULT;
+}
+static inline bool cfgAlertMuted(uint8_t v) {
+    return (v & MSG_ALERT_MUTED_BIT) || (uint8_t)(v & ~MSG_ALERT_MUTED_BIT) == MSG_ALERT_SOUND_OFF;
+}
+static inline uint8_t cfgAlertSoundPack(uint8_t style, bool muted) {
+    return (uint8_t)(cfgAlertStyle(style) | (muted ? MSG_ALERT_MUTED_BIT : 0));
+}
+
 // Clamps a backlight percentage to the supported range and snaps it to the
 // nearest 10% step. Shared by the on-device slider, the web form and YAML
 // import so an out-of-range value from any source lands somewhere sane.
