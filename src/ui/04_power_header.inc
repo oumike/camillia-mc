@@ -11,7 +11,11 @@ static inline bool kbLightIdleDark() {
 // through setPagerKeyboardBacklight() below, which applies the idle timeout;
 // only the notification blink comes here directly.
 static void kbLightDrive(bool on) {
+#if defined(DEVICE_TLORA_PAGER_TFT) && defined(KB_BL) && (KB_BL >= 0)
+    digitalWrite(KB_BL, on ? HIGH : LOW);
+#else
     LV_UNUSED(on);
+#endif
 }
 
 static void setPagerKeyboardBacklight(bool on) {

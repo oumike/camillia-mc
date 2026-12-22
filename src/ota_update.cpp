@@ -450,6 +450,14 @@ uint8_t otaCurrentChannel() {
 const char *otaCurrentDeviceAssetSlug() {
 #if defined(DEVICE_TDECK)
     return "tdeck";
+#elif defined(DEVICE_TLORA_PAGER_TFT)
+    return "tlora-pager-tft";
+#elif defined(DEVICE_HELTEC_R8)
+    // Before the V4 arm: the R8 build defines DEVICE_HELTEC_V4_EXPANSION too,
+    // and must not be offered V4 firmware.
+    return "heltec-r8";
+#elif defined(DEVICE_HELTEC_V4_EXPANSION)
+    return "heltec-v4";
 #else
     return "";
 #endif

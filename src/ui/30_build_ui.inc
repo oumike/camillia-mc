@@ -88,8 +88,15 @@ static void buildUi() {
 // dropdown (UI_CHANNEL_LIST_DROPDOWN) instead of an anchored list, so reserving
 // a column for one leaves an empty strip down the side.
     const int panelMargin = 6;
+#if defined(DEVICE_TLORA_PAGER_TFT)
+    // 222 px tall: the header starts near the top edge and the chat closes up
+    // under it, keeping the side margins (camillia-mt 30_build_ui.inc).
+    const int headerTop = 2;
+    const int chatGap = 3;
+#else
     const int headerTop = panelMargin;
     const int chatGap = 6;
+#endif
     // Taller than the 14 px key-hint strip when the bar is on, because it
     // carries tappable icon buttons rather than a line of text; the extra
     // pixels come out of the message list, which is what chatH measures. With
@@ -671,6 +678,7 @@ static void handleSerialCommandLine(char *line) {
         return;
     }
 
+#if defined(DEVICE_TDECK)
     // For the keys the trace above cannot see. The keyboard's own controller
     // swallows some of them -- Alt, and the mic key -- so they never arrive as a
     // character and the only way to identify one is to read the matrix while it
@@ -679,6 +687,7 @@ static void handleSerialCommandLine(char *line) {
         tdeckKeyboardProbeRawMatrix(5000);
         return;
     }
+#endif
 
 
     s_cliOut->printf("[cli] unknown command: %s\n", line);

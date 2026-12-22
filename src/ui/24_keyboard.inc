@@ -157,10 +157,20 @@ static void handleEmojiPickerKey(char k, bool navFromJk) {
         return;
     }
     int delta = 0;
+#if defined(DEVICE_TLORA_PAGER_TFT)
+    // The wheel is one axis, so the grid reads to it as one long line, in the
+    // direction the chat cursor takes (camillia-mt 24_keyboard.inc).
+    const bool invertScrollNav = kPagerWheelChatNav && !navFromJk;
+    if (k == KEY_SCROLL_UP || k == KEY_SCROLL_DN) {
+        const bool forward = (k == KEY_SCROLL_UP) ? invertScrollNav : !invertScrollNav;
+        delta = forward ? 1 : -1;
+    }
+#else
     if (navFromJk && k == KEY_SCROLL_UP)       delta = -1;
     else if (navFromJk && k == KEY_SCROLL_DN)  delta = 1;
     else if (k == KEY_SCROLL_UP)               delta = -s_emojiPickerCols;
     else if (k == KEY_SCROLL_DN)               delta = s_emojiPickerCols;
+#endif
     else if (k == KEY_PREV_CHAN)               delta = -1;
     else if (k == KEY_NEXT_CHAN)               delta = 1;
     if (delta != 0) {
