@@ -70,6 +70,14 @@ dry_run_main() {
         echo "  $(basename "$(asset_ota "$out_name" "$tag")").sig   (ECDSA P-256 signature)"
     done
     echo "  flash.sh"
+    for env_name in "${RELEASE_ENVS[@]}"; do
+        case "$env_name" in
+            p4-amoled-*)
+                echo "  $(basename "$(asset_hosted_c6)")   (T-Display P4 ESP32-C6 ESP-Hosted image)"
+                echo "  flash-tdisplay-p4-c6.sh"
+                break ;;
+        esac
+    done
     echo "Kept as a workflow artifact, not published:"
     for env_name in "${RELEASE_ENVS[@]}"; do
         echo "  $(basename "$(asset_elf "$(env_out_name "$env_name")" "$tag")")"
