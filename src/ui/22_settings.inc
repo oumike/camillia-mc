@@ -128,11 +128,17 @@ static lv_obj_t *s_setTextBackdrop = nullptr;
 static lv_obj_t *s_setTextInput = nullptr;
 static lv_obj_t *s_setTextStatus = nullptr;
 static SetTextCommitFn s_setTextCommit = nullptr;
+#if UI_TOUCH_ONLY_PROFILE
+static lv_obj_t *s_setTextKeyboard = nullptr;
+#endif
 
 static void closeSetTextModal() {
     lvObjDeleteSafe(s_setTextBackdrop);
     s_setTextBackdrop = nullptr;
     s_setTextInput = nullptr;
+#if UI_TOUCH_ONLY_PROFILE
+    s_setTextKeyboard = nullptr;
+#endif
     s_setTextStatus = nullptr;
     s_setTextCommit = nullptr;
 }
@@ -195,7 +201,24 @@ static void openSetTextModal(const char *title, const char *initial, uint32_t ma
     lv_obj_set_style_text_font(s_setTextStatus, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(s_setTextStatus, lv_color_hex(0xA7C7FF), 0);
     lv_label_set_long_mode(s_setTextStatus, LV_LABEL_LONG_WRAP);
+#if UI_TOUCH_ONLY_PROFILE
+    lv_label_set_text(s_setTextStatus, TR("Type, then tap OK"));
+    // Full screen, keyboard below: the box is a fixed size, not its content's.
+    const int w = lv_disp_get_hor_res(NULL);
+    const int h = lv_disp_get_ver_res(NULL);
+    lv_obj_set_size(modal, UI_EDGE_TO_EDGE_TEXT_ENTRY ? w : w - 8, h - 18);
+    lv_obj_clear_flag(modal, LV_OBJ_FLAG_SCROLLABLE);
+#if UI_EDGE_TO_EDGE_TEXT_ENTRY
+    lv_obj_set_style_pad_left(modal, 2, 0);
+    lv_obj_set_style_pad_right(modal, 2, 0);
+#endif
+    s_setTextKeyboard = appendTouchTextEntry(
+        modal, s_setTextInput,
+        [](lv_event_t *) { commitSetTextModal(); },
+        [](lv_event_t *) { closeSetTextModal(); });
+#else
     lv_label_set_text_fmt(s_setTextStatus, TR("Enter=OK  %s=Erase/Back"), modalCloseKeyLabel());
+#endif
 }
 
 static bool handleSetTextKey(int k) {

@@ -917,6 +917,9 @@ static void openChanTextModal(int field) {
     int modalW = w - 24;
     if (modalW < 170) modalW = w - 8;
     if (modalW > 320) modalW = 320;
+#if UI_EDGE_TO_EDGE_TEXT_ENTRY
+    modalW = w;
+#endif
 
     s_chanTextBackdrop = lv_obj_create(s_rootScreen);
     lv_obj_set_size(s_chanTextBackdrop, w, h);
@@ -930,7 +933,11 @@ static void openChanTextModal(int field) {
     lv_obj_add_event_cb(s_chanTextBackdrop, onChanTextBackdropPressed, LV_EVENT_CLICKED, nullptr);
 
     s_chanTextModal = lv_obj_create(s_chanTextBackdrop);
+#if UI_TOUCH_ONLY_PROFILE
+    lv_obj_set_size(s_chanTextModal, modalW, h - 18);
+#else
     lv_obj_set_size(s_chanTextModal, modalW, LV_SIZE_CONTENT);
+#endif
     lv_obj_align(s_chanTextModal, LV_ALIGN_CENTER, 0, 0);
     lv_obj_clear_flag(s_chanTextModal, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(s_chanTextModal, lv_color_hex(0x0E285B), 0);
@@ -938,6 +945,10 @@ static void openChanTextModal(int field) {
     lv_obj_set_style_border_width(s_chanTextModal, 1, 0);
     lv_obj_set_style_border_color(s_chanTextModal, lv_color_hex(0x5C86C6), 0);
     lv_obj_set_style_pad_all(s_chanTextModal, 8, 0);
+#if UI_EDGE_TO_EDGE_TEXT_ENTRY
+    lv_obj_set_style_pad_left(s_chanTextModal, 2, 0);
+    lv_obj_set_style_pad_right(s_chanTextModal, 2, 0);
+#endif
     lv_obj_set_style_pad_row(s_chanTextModal, 6, 0);
     lv_obj_set_flex_flow(s_chanTextModal, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(s_chanTextModal, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START,
@@ -984,6 +995,14 @@ static void openChanTextModal(int field) {
     lv_obj_set_style_text_font(s_chanTextStatus, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(s_chanTextStatus, lv_color_hex(0xA7C7FF), 0);
     lv_obj_set_style_text_align(s_chanTextStatus, LV_TEXT_ALIGN_LEFT, 0);
+#if UI_TOUCH_ONLY_PROFILE
+    lv_label_set_text(s_chanTextStatus, TR("Type, then tap OK"));
+    // The on-screen keyboard has '=' on its symbol page.
+    s_chanTextKeyboard = appendTouchTextEntry(
+        s_chanTextModal, s_chanTextInput,
+        [](lv_event_t *) { commitChanTextModal(); },
+        [](lv_event_t *) { closeChanTextModal(); });
+#else
     if (kModalCloseUsesEscape) {
         lv_label_set_text_fmt(s_chanTextStatus, TR("Enter=OK  Bksp=Erase  %s=Back"),
                               modalCloseKeyLabel());
@@ -1019,6 +1038,7 @@ static void openChanTextModal(int field) {
         lv_label_set_text(eqLbl, "=");
         lv_obj_center(eqLbl);
     }
+#endif
 }
 
 // ── Mesh events ──────────────────────────────────────────────────────────────

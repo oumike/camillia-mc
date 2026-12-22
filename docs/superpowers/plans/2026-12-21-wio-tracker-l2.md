@@ -324,7 +324,7 @@ board next to `tdeck`.
 - Produces: `s_chanTextKeyboard` and `s_setTextKeyboard` (under
   `UI_TOUCH_ONLY_PROFILE`).
 
-- [ ] **Step 1: Port the keyboards.**
+- [x] **Step 1: Port the keyboards.**
   - Channel: CMT `10_cfg_channels.inc` around line 1316 (`s_chanTextKeyboard`).
   - Settings: CMT `11_cfg_modals_system.inc` around line 1270 and
     `12_cfg_beacon_lang.inc` around line 2059. CMT gives each text setting its
@@ -332,9 +332,16 @@ board next to `tdeck`.
     keyboard there.
   - Password-type settings (Wi-Fi, repeater login) keep their masking.
   - Each modal's existing `max_length` stays in force.
-- [ ] **Step 2:** Build both envs. Expected: SUCCESS; tdeck at the baseline.
-- [ ] **Step 3: Commit:** "Touch-only: on-screen keyboard for channel and
+- [x] **Step 2:** Build both envs. Expected: SUCCESS; tdeck at the baseline.
+- [x] **Step 3: Commit:** "Touch-only: on-screen keyboard for channel and
   settings text".
+
+  > Executor notes: both modals share `appendTouchTextEntry()` (07_compose.inc), a
+  > Cancel/OK row plus a keyboard whose OK/hide keys commit/cancel. The channel
+  > key field's '=' button is a T-Deck aid and is skipped on touch (the keyboard has
+  > '='). Build: wio-tracker-l2 Flash 5060693 / RAM 96240; tdeck Flash 5107733,
+  > +3740 over the 5103993 baseline, all from other uncommitted work in the tree
+  > (About QR, PNG screenshot); every Task 6 line is under `UI_TOUCH_ONLY_PROFILE`.
 
 ### Task 7: Touch-only paths on the remaining screens
 

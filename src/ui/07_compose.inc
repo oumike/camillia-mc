@@ -620,6 +620,51 @@ static void composeStyleButton(lv_obj_t *btn, bool primary) {
     lv_obj_set_style_text_color(btn, lvColorFrom565(primary ? s_ui.textOnAccent : s_ui.textMain), 0);
 }
 
+// The bottom of a touch text box (channel fields, settings text): a
+// Cancel/OK row and an on-screen keyboard bound to `ta`. The keyboard's own OK
+// and hide keys do the same as the buttons. Returns the keyboard.
+static lv_obj_t *appendTouchTextEntry(lv_obj_t *modal, lv_obj_t *ta,
+                                      lv_event_cb_t onOk, lv_event_cb_t onCancel) {
+    lv_obj_t *btnRow = lv_obj_create(modal);
+    lv_obj_set_width(btnRow, lv_pct(100));
+    lv_obj_set_height(btnRow, 30);
+    lv_obj_clear_flag(btnRow, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_opa(btnRow, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(btnRow, 0, 0);
+    lv_obj_set_style_pad_all(btnRow, 0, 0);
+    lv_obj_set_style_pad_column(btnRow, 4, 0);
+    lv_obj_set_flex_flow(btnRow, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(btnRow, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+
+    lv_obj_t *cancelBtn = lv_btn_create(btnRow);
+    lv_obj_set_flex_grow(cancelBtn, 1);
+    lv_obj_set_height(cancelBtn, lv_pct(100));
+    composeStyleButton(cancelBtn, /*primary=*/false);
+    lv_obj_add_event_cb(cancelBtn, onCancel, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t *cancelLbl = lv_label_create(cancelBtn);
+    lv_obj_set_style_text_font(cancelLbl, &lv_font_montserrat_10, 0);
+    lv_label_set_text(cancelLbl, TR("Cancel"));
+    lv_obj_center(cancelLbl);
+
+    lv_obj_t *okBtn = lv_btn_create(btnRow);
+    lv_obj_set_flex_grow(okBtn, 1);
+    lv_obj_set_height(okBtn, lv_pct(100));
+    composeStyleButton(okBtn, /*primary=*/true);
+    lv_obj_add_event_cb(okBtn, onOk, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t *okLbl = lv_label_create(okBtn);
+    lv_obj_set_style_text_font(okLbl, &lv_font_montserrat_10, 0);
+    lv_label_set_text(okLbl, TR("OK"));
+    lv_obj_center(okLbl);
+
+    lv_obj_t *kb = lv_keyboard_create(modal);
+    configureOnScreenKeyboard(kb);
+    lv_keyboard_set_textarea(kb, ta);
+    lv_obj_add_event_cb(kb, onOk, LV_EVENT_READY, nullptr);
+    lv_obj_add_event_cb(kb, onCancel, LV_EVENT_CANCEL, nullptr);
+    return kb;
+}
+
 // Holds every insert -- a key, an emoji from the tray -- to the message's byte
 // cap before it lands, cut at a whole code point (mcUtf8InsertFits).
 // onComposeInputChanged() still trims anything that slips past, so the rule is
