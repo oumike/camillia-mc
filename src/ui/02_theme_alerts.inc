@@ -122,6 +122,7 @@ static const char *notifyLedColorName(uint8_t color) {
 
 
 
+#if defined(DEVICE_TDECK) || defined(DEVICE_CARDPUTER_ZERO)
 namespace {
 static bool sTdeckAudioInitTried = false;
 static bool sTdeckAudioReady = false;
@@ -299,6 +300,7 @@ static void tdeckAudioPlayTone(uint16_t freqHz, uint16_t durationMs) {
 }
 
 } // namespace
+#endif
 
 
 // ── Notification melodies ────────────────────────────────────────────────────
@@ -392,6 +394,7 @@ static const AlertNote kSpeakerBass[] = {
 // Blocks until the melody has played; the buzzer path is the only one that
 // queues notes and returns.
 static void speakerPlayMelody(const AlertMelody &m) {
+#if defined(DEVICE_TDECK)
     if (!tdeckAudioEnsureReady()) return;
     tdeckAudioStartPlayback();
     for (size_t i = 0; i < m.count; i++) {
@@ -399,6 +402,7 @@ static void speakerPlayMelody(const AlertMelody &m) {
         else               tdeckAudioWriteSilence(m.notes[i].durMs);
     }
     tdeckAudioStopPlayback();
+#endif
 }
 #endif
 
@@ -415,7 +419,7 @@ static void playAlertSound(uint8_t mode) {
         case MSG_ALERT_SOUND_DEFAULT:
         default:                     buzzerPlayMelody(alertMelody(kBuzzerDefault)); break;
     }
-#else
+#elif HAS_AUDIO_ALERTS
     switch (mode) {
         case MSG_ALERT_SOUND_OFF:    return;
         case MSG_ALERT_SOUND_CHIRPY: speakerPlayMelody(alertMelody(kSpeakerChirpy)); break;
@@ -423,6 +427,8 @@ static void playAlertSound(uint8_t mode) {
         case MSG_ALERT_SOUND_DEFAULT:
         default:                     speakerPlayMelody(alertMelody(kSpeakerDefault)); break;
     }
+#else
+    (void)mode;
 #endif
 }
 

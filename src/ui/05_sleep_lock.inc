@@ -1299,8 +1299,10 @@ static void kbBlinkSetLit(bool lit) {
     // pulse away from it and land back on it, or every notification would leave
     // the keyboard darker than the user set it.
     // Dark rather than the level while the idle timeout has it out.
+#if defined(DEVICE_TDECK)
     tdeckKeyboardSetBacklight(lit ? kKbBlinkDuty
                                   : (kbLightIdleDark() ? 0 : s_cfg.kbBacklightLevel));
+#endif
 }
 
 static bool kbBlinkHasUnreadChannels() {

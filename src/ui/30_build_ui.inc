@@ -671,6 +671,7 @@ static void handleSerialCommandLine(char *line) {
         return;
     }
 
+#if defined(DEVICE_TDECK)
     // For the keys the trace above cannot see. The keyboard's own controller
     // swallows some of them -- Alt, and the mic key -- so they never arrive as a
     // character and the only way to identify one is to read the matrix while it
@@ -679,6 +680,7 @@ static void handleSerialCommandLine(char *line) {
         tdeckKeyboardProbeRawMatrix(5000);
         return;
     }
+#endif
 
 
     s_cliOut->printf("[cli] unknown command: %s\n", line);
