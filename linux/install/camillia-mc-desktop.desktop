@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The Raspberry Pi desktop's menu entry (Radio): opens the desktop app,
+# camillia-mc-desktop. Installed to /usr/share/camillia-mc/; the apps copy it
+# to ~/.local/share/applications at each start. TryExec hides it once the
+# package is removed. The SDL window's class is camillia-mc
+# (app/czero_window.cpp), which ties it to this entry and its icon.
+[Desktop Entry]
+Type=Application
+Name=Camillia for Meshcore
+Comment=MeshCore messaging over the LoRa cap
+TryExec=/usr/share/APPLaunch/bin/camillia-mc-desktop
+Exec=/usr/share/APPLaunch/bin/camillia-mc-launch --desktop
+Icon=/usr/share/camillia-mc/camillia-mc.png
+Terminal=false
+Categories=HamRadio;Chat;
+StartupWMClass=camillia-mc

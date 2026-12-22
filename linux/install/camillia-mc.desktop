@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Camillia for Meshcore
+Comment=MeshCore messaging over the LoRa cap
+Exec=/usr/share/APPLaunch/bin/camillia-mc-launch
+Icon=@ICON@
+Terminal=false
