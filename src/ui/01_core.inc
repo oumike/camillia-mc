@@ -1188,8 +1188,12 @@ static const lv_font_t *kMainScreenFont = &lv_font_montserrat_10;
 static constexpr int kMainScreenChannelBtnHeight = 22;
 #endif
 // The T-Deck's 320x240 panel takes a roomier chat font than the small-screen
-// default, and so do the Mesh Deck's (the same size) and the M9's.
-#if defined(DEVICE_TDECK) || defined(DEVICE_MESH_DECK) || defined(DEVICE_M9)
+// default, and so do the Mesh Deck's (the same size), the M9's and the
+// T-Display P4's; the large-panel profile takes its own (camillia-mt).
+#if UI_LARGE_PANEL_PROFILE
+static const lv_font_t *kChannelChatFont = &lv_font_montserrat_24;
+#elif defined(DEVICE_TDECK) || defined(DEVICE_MESH_DECK) || defined(DEVICE_M9) \
+    || defined(DEVICE_TDISPLAY_P4)
 static const lv_font_t *kChannelChatFont = &lv_font_montserrat_12;
 #else
 static const lv_font_t *kChannelChatFont = kMainScreenFont;
