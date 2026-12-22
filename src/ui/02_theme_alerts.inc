@@ -122,6 +122,7 @@ static const char *notifyLedColorName(uint8_t color) {
 
 
 
+#if defined(DEVICE_TDECK)
 namespace {
 static bool sTdeckAudioInitTried = false;
 static bool sTdeckAudioReady = false;
@@ -299,6 +300,7 @@ static void tdeckAudioPlayTone(uint16_t freqHz, uint16_t durationMs) {
 }
 
 } // namespace
+#endif  // DEVICE_TDECK
 
 
 // ── Notification melodies ────────────────────────────────────────────────────
@@ -415,7 +417,7 @@ static void playAlertSound(uint8_t mode) {
         case MSG_ALERT_SOUND_DEFAULT:
         default:                     buzzerPlayMelody(alertMelody(kBuzzerDefault)); break;
     }
-#else
+#elif HAS_AUDIO_ALERTS
     switch (mode) {
         case MSG_ALERT_SOUND_OFF:    return;
         case MSG_ALERT_SOUND_CHIRPY: speakerPlayMelody(alertMelody(kSpeakerChirpy)); break;
@@ -423,6 +425,8 @@ static void playAlertSound(uint8_t mode) {
         case MSG_ALERT_SOUND_DEFAULT:
         default:                     speakerPlayMelody(alertMelody(kSpeakerDefault)); break;
     }
+#else
+    (void)mode;   // no speaker or buzzer (T-Deck Pro)
 #endif
 }
 

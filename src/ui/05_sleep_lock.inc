@@ -243,6 +243,12 @@ static GlancePalette glancePalette(bool themed) {
     const GlancePalette fixed = { sleepOverlayBg(), sleepOverlayInk(),
                                   sleepOverlayNodeInk(), sleepOverlayClockInk(),
                                   glanceStatusInk() };
+#if defined(DEVICE_TDECK_PRO)
+    // The 1-bit panel thresholds every colour to black or white, so a themed
+    // palette would come out as a coin toss per glyph.
+    LV_UNUSED(themed);
+    return fixed;
+#endif
     if (!themed) return fixed;
 
     GlancePalette p = fixed;
@@ -722,6 +728,7 @@ static void updateTdeckProSleepClock() {
 // passes true — it is an opaque, full-panel overlay, and nothing it covers is
 // showing anything.
 
+#if !defined(HAS_EINK)
 // A small camellia: five pink petals round a gold centre, d units across, its
 // top-left corner at (x, y) from the parent's top-middle.
 static void glanceAddCamellia(lv_obj_t *parent, int d, int x, int y) {
@@ -754,6 +761,7 @@ static void glanceAddCamellia(lv_obj_t *parent, int d, int x, int y) {
     }
     dot((d * 34) / 100, c, c, 0xF6C343);
 }
+#endif
 
 static void buildGlanceHeader(lv_obj_t *parent, GlanceHeader &w,
                               bool withStatusIcons, bool themed) {
@@ -772,6 +780,7 @@ static void buildGlanceHeader(lv_obj_t *parent, GlanceHeader &w,
     lv_obj_set_style_text_align(w.title, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text(w.title, TR("Camillia"));
     lv_obj_align(w.title, LV_ALIGN_TOP_MID, 0, kTdeckProTitleTop);
+#if !defined(HAS_EINK)
     // A flower either side of the wordmark, for a little colour. Placed from
     // the measured word, so a translated title keeps them beside it.
     {
@@ -786,6 +795,7 @@ static void buildGlanceHeader(lv_obj_t *parent, GlanceHeader &w,
         glanceAddCamellia(parent, d, -offset, y);
         glanceAddCamellia(parent, d, offset, y);
     }
+#endif
 
     // A rule under the wordmark, separating "which device is this" from
     // everything the screen is actually reporting.
@@ -811,9 +821,15 @@ static void buildGlanceHeader(lv_obj_t *parent, GlanceHeader &w,
         lv_obj_set_style_radius(sleepRule, 0, 0);
         lv_obj_set_style_pad_all(sleepRule, 0, 0);
         lv_obj_set_style_bg_color(sleepRule, pal.ink, 0);
+#if defined(DEVICE_TDECK_PRO)
+        // Full strength on the 1-bit e-paper, where partial opacity thresholds
+        // to solid or to nothing.
+        lv_obj_set_style_bg_opa(sleepRule, LV_OPA_COVER, 0);
+#else
         // Dimmer than the type it separates — a divider should organise the
         // screen, not compete with it for attention.
         lv_obj_set_style_bg_opa(sleepRule, LV_OPA_40, 0);
+#endif
         lv_obj_align(sleepRule, LV_ALIGN_TOP_MID, 0, ruleY);
     }
 
@@ -1020,6 +1036,12 @@ static void showTdeckProSleepClock() {
     lv_obj_move_foreground(s_tdeckProSleepOverlay);
     lv_obj_invalidate(s_tdeckProSleepOverlay);
     lv_refr_now(s_lvDisplay);
+#if defined(DEVICE_TDECK_PRO)
+    // E-paper only. The panel is about to be put to sleep with this image on
+    // it, so the image has to be pushed now.
+    lcd.requestRefresh(true);
+    lcd.serviceRefresh(true);
+#endif
 }
 
 static void hideTdeckProSleepClock() {
@@ -1059,7 +1081,12 @@ static void serviceTdeckProSleepClock() {
     // screen being up rather than the panel being out. s_lockScreenActive is
     // declared below with the rest of the lock-screen state; this runs from the
     // main loop, well after both exist.
+#if defined(DEVICE_TDECK_PRO)
+    // No lock screen on the Pro: the overlay is what the sleeping e-paper holds.
+    if (!s_screenAsleep || !s_tdeckProSleepOverlay) return;
+#else
     if (!s_lockScreenActive || !s_tdeckProSleepOverlay) return;
+#endif
 
     const uint32_t nowMs = millis();
     const uint64_t unreadNow = tdeckProSleepUnreadKey();
@@ -1078,13 +1105,25 @@ static void serviceTdeckProSleepClock() {
     // rather than the overlay: LVGL invalidates what changed and the panel is
     // lit already. Not done on the Pro, where any change at all is a full
     // e-paper refresh; there they ride the minute below like everything else.
+#if !defined(DEVICE_TDECK_PRO)
     if (glanceStatusIconsKey() != s_sleepGlance.statusKey) {
         paintGlanceStatusIcons(s_sleepGlance);
     }
+#endif
 
     const bool minuteDue = (tdeckProSleepClockMinuteKey() != s_tdeckProSleepMinuteKey);
     if (!minuteDue && !unreadDue) return;
 
+#if defined(DEVICE_TDECK_PRO)
+    // Wake the controller only for the repaint, then put it straight back.
+    lcd.wakeup(false);
+    updateTdeckProSleepClock();
+    lv_obj_invalidate(s_tdeckProSleepOverlay);
+    lv_refr_now(s_lvDisplay);
+    lcd.serviceRefresh(true);
+    lcd.sleep();
+    return;
+#endif
     // Panel is already on and LVGL is already running: mark it dirty and let
     // the normal refresh timer pick it up.
     updateTdeckProSleepClock();
@@ -1106,6 +1145,9 @@ static void sleepScreen(const char *reason) {
     // fully powered and self-refreshing an image nobody can see. It drives the
     // panel's brightness directly rather than going through
     // LGFX_Device::setBrightness(), so the cached duty survives for wakeup().
+#if defined(DEVICE_TDECK_PRO)
+    showTdeckProSleepClock();
+#endif
     displayDev().sleep();
     setTouchSleep(true);
     setPagerKeyboardBacklight(false);
@@ -1243,10 +1285,12 @@ static void serviceLockScreen(uint32_t nowMs) {
 }
 
 static void requestScreenOff(const char *reason) {
+#if !defined(DEVICE_TDECK_PRO)   // no lock screen: the e-paper sleeps with its overlay
     if (s_cfg.lockScreenEnabled) {
         enterLockScreen(reason);
         return;
     }
+#endif
     sleepScreen(reason);
 }
 
@@ -1282,17 +1326,30 @@ static uint32_t s_kbBlinkActivityAnchorMs = 0;
 static bool     s_kbBlinkDismissedByActivity = true;
 
 static bool kbBlinkRestingLit() {
+#if defined(DEVICE_TDECK_PRO)
+    return !s_screenAsleep && tdeckProKeyboardBacklightEnabled() && !kbLightIdleDark();
+#else
     return false;
+#endif
 }
 
 // Pro supports an explicit Alt+B resting state, so pulse away from that state
 // even while awake. The other boards retain their screen-off-only behavior.
 static bool kbBlinkAllowedNow() {
+#if defined(DEVICE_TDECK_PRO)
+    return true;
+#else
     return s_screenAsleep;
+#endif
 }
 
 static void kbBlinkSetLit(bool lit) {
     s_kbBlinkLit = lit;
+#if defined(DEVICE_TDECK_PRO)
+    // Raw: the lit half has to flash even while the idle timeout has the
+    // keyboard dark, and the unlit half is whatever kbBlinkRestingLit() says.
+    kbLightDrive(lit);
+#else
     // Unlit is the user's resting level, not 0. This board used to rest dark
     // with no say in it, so "off" was the only thing the dark half of a blink
     // could mean; now that the keyboard has a level of its own, a blink has to
@@ -1301,6 +1358,7 @@ static void kbBlinkSetLit(bool lit) {
     // Dark rather than the level while the idle timeout has it out.
     tdeckKeyboardSetBacklight(lit ? kKbBlinkDuty
                                   : (kbLightIdleDark() ? 0 : s_cfg.kbBacklightLevel));
+#endif
 }
 
 static bool kbBlinkHasUnreadChannels() {
@@ -1347,7 +1405,12 @@ static void kbBlinkNotify(bool isDm) {
 // state, and Pager leaves the pin to sleepScreen()/wakeScreen().
 static void kbBlinkRelease(bool forceDark) {
     s_kbBlinkPhasesLeft = 0;
+#if defined(DEVICE_TDECK_PRO)
+    LV_UNUSED(forceDark);
+    kbBlinkSetLit(kbBlinkRestingLit());
+#else
     if (s_kbBlinkLit || forceDark) kbBlinkSetLit(false);
+#endif
 }
 
 static void kbBlinkApplySetting() {
@@ -1361,7 +1424,13 @@ static bool kbBlinkBusy() { return s_kbBlinkPhasesLeft != 0; }
 
 static void serviceKbBlink() {
     if (!s_cfg.kbBlinkEnabled) {
+#if defined(DEVICE_TDECK_PRO)
+        if (s_kbBlinkPhasesLeft != 0 || s_kbBlinkLit != kbBlinkRestingLit()) {
+            kbBlinkApplySetting();
+        }
+#else
         if (s_kbBlinkPhasesLeft != 0 || s_kbBlinkLit) kbBlinkApplySetting();
+#endif
         return;
     }
 
@@ -1402,17 +1471,39 @@ static void serviceKbBlink() {
     s_kbBlinkPhasesLeft--;
 
     if (s_kbBlinkPhasesLeft == 0) {
+#if defined(DEVICE_TDECK_PRO)
+        kbBlinkSetLit(kbBlinkRestingLit());
+#else
         if (s_kbBlinkLit) kbBlinkSetLit(false);
+#endif
     }
 }
+
+#if defined(DEVICE_TDECK_PRO)
+// Alt+B. Saved on the toggle: this board has no clean shutdown, so anything not
+// written here is not written at all.
+static void toggleTdeckProKeyboardBacklight() {
+    s_cfg.kbBacklightEnabled = !s_cfg.kbBacklightEnabled;
+    markConfigDirty();
+    kbBlinkRelease(false);
+    Serial.printf("[kb-bl] T-Deck Pro %s\n",
+                  tdeckProKeyboardBacklightEnabled() ? "on" : "off");
+}
+#endif
 
 
 // Puts the keyboard light where it rests right now, given the screen, the
 // board's own on/off control and the idle timeout. Only ever called on a change
 // of the idle state; everything else that moves the light already does so.
 static void kbLightApplyResting() {
+#if defined(DEVICE_TDECK_PRO)
+    // Lit while awake, if Alt+B has it on; setPagerKeyboardBacklight() applies
+    // the idle timeout.
+    setPagerKeyboardBacklight(!s_screenAsleep && tdeckProKeyboardBacklightEnabled());
+#else
     // Rests at its level whether or not the screen is on; see applyKbBacklightSetting().
     keyboardSetKeypadBacklight(kbLightIdleDark() ? 0 : s_cfg.kbBacklightLevel);
+#endif
 }
 
 // Once per loop: puts the keyboard light out after kbLightTimeoutS with no
@@ -1443,6 +1534,9 @@ static void wakeScreen() {
     // run at speed.
     applyCpuMhz(kCpuMhzActive);
 
+#if defined(DEVICE_TDECK_PRO)
+    hideTdeckProSleepClock();
+#endif
 
     // SLPOUT, then straight back to a dark backlight — wakeup() restores the
     // brightness LGFX cached, which would expose the stale frame the controller
@@ -1462,7 +1556,11 @@ static void wakeScreen() {
     s_preSleepDimmed = false;
 
     s_screenAsleep = false;
+#if defined(DEVICE_TDECK_PRO)
+    kbBlinkRelease(false);   // back to the Alt+B resting state
+#else
     setPagerKeyboardBacklight(true);
+#endif
     // After the flag clears, so the conversation on screen reads as visible
     // again. This is also the T-Deck Pro's path out of its sleeping overlay.
     noteUiVisibleAgain();
@@ -1503,6 +1601,162 @@ static bool tryWakeScreenFromInput(uint32_t nowMs) {
     wakeScreen();
     return true;
 }
+
+#if HAS_WAKE_BUTTON
+// ── What a board's dedicated wake button means ───────────────────────────────
+// Every board with one routes its press through this pair, so the gesture reads
+// the same on all of them:
+//
+//   tap   -- UI in front of the user: put it away, which lands on the lock
+//            screen where that is enabled and on a dark panel where it is not.
+//            Dark panel: bring the lock screen up. Lock screen already up, or a
+//            dark panel with the lock screen disabled: nothing.
+//   hold  -- two seconds, from the lock screen and from a dark panel alike:
+//            unlock, straight through to the UI.
+//
+// One rule in every state, so the gesture does not depend on which state the
+// user is looking at -- and on a dark panel that is the point, because there is
+// nothing there to read it off. The asymmetry is deliberate rather than
+// cosmetic: putting the device away is cheap to undo and wants the quick
+// gesture, while bringing it back is what a pocket does by accident, and a
+// button held for two seconds is the one input a pocket does not produce. A tap
+// can never reach the UI, so the worst a pocket press costs is a lit lock
+// screen that times itself back out.
+//
+// This is the rule the Wio Tracker L2 already had; the only board-specific part
+// left is how the press is read off the hardware.
+//
+// Returns true when the press was consumed.
+static bool wakeButtonTap(uint32_t nowMs, const char *reason) {
+#if FEATURE_LOCK_SCREEN
+    if (s_lockScreenActive) {
+        // Swallowed. The hold is the only way in, from here and from a dark
+        // panel both -- see above.
+        return true;
+    }
+    if (s_screenAsleep) {
+        if (!s_cfg.lockScreenEnabled) return true;
+        // The post-sleep guard, used for exactly what it is there for: a press
+        // that arrives while the panel is on its way out should not turn round
+        // and bring it straight back.
+        if ((int32_t)(nowMs - s_screenWakeBlockedUntilMs) < 0) return true;
+        wakeToLockScreen(reason);
+        return true;
+    }
+#else
+    // No lock screen on this board, so a dark panel has nothing to show short
+    // of the UI itself, and the UI is what the hold is for.
+    if (s_screenAsleep) return true;
+#endif
+    s_lastActivityMs = nowMs;
+    requestScreenOff(reason);
+    return true;
+}
+
+// Returns true once the hold has been acted on, so the caller can stop
+// retrying it. False means "not yet" -- both paths below can refuse while the
+// post-sleep input guard is still running, and neither latches when they do, so
+// a button kept down takes effect the moment the guard expires rather than
+// needing a second press.
+static bool wakeButtonHold(uint32_t nowMs, const char *reason) {
+    const char *what = (reason && reason[0]) ? reason : "wake button";
+#if FEATURE_LOCK_SCREEN
+    if (s_lockScreenActive) {
+        // Not counted as the input that restarts the screen timeout;
+        // exitLockScreen() does that itself.
+        (void)tryExitLockScreenFromInput(nowMs, true);
+        if (s_lockScreenActive) return false;
+        Serial.printf("[screen] %s hold, unlocked\n", what);
+        return true;
+    }
+#endif
+    if (s_screenAsleep) {
+        if (!tryWakeScreenFromInput(nowMs)) return false;
+        Serial.printf("[screen] %s hold, woke panel\n", what);
+        return true;
+    }
+
+    // Awake and unlocked already, so there is nothing to bring back. Claimed
+    // anyway: it keeps the release from being read as a tap -- and the screen
+    // put away -- by someone who has simply been resting on the button.
+    s_lastActivityMs = nowMs;
+    return true;
+}
+
+// The debounce on its own. Updates the stable level and returns true when it
+// changed on this call. Split out because on the keyboard boards the BOOT
+// button doubles as Config's Enter key, which wants the press edge without any
+// of the tap/hold meaning -- and must not run a second debounce of its own, or
+// the two would disagree about when the button went down.
+static bool serviceWakeButtonDebounce(WakeButtonPoll &st, bool pressed,
+                                      uint32_t nowMs) {
+    if (pressed != st.rawPressed) {
+        st.rawPressed = pressed;
+        st.changedMs  = nowMs;
+        // Counted on the raw edge rather than the debounced one, deliberately.
+        // On the boards whose button hangs off an I2C expander the CPU is
+        // napping when the press lands, so the first poll after it only ever
+        // starts the debounce -- and if the loop were allowed straight back
+        // into a nap, the poll that confirms the press would be a full
+        // NAP_MAX_MS later, on top of the one the press already waited out.
+        // Blocking from the first read collapses that to one poll interval.
+        // Bounce costs nothing: it flips the count back and forth over a few
+        // milliseconds during which the loop is awake either way.
+        if (pressed) s_wakeButtonsHeld++;
+        else if (s_wakeButtonsHeld) s_wakeButtonsHeld--;
+    }
+    if ((uint32_t)(nowMs - st.changedMs) < kWakeButtonDebounceMs) return false;
+    if (st.stablePressed == st.rawPressed) return false;
+    st.stablePressed = st.rawPressed;
+    return true;
+}
+
+// Undoes a press the hardware can no longer confirm -- the Wio Tracker L2's
+// expander not answering its bus mid-hold. Puts the button back in the up state
+// without running either gesture, and hands the CPU its nap back; leaving the
+// count standing would disable power saving for as long as the bus stayed
+// silent.
+#if defined(DEVICE_WIO_TRACKER_L2)
+static void wakeButtonForceRelease(WakeButtonPoll &st) {
+    if (st.rawPressed && s_wakeButtonsHeld) s_wakeButtonsHeld--;
+    st = WakeButtonPoll{};
+}
+#endif
+
+// Debounces one wake button and tells its two gestures apart. The caller reads
+// the raw level however its hardware requires -- a GPIO, an I2C expander port --
+// and hands it in; everything downstream of that is shared.
+//
+// Returns true when this call consumed the input.
+static bool serviceWakeButton(WakeButtonPoll &st, bool pressed, uint32_t nowMs,
+                              const char *reason) {
+    bool acted = false;
+    if (serviceWakeButtonDebounce(st, pressed, nowMs)) {
+        if (st.stablePressed) {
+            st.holdStartMs = nowMs;
+            st.claimed = false;
+        } else {
+            // Release. The tap can only be recognised here: until the button
+            // comes up there is no telling it from a hold that has not reached
+            // kScreenSleepHoldMs yet.
+            const bool wasTap = !st.claimed
+                && st.holdStartMs != 0
+                && (uint32_t)(nowMs - st.holdStartMs) < kScreenSleepHoldMs;
+            st.holdStartMs = 0;
+            st.claimed = false;
+            if (wasTap) acted = wakeButtonTap(nowMs, reason);
+        }
+    }
+
+    if (!st.stablePressed || st.claimed) return acted;
+    if (st.holdStartMs == 0
+        || (uint32_t)(nowMs - st.holdStartMs) < kScreenSleepHoldMs) return acted;
+
+    st.claimed = wakeButtonHold(nowMs, reason);
+    return acted || st.claimed;
+}
+
+#endif  // HAS_WAKE_BUTTON
 
 
 static bool serviceTdeckTrackballSleepHold(uint32_t nowMs) {
