@@ -20,6 +20,14 @@
 #if defined(DEVICE_WIO_TRACKER_L2)
 #include "hal/wio_tracker_l2_io.h"
 #endif
+#if defined(DEVICE_TDISPLAY_P4)
+#include "hal/tdisplay_p4_io.h"
+#include "hal/tdisplay_p4_haptic.h"
+#endif
+#if defined(DEVICE_TANMATSU)
+#include "hal/tanmatsu_lora.h"
+#include "hal/tanmatsu_coproc.h"
+#endif
 #include "i18n.h"   // TR(): UI translations (issue #99)
 #include "battery_util.h"
 #include "power_mgr.h"
@@ -71,6 +79,9 @@ LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 #if defined(DEVICE_TLORA_PAGER_TFT)
 #include <AudioBoard.h>
 #include "hal/xl9555.h"
+#endif
+#if defined(DEVICE_TDISPLAY_P4)
+#include <AudioBoard.h>
 #endif
 #include <esp_sleep.h>
 #include <driver/gpio.h>
@@ -135,6 +146,10 @@ static bool chatPanelInFront() {
 }
 
 void setup() {
+#if defined(DEVICE_TDISPLAY_P4)
+    // Before anything else registers a shutdown handler; see the function.
+    tdisplayP4InstallFullRestart();
+#endif
     Serial.begin(115200);
     delay(120);
     // First thing out of the door, before any peripheral is touched. If this
@@ -213,6 +228,17 @@ void setup() {
             (DISPLAY_TOGGLE_BUTTON_ACTIVE_LEVEL == LOW) ? INPUT_PULLUP : INPUT_PULLDOWN);
 #endif
 
+#if defined(DEVICE_TDISPLAY_P4)
+    if (!tdisplayP4IoBegin()) {
+        Serial.println("[tdisplay-p4-io] initialization failed");
+    } else if (!tdisplayP4IoResetEsp32C6()) {
+        Serial.println("[wifi-p4] initial ESP32-C6 reset failed");
+    }
+#elif defined(DEVICE_TANMATSU)
+    // Coprocessor, then the C6 and the ESP-Hosted link: Wi-Fi and LoRa both
+    // ride it, and its SDIO pins must be set before either starts.
+    (void)tanmatsuHostedBegin();
+#endif
 
     // Before the display, radio, Wi-Fi and GPS come up, because that current
     // step is exactly what drags a nearly-flat cell under the brownout detector
@@ -247,6 +273,10 @@ void setup() {
     // and it is only an NVS read, so it depends on nothing that is up yet.
     loadBootOrientation();
     orientationApplyOverlayGeometry();
+#if defined(DEVICE_TDISPLAY_P4)
+    // Portrait's taller nav bar (see kBottomNavHeight), before any UI is built.
+    kBottomNavHeight = uiPortrait() ? 63 : 42;
+#endif
 
 #if (BOARD_VEXT_ENABLE >= 0) && defined(BOARD_VEXT_RAIL_ON_AT_DISPLAY) && BOARD_VEXT_RAIL_ON_AT_DISPLAY
     // The claim() the display makes on the peripheral rail. Everything on it —
@@ -351,7 +381,31 @@ void setup() {
         Serial.printf("[lvgl] WARNING: invalid lcd size, fallback to %ldx%ld\n",
                       (long)dispW, (long)dispH);
     }
+#if UI_PIXEL_SCALE > 1
+    // LVGL and every layout below work in scaled-down pixels; only lvglFlush()
+    // and lvglTouchRead() see the panel's own (board.h).
+    dispW /= UI_PIXEL_SCALE;
+    dispH /= UI_PIXEL_SCALE;
+#endif
+#if UI_BOTTOM_SAFE_H > 0
+    // Stop short of the rounded bottom corners (board.h). Nothing LVGL draws
+    // reaches the strip below, so it is blacked once here and stays that way.
+    dispH -= UI_BOTTOM_SAFE_H;
+    displayDev().fillRect(0, dispH * UI_PIXEL_SCALE, displayDev().width(),
+                          displayDev().height() - dispH * UI_PIXEL_SCALE, TFT_BLACK);
+#endif
+#if UI_PIXEL_SCALE > 1 || UI_BOTTOM_SAFE_H > 0
+    Serial.printf("[lvgl] panel %ldx%ld: UI %ldx%ld at %dx, %d px strip below\n",
+                  (long)displayDev().width(), (long)displayDev().height(),
+                  (long)dispW, (long)dispH, UI_PIXEL_SCALE, UI_BOTTOM_SAFE_H);
+#endif
     s_lvDisplay = lv_display_create(dispW, dispH);
+#if UI_TANMATSU_LAYOUT
+    if (s_lvDisplay) {
+        lv_display_add_event_cb(s_lvDisplay, onRefrReadyReserveGutters,
+                                LV_EVENT_REFR_READY, nullptr);
+    }
+#endif
     if (!s_lvDisplay) {
         Serial.println("[lvgl] FATAL: display allocation failed");
         displayDev().fillScreen(TFT_WHITE);
@@ -371,6 +425,22 @@ void setup() {
                            (uint32_t)drawBufBytes,
                            LV_DISPLAY_RENDER_MODE_FULL);
 #else
+#if UI_LARGE_PANEL_PROFILE
+    // About 331 DPI: give the theme the real density and a readable base face
+    // before any widgets exist (camillia-mt).
+    lv_display_set_dpi(s_lvDisplay, 330);
+    (void)lv_theme_default_init(s_lvDisplay, lv_palette_main(LV_PALETTE_BLUE),
+                                lv_palette_main(LV_PALETTE_RED), LV_THEME_DEFAULT_DARK,
+                                &lv_font_montserrat_24);
+#endif
+#if UI_COORD_SCALE > 1
+    // The theme's own padding, scrollbars and base face, at the layout scale
+    // the rest of the UI gets from hal/ui_coord_shim.h (camillia-mt).
+    lv_display_set_dpi(s_lvDisplay, LV_DPI_DEF * UI_COORD_SCALE);
+    (void)lv_theme_default_init(s_lvDisplay, lv_palette_main(LV_PALETTE_BLUE),
+                                lv_palette_main(LV_PALETTE_RED), LV_THEME_DEFAULT_DARK,
+                                &lv_font_montserrat_16);
+#endif
     lv_display_set_color_format(s_lvDisplay, LV_COLOR_FORMAT_RGB565);
     lv_display_set_flush_cb(s_lvDisplay, lvglFlush);
     // Single buffer, partial render mode — same stripe-at-a-time flushing the
@@ -552,6 +622,9 @@ static const NapWakeLine kNapWakeLines[] = {
 #if defined(DEVICE_WIO_TRACKER_L2)
     { EXPANDER_INT, false }, // PCA9555 wake-button interrupt (active low)
 #endif
+#if defined(DEVICE_TDISPLAY_P4)
+    { TDISPLAY_P4_EXPANDER_INT, false }, // XL9535 radio/touch IRQ (active low)
+#endif
 };
 
 // Returns false if it decided not to sleep, so the caller can fall back to a
@@ -633,6 +706,11 @@ static void powerHookShedLoads() {
 
 static void powerHookPrepareForOff() {
     displayDev().setBrightness(0);
+#if defined(DEVICE_TDISPLAY_P4)
+    displayDev().sleep();
+    storageUnmount();
+    (void)tdisplayP4IoPrepareForSleep();
+#endif
 }
 
 static void powerHookShowMessage(const char *msg) {
@@ -640,6 +718,10 @@ static void powerHookShowMessage(const char *msg) {
 }
 
 static void powerHookTierChanged(PowerBatteryTier tier) {
+#if defined(DEVICE_TDISPLAY_P4)
+    // No "Battery low" popup on the P4: the status strip already says so.
+    if (tier == POWER_TIER_WARN) return;
+#endif
     const char *label = (tier == POWER_TIER_WARN)     ? TR("Battery low")
                       : (tier == POWER_TIER_CRITICAL) ? TR("Battery critical - shedding load")
                       : (tier == POWER_TIER_CUTOFF)   ? TR("Battery empty")
@@ -668,6 +750,11 @@ void loop() {
     // phase time into the next one and the measured total could then exceed the
     // iteration it claimed to describe -- 3875ms "in phases" of a 2257ms pass.
     loopPhaseBeginPass();
+#if HAS_HAPTIC
+    // First, ahead of every early return below: a Long buzz loops on the chip
+    // until this stops it.
+    LOOP_PHASE("haptic", tdisplayP4HapticService());
+#endif
 
     // Sample loop-iteration rate once per second as a lightweight CPU-activity
     // proxy for the hidden system-stats screen (no direct CPU-load counter

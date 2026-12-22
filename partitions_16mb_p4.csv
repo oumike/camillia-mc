@@ -1,0 +1,15 @@
+# ESP32-P4 boards (T-Display P4, Tanmatsu). 16 MB with two 6 MB OTA app slots.
+#
+# Same table as camillia-mt's partitions_16mb_wio.csv, which its P4 envs use
+# (same author, GPL-3.0). The P4 image carries the ESP-Hosted host stack, so it
+# is larger than an S3 one; the 3.8 MB littlefs partition holds /cmc/ (identity,
+# contacts, channels, message history).
+#
+# 0xC30000 + 0x3D0000 = 0x1000000, exactly 16 MB.
+# Name,     Type, SubType, Offset,   Size,
+otadata,  data, ota,     0x9000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x600000,
+app1,     app,  ota_1,   0x610000, 0x600000,
+nvs,      data, nvs,     0xC10000, 0x10000,
+coredump, data, coredump,0xC20000, 0x10000,
+littlefs, data, spiffs,  0xC30000, 0x3D0000,

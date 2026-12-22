@@ -15,6 +15,12 @@
 #else
 #include <helpers/radiolib/CustomSX1262Wrapper.h>
 #endif
+#if defined(USE_LR2021)
+#include <helpers/radiolib/CustomLR2021Wrapper.h>
+#endif
+#if defined(DEVICE_TANMATSU)
+#include "mc/mc_tanmatsu_radio.h"
+#endif
 #if !defined(DEVICE_CARDPUTER_ZERO)
 #include <helpers/ESP32Board.h>
 #endif
@@ -88,6 +94,52 @@ class McBoard : public ESP32Board {
   void onAfterTransmit() override;
   const char* getManufacturerName() const override;
 };
+#elif defined(DEVICE_TDISPLAY_P4)
+// LilyGO T-Display P4: the SX1262 or LR2021 on its own SPI bus, RESET and
+// DIO1 on the XL9535 expander (wadamesh variants/tdisplay_p4/target.cpp).
+class McBoard : public ESP32Board {
+ public:
+  void begin();
+  uint16_t getBattMilliVolts() override;
+  const char* getManufacturerName() const override { return "LilyGo T-Display P4"; }
+};
+
+// DIO1 only reaches the expander, so no interrupt ever reports TX done; with
+// MESH_RADIO_DIO1_POLLED meshcomod polls RX done, and these poll TX done the
+// same way, from the chip's IRQ status over SPI.
+class McP4SX1262Wrapper : public CustomSX1262Wrapper {
+ public:
+  McP4SX1262Wrapper(CustomSX1262& radio, mesh::MainBoard& board) : CustomSX1262Wrapper(radio, board) {}
+  bool isSendComplete() override;
+};
+#if defined(USE_LR2021)
+// pollRxDone() and the boosted-gain bookkeeping from wadamesh
+// variants/tdisplay_p4/target.h (TDisplayP4LR2021Wrapper).
+class McP4LR2021Wrapper : public CustomLR2021Wrapper {
+ public:
+  McP4LR2021Wrapper(CustomLR2021& radio, mesh::MainBoard& board) : CustomLR2021Wrapper(radio, board) {}
+  bool pollRxDone() override;
+  bool isSendComplete() override;
+  bool setRxBoostedGainMode(bool enabled) override;
+  bool getRxBoostedGainMode() const override { return rx_boosted_; }
+
+ private:
+#if defined(LR2021_RX_BOOSTED_GAIN) && LR2021_RX_BOOSTED_GAIN
+  bool rx_boosted_ = true;
+#else
+  bool rx_boosted_ = false;
+#endif
+};
+#endif
+#elif defined(DEVICE_TANMATSU)
+// Nicolai Electronics Tanmatsu: the SX1262 belongs to the ESP32-C6 and is
+// reached over the ESP-Hosted link (mc_tanmatsu_radio.h).
+class McBoard : public ESP32Board {
+ public:
+  void begin();
+  uint16_t getBattMilliVolts() override;
+  const char* getManufacturerName() const override { return "Nicolai Electronics Tanmatsu"; }
+};
 #else
 class McBoard : public ESP32Board {
  public:
@@ -128,6 +180,8 @@ extern SensorManager sensors;
 // On the CardputerZero the radio is on spidev, not an SPIClass: nullptr.
 // On the Pager it is SCLK35/MISO33/MOSI34, also shared with the TFT and SD card;
 // on the Heltec V4 the radio has SCLK9/MISO11/MOSI10 to itself.
+// On the T-Display P4 the radio has its own bus; on the Tanmatsu, which has
+// no radio SPI bus, nullptr.
 SPIClass* mcRadioSPI();
 
 // Powers the peripherals, starts the RTC and the radio. False if the radio failed.

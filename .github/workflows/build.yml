@@ -106,7 +106,9 @@ jobs:
       - name: Cache PlatformIO
         uses: actions/cache@v4
         with:
-          path: ~/.platformio
+          path: |
+            ~/.platformio
+            ~/.platformio-p4
           key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
 
       - name: Validate release target contract
@@ -120,12 +122,18 @@ jobs:
       # One board per line in RELEASE_ENVS. --disable-auto-clean: the first
       # build generates headers under src/, which changes PlatformIO's source
       # hash, and without it the next `pio run` would wipe every env's output
-      # before the headroom check below.
+      # before the headroom check below. The ESP32-P4 boards build on the
+      # pioarduino platform in a core dir of their own (docs/BUILD.md).
       - name: Build firmware
         run: |
           for env in $(grep -v '^\s*\(#\|$\)' RELEASE_ENVS); do
             echo "::group::pio run -e $env"
-            pio run -e "$env" --disable-auto-clean
+            case "$env" in
+              p4-amoled-*|tanmatsu)
+                PLATFORMIO_CORE_DIR="$HOME/.platformio-p4" pio run -e "$env" --disable-auto-clean ;;
+              *)
+                pio run -e "$env" --disable-auto-clean ;;
+            esac
             echo "::endgroup::"
           done
 

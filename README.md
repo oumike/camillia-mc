@@ -21,8 +21,10 @@ two means reflashing.
 - Elecrow ThinkNode M9
 - Attaky Mesh Deck 1.0
 - Elecrow CrowPanel Advance 3.5" and 5.0"
-- Coming: M5 Cardputer-Adv, LilyGo T-Display P4, Tanmatsu, and the M5
-  CardputerZero.
+- LilyGo T-Display P4 AMOLED, with an SX1262 or an LR2021
+- Nicolai Electronics Tanmatsu
+- M5Stack CardputerZero with the Cap LoRa-1262 (Linux app)
+- Coming: M5 Cardputer-Adv.
 
 ## Using it
 

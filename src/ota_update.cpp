@@ -470,6 +470,14 @@ const char *otaCurrentDeviceAssetSlug() {
     return "crowpanel-50";
 #elif defined(DEVICE_CROWPANEL_35)
     return "crowpanel-35";
+#elif defined(DEVICE_TANMATSU)
+    return "tanmatsu";
+#elif defined(DEVICE_TDISPLAY_P4)
+#if defined(MESH_LORA_LR2021) && MESH_LORA_LR2021
+    return "p4-amoled-lr2021";
+#else
+    return "p4-amoled-sx1262";
+#endif
 #else
     return "";
 #endif

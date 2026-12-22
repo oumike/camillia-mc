@@ -33,20 +33,67 @@ done < RELEASE_ENVS
 unset _env
 
 DEFAULT_PIO_CORE_DIR="${PLATFORMIO_CORE_DIR:-$HOME/.platformio}"
+# The ESP32-P4 boards build on the pioarduino platform, whose Arduino core
+# shares its package name with the official espressif32 one, so they get a
+# PlatformIO core dir of their own (docs/BUILD.md), as camillia-mt does.
+P4_PIO_CORE_DIR="${CAMILLIA_P4_PIO_CORE_DIR:-${DEFAULT_PIO_CORE_DIR}-p4}"
+
+is_p4_env() {
+    case "$1" in
+        p4-amoled-*|tanmatsu) return 0 ;;
+        *)                    return 1 ;;
+    esac
+}
+
+pio_core_dir_for_env() {
+    if is_p4_env "$1"; then
+        echo "$P4_PIO_CORE_DIR"
+    else
+        echo "$DEFAULT_PIO_CORE_DIR"
+    fi
+}
 
 run_pio_for_env() {
+    local env_name="$1"
     shift
-    "$PIO" "$@"
+    if is_p4_env "$env_name"; then
+        PLATFORMIO_CORE_DIR="$P4_PIO_CORE_DIR" "$PIO" "$@"
+    else
+        "$PIO" "$@"
+    fi
 }
 
 # Lookups are functions rather than associative arrays so the script runs on
-# macOS's stock bash 3.2 (which lacks `declare -A`). Every release target is an
-# ESP32-S3 with 16 MB of flash today; a new board adds its case here.
+# macOS's stock bash 3.2 (which lacks `declare -A`). Every release target has
+# 16 MB of flash today; a new board adds its case here.
 env_flash_size() { echo "16MB"; }
-env_chip() { echo "esp32s3"; }
-env_bootloader_offset() { echo "0x0"; }
-env_flash_mode() { echo "dio"; }
+env_chip() {
+    case "$1" in
+        p4-amoled-*|tanmatsu) echo "esp32p4" ;;
+        *)                    echo "esp32s3" ;;
+    esac
+}
+env_bootloader_offset() {
+    case "$1" in
+        p4-amoled-*|tanmatsu) echo "0x2000" ;;
+        *)                    echo "0x0" ;;
+    esac
+}
+env_flash_mode() {
+    case "$1" in
+        p4-amoled-*|tanmatsu) echo "qio" ;;
+        *)                    echo "dio" ;;
+    esac
+}
 env_out_name() { echo "$1"; }
+
+# The T-Display P4's ESP32-C6 runs ESP-Hosted, pinned by the pioarduino
+# framework; its image ships beside the P4 images (the Tanmatsu's C6 runs its
+# own vendor firmware and is never flashed from here). Named so it does not end
+# in a digit before .bin, which bmorcelli's Launcher catalog would take for a
+# firmware image.
+HOSTED_C6_VERSION="2.12.13"
+asset_hosted_c6() { echo "dist/camillia-mc-tdisplay-p4-c6-esp-hosted-v${HOSTED_C6_VERSION}-coproc.bin"; }
 
 # Release asset names. The factory image is the one bmorcelli's Launcher
 # installs; its catalog matches camillia-mc-<slug>-v*[0-9].bin, so nothing else
@@ -174,7 +221,9 @@ build_release_envs() {
     # clean this script wants is the explicit one above.
     for env_name in "$@"; do
         run_pio_for_env "$env_name" run -e "$env_name" --disable-auto-clean
-        boot_app0=$(find "$DEFAULT_PIO_CORE_DIR/packages/framework-arduinoespressif32/tools/partitions" \
+        # Each core dir carries its own Arduino core; take boot_app0 from the
+        # one this env built with, so an S3 image never gets the P4's.
+        boot_app0=$(find "$(pio_core_dir_for_env "$env_name")/packages/framework-arduinoespressif32/tools/partitions" \
             -name boot_app0.bin 2>/dev/null | head -1)
         if [[ -z "$boot_app0" ]]; then
             echo "Error: boot_app0.bin missing after building ${env_name}." >&2
@@ -189,12 +238,14 @@ build_release_envs() {
 # OTA images plus detached signatures, written to dist/ for the given tag ($1).
 merge_sign_assets() {
     local tag="$1" env_name out_name d out ota_out
+    local with_p4_amoled=false
     shift
     if [[ $# -eq 0 ]]; then
         set -- "${RELEASE_ENVS[@]}"
     fi
     for env_name in "$@"; do
         if ! has_env "$env_name"; then continue; fi
+        case "$env_name" in p4-amoled-*) with_p4_amoled=true ;; esac
         out_name="$(env_out_name "$env_name")"
         d=".pio/build/${env_name}"
         out="$(asset_factory "$out_name" "$tag")"
@@ -219,6 +270,18 @@ merge_sign_assets() {
             echo "    signed -> ${ota_out}.sig"
         fi
     done
+
+    if [[ "$with_p4_amoled" == true ]]; then
+        local hosted_c6
+        hosted_c6=$(find "$P4_PIO_CORE_DIR/packages/framework-arduinoespressif32-libs/hosted" \
+            -name "esp32c6-v${HOSTED_C6_VERSION}.bin" 2>/dev/null | head -1)
+        if [[ -z "$hosted_c6" ]]; then
+            echo "Error: pinned ESP-Hosted C6 firmware not found after P4 builds." >&2
+            return 1
+        fi
+        cp "$hosted_c6" "$(asset_hosted_c6)"
+        install -m 0755 scripts/flash-tdisplay-p4-c6.sh dist/flash-tdisplay-p4-c6.sh
+    fi
     install -m 0755 scripts/flash.sh dist/flash.sh
 }
 
@@ -226,6 +289,7 @@ merge_sign_assets() {
 # of the signing key is written to the scratch directory $2.
 verify_release_assets() {
     local tag="$1" workdir="$2" env_name out_name d factory ota sig verify_key asset
+    local with_p4_amoled=false
     local required=()
     shift 2
     if [[ $# -eq 0 ]]; then
@@ -238,6 +302,7 @@ verify_release_assets() {
 
     echo "Verifying release assets..."
     for env_name in "$@"; do
+        case "$env_name" in p4-amoled-*) with_p4_amoled=true ;; esac
         out_name="$(env_out_name "$env_name")"
         d=".pio/build/${env_name}"
         factory="$(asset_factory "$out_name" "$tag")"
@@ -281,6 +346,18 @@ verify_release_assets() {
         return 1
     fi
     echo "  OK helper: flash.sh"
+
+    if [[ "$with_p4_amoled" == true ]]; then
+        if [[ ! -s "$(asset_hosted_c6)" ]]; then
+            echo "Error: required ESP-Hosted C6 release asset is missing: $(asset_hosted_c6)" >&2
+            return 1
+        fi
+        if [[ ! -s dist/flash-tdisplay-p4-c6.sh || ! -x dist/flash-tdisplay-p4-c6.sh ]]; then
+            echo "Error: required release helper is missing or not executable: dist/flash-tdisplay-p4-c6.sh" >&2
+            return 1
+        fi
+        echo "  OK T-Display P4 C6: $(basename "$(asset_hosted_c6)"), flash-tdisplay-p4-c6.sh"
+    fi
 }
 
 # ── Parse flags ───────────────────────────────────────────────────────────────

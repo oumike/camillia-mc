@@ -945,6 +945,11 @@ enum HeltecNavTarget : uint8_t {
 // Twice the usual 28: an 800x480 panel has the height, and these are the
 // targets a finger aims at most.
 static constexpr int kBottomNavHeight = 56;
+#elif defined(DEVICE_TDISPLAY_P4)
+// Half as tall again on the pixel-doubled P4, which has nearly twice the
+// height of a 240x320-class screen; portrait takes 63, set once the boot's
+// orientation is read (setup()). From camillia-mt.
+static int kBottomNavHeight = 42;
 #else
 static constexpr int kBottomNavHeight = 28;
 #endif
