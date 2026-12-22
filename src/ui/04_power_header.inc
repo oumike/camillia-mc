@@ -442,9 +442,15 @@ static inline void loadBootOrientation() {}
 // choice on every board with the bar now.
 //
 // Read live: changing it rebuilds the screen, and nothing caches it.
+#if defined(DEVICE_CROWPANEL_50)
+// Wider than the bottom bar is tall (56), unlike the other boards' column, so
+// its 24 px icons (navIconFont) have padding either side.
+static constexpr int kSideNavW = 72;
+#else
 // The bottom bar's height on these boards (kBottomNavHeight): the same 28 px
 // cell edge, turned on its side.
 static constexpr int kSideNavW = 28;
+#endif
 // Where the column starts. Below the P4 panel's rounded top corner, which
 // clipped the top cell when the column ran from y = 0 with only
 // UI_CORNER_SAFE_X of padding; square panels start at the top. The bottom

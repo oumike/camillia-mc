@@ -547,7 +547,14 @@ static void populateHeltecBottomNav(lv_obj_t *bar, int activeTarget) {
     // for a shortcut letter beside the glyph; with the letters gone (issue #78)
     // the glyph has the button to itself and this is simply the size that reads
     // at a glance without crowding a 320 px bar's ~35 px cells.
+#if defined(DEVICE_CROWPANEL_50)
+    // With the doubled bar (kBottomNavHeight). 24 rather than 28: it is the
+    // largest size the CrowPanels give an emoji face (emoji_font.cpp), and
+    // Chat, Nodes and Tools draw from it.
+    const lv_font_t *const navIconFont = &lv_font_montserrat_24;
+#else
     const lv_font_t *const navIconFont = &lv_font_montserrat_14;
+#endif
     const lv_font_t *const navEmojiFont = emojiFont(navIconFont);
     const bool navEmojiReady = (navEmojiFont != navIconFont);
     const char *const kContactIcon = "\U0001F464";  // bust in silhouette

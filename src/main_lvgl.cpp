@@ -74,6 +74,8 @@ LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 #define APP_VERSION "unknown"
 #endif
 
+#include "hal/crowpanel_50_fonts.h"   // last: renames fonts for the rest of this file
+
 // The UI is split into src/ui/*.inc, which are pasted in here in order and
 // compile as this one file: each sees everything declared in the ones above.
 // New code goes in the fragment for its screen, or a new one listed here.

@@ -454,6 +454,10 @@ const char *otaCurrentDeviceAssetSlug() {
     return "m9";
 #elif defined(DEVICE_MESH_DECK)
     return "mesh-deck";
+#elif defined(DEVICE_CROWPANEL_50)
+    return "crowpanel-50";
+#elif defined(DEVICE_CROWPANEL_35)
+    return "crowpanel-35";
 #else
     return "";
 #endif
