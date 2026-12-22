@@ -1719,6 +1719,16 @@ static void bootSplashStatusEnd();
 static bool useCompactVerticalHeltecSelector();
 static bool pollUserButton(uint32_t nowMs);
 static bool tryWakeScreenFromInput(uint32_t nowMs);
+#if HAS_WAKE_BUTTON
+// The sleep/wake code far below defines these.
+static bool serviceWakeButtonDebounce(WakeButtonPoll &st, bool pressed,
+                                      uint32_t nowMs);
+static bool serviceWakeButton(WakeButtonPoll &st, bool pressed, uint32_t nowMs,
+                              const char *reason);
+#endif
+#if defined(DEVICE_WIO_TRACKER_L2)
+static bool serviceWioTrackerL2WakeButton(uint32_t nowMs);
+#endif
 // Same arrangement as meshDeckLedNotify above: defined further down with the
 // keyboard-backlight code, called from triggerMessageAlert().
 static void kbBlinkNotify(bool isDm);

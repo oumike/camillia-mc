@@ -53,6 +53,17 @@ static void testCamilliaTable() {
     CHECK(flashLayoutClassify(p) == FLASH_LAYOUT_CAMILLIA);
 }
 
+// partitions_16mb_wio.csv: two 6 MB slots back to back, nvs after them.
+static void testWioTable() {
+    FlashLayoutParts p = {};
+    p.ota0 = app(kOta0, 0x10000, 0x600000);
+    p.ota1 = app(kOta1, 0x610000, 0x600000);
+    p.running = p.ota0;
+    CHECK(flashLayoutClassify(p) == FLASH_LAYOUT_CAMILLIA);
+    p.running = p.ota1;
+    CHECK(flashLayoutClassify(p) == FLASH_LAYOUT_CAMILLIA);
+}
+
 static void testLauncherS3AndP4() {
     CHECK(flashLayoutClassify(launcherTable(kTest)) == FLASH_LAYOUT_LAUNCHER);
     CHECK(flashLayoutClassify(launcherTable(kFactory)) == FLASH_LAYOUT_LAUNCHER);
@@ -101,6 +112,7 @@ static void testFailsClosed() {
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(testCamilliaTable);
+    RUN_TEST(testWioTable);
     RUN_TEST(testLauncherS3AndP4);
     RUN_TEST(testLauncherWithTwoApps);
     RUN_TEST(testFailsClosed);

@@ -109,7 +109,7 @@ board next to `tdeck`.
 - Produces: `bool serviceWioTrackerL2WakeButton(uint32_t now)` in
   `main_lvgl.cpp`, as in CMT.
 
-- [ ] **Step 1: Write the failing test.** Add `test_wio_table_ota_slots` to
+- [x] **Step 1: Write the failing test.** Add `test_wio_table_ota_slots` to
   `test/test_flash_layout/test_main.cpp`:
   - build `FlashLayoutParts` with `ota0 = app(kOta0, 0x10000, 0x600000)`,
     `ota1 = app(kOta1, 0x610000, 0x600000)`, `running = ota0`;
@@ -117,12 +117,12 @@ board next to `tdeck`.
     test uses;
   - assert a 0x5F0000-byte image fits and a 0x600001-byte image is refused, if
     the helper exposes a size check.
-- [ ] **Step 2:** Run `pio test -e native -f test_flash_layout`.
+- [x] **Step 2:** Run `pio test -e native -f test_flash_layout`.
   - Expected: PASS if `flash_layout` is table-agnostic. In that case keep the
     test as a regression pin and note it in the commit.
   - If it fails, fix `src/flash_layout.*` minimally to accept any ota_0/ota_1
     pair.
-- [ ] **Step 3: Add `[env:wio-tracker-l2]`.** Start from `[env:tdeck]` and
+- [x] **Step 3: Add `[env:wio-tracker-l2]`.** Start from `[env:tdeck]` and
   change it to match CMT's Wio env:
   - `board = wio-tracker-l2`, `upload_speed = 921600`,
     `board_build.partitions = partitions_16mb_wio.csv`;
@@ -139,7 +139,7 @@ board next to `tdeck`.
     omits the T-Deck keyboard driver (it keeps it; copy CMT), plus
     `+<hal/xl9555.cpp>` and `+<hal/wio_tracker_l2_io.cpp>`.
   - Copy CMT's comment about LovyanGFX 1.2.27 and the partition table.
-- [ ] **Step 4: Bring-up in `src/main_lvgl.cpp`.** Copy CMT's three Wio blocks:
+- [x] **Step 4: Bring-up in `src/main_lvgl.cpp`.** Copy CMT's three Wio blocks:
   - the include;
   - `wioTrackerL2IoBegin()` before `lcd.init()`, logging
     `[wio-l2-io] initialization failed; display may remain unavailable` and
@@ -147,14 +147,24 @@ board next to `tdeck`.
   - the wake-button service in `loop()`.
 
   Keep CMT's order: LP5814 backlight before GT911, then `Wire.end()`/`Wire.begin(47, 48)`.
-- [ ] **Step 5:** Run `pio run -e wio-tracker-l2`.
+- [x] **Step 5:** Run `pio run -e wio-tracker-l2`.
   - Expected: it compiles up to link. Missing `mc_target` Wio symbols are fine
     here; Task 2 adds them.
   - If the link fails only there, commit Tasks 1 and 2 together.
-- [ ] **Step 6:** Run `pio test -e native` and `pio run -e tdeck`. Expected:
+- [x] **Step 6:** Run `pio test -e native` and `pio run -e tdeck`. Expected:
   PASS, and tdeck flash equals the baseline.
-- [ ] **Step 7: Commit** by path: "Wio Tracker L2: board files, partition
+- [x] **Step 7: Commit** by path: "Wio Tracker L2: board files, partition
   table and build env".
+
+  > Executor note: the Task 1 hunks were staged in the shared index and were
+  > swept into the concurrent agent's commit c210df4 ("Docs: building and
+  > publishing the CardputerZero app"). Left as is rather than rewrite a commit
+  > another agent built on. Later tasks commit through a private index.
+  > Rulings: tests live in `test_flash_layout.cpp` (no size helper);
+  > `serviceWioTrackerL2WakeButton` sits in `05_sleep_lock.inc` as in CMT;
+  > T-Deck-only calls are guarded `DEVICE_TDECK`; the Wio env adds
+  > `-I…/libraries/FS/src` because `SD_MMC.h` hides its `FS.h` include from
+  > the deep+ LDF.
 
 ### Task 2: MeshCore radio wiring
 

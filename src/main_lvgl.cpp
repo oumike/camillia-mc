@@ -16,6 +16,9 @@
 #include "mc/mc_cfg_text.h"
 #include "mc/mc_radio.h"
 #include "hal/display.h"
+#if defined(DEVICE_WIO_TRACKER_L2)
+#include "hal/wio_tracker_l2_io.h"
+#endif
 #include "i18n.h"   // TR(): UI translations (issue #99)
 #include "battery_util.h"
 #include "power_mgr.h"
@@ -202,6 +205,16 @@ void setup() {
     // — the decision has to be made ahead of the load, not after it. Also
     // carries the brownout-loop backstop. Does not return if it trips.
     powerMgrBootGate();
+
+#if defined(DEVICE_WIO_TRACKER_L2)
+    // The expander gates the LCD, touch, SD, GNSS and audio rails, so it comes
+    // up once, here, before the display and the radio. If it does not answer,
+    // carry on: the radio and the mesh still run, and the log says why the
+    // screen is dark.
+    if (!wioTrackerL2IoBegin()) {
+        Serial.println("[wio-l2-io] initialization failed; display may remain unavailable");
+    }
+#endif
 
     // Which way up. Has to precede lcd.init() and the setRotation() below it,
     // and it is only an NVS read, so it depends on nothing that is up yet.
@@ -461,6 +474,9 @@ static const NapWakeLine kNapWakeLines[] = {
 #if defined(DISPLAY_TOGGLE_BUTTON_PIN) && (DISPLAY_TOGGLE_BUTTON_PIN >= 0)
     { DISPLAY_TOGGLE_BUTTON_PIN, (DISPLAY_TOGGLE_BUTTON_ACTIVE_LEVEL) == HIGH },
 #endif
+#if defined(DEVICE_WIO_TRACKER_L2)
+    { EXPANDER_INT, false }, // PCA9555 wake-button interrupt (active low)
+#endif
 };
 
 // Returns false if it decided not to sleep, so the caller can fall back to a
@@ -594,6 +610,12 @@ void loop() {
         delay(5);
         return;
     }
+#if defined(DEVICE_WIO_TRACKER_L2)
+    if (serviceWioTrackerL2WakeButton(now)) {
+        delay(5);
+        return;
+    }
+#endif
     if (pollUserButton(now)) {
         delay(5);
         return;
