@@ -61,6 +61,39 @@ bool mcTargetInit() {
   return radio.std_init(nullptr);
 }
 
+#elif defined(DEVICE_WIO_TRACKER_L2)
+#include "battery_util.h"
+
+// The radio has FSPI to itself (wadamesh variants/wio_tracker_l2/target.cpp);
+// the display is on the other host.
+static SPIClass radioSpi(FSPI);
+RADIO_CLASS radio = new Module(P_LORA_NSS, P_LORA_DIO_1, P_LORA_RESET, P_LORA_BUSY, radioSpi);
+WRAPPER_CLASS radio_driver(radio, board);
+ESP32RTCClock rtc_clock;
+StdRNG fast_rng;
+McTables tables;
+SensorManager sensors;
+
+SPIClass* mcRadioSPI() { return &radioSpi; }
+
+void McBoard::begin() {
+  ESP32Board::begin();
+}
+
+uint16_t McBoard::getBattMilliVolts() {
+  const float v = batteryReadVoltage();
+  return v > 0.0f ? (uint16_t)(v * 1000.0f) : 0;
+}
+
+bool mcTargetInit() {
+  board.begin();
+  if (time(nullptr) < RTC_TIME_MIN) rtc_clock.begin();
+  pinMode(P_LORA_NSS, OUTPUT);
+  digitalWrite(P_LORA_NSS, HIGH);
+  radioSpi.begin(P_LORA_SCLK, P_LORA_MISO, P_LORA_MOSI);
+  return radio.std_init(&radioSpi);
+}
+
 #else
 
 // The global Arduino SPI object, as camillia-mt drives the radio: the TFT

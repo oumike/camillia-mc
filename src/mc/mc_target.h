@@ -38,6 +38,15 @@ class McRTCClock : public mesh::RTCClock {
   uint32_t getCurrentTime() override;
   void setCurrentTime(uint32_t time) override;
 };
+#elif defined(DEVICE_WIO_TRACKER_L2)
+// Seeed Wio Tracker L2: the SX1262 on its own FSPI bus (wadamesh
+// variants/wio_tracker_l2/target.cpp); the battery comes from the ADS1115.
+class McBoard : public ESP32Board {
+ public:
+  void begin();
+  uint16_t getBattMilliVolts() override;
+  const char* getManufacturerName() const override { return "Seeed Wio Tracker L2"; }
+};
 #else
 class McBoard : public ESP32Board {
  public:
@@ -61,6 +70,7 @@ extern McTables tables;
 extern SensorManager sensors;
 
 // The radio's SPI bus (SCLK40/MISO38/MOSI41), shared with the TFT and SD card.
+// On the Wio Tracker L2 the radio has the FSPI bus to itself.
 // On the CardputerZero the radio is on spidev, not an SPIClass: nullptr.
 SPIClass* mcRadioSPI();
 

@@ -177,7 +177,7 @@ board next to `tdeck`.
   - `bool mcTargetInit()` and `mesh::LocalIdentity mcNewIdentity()`, with
     unchanged signatures.
 
-- [ ] **Step 1: `mc_target.cpp` Wio arm.**
+- [x] **Step 1: `mc_target.cpp` Wio arm.**
   - `static SPIClass radioSpi(FSPI);` and
     `RADIO_CLASS radio = new Module(P_LORA_NSS, P_LORA_DIO_1, P_LORA_RESET, P_LORA_BUSY, radioSpi);`
     (from `WADA/variants/wio_tracker_l2/target.cpp`).
@@ -185,12 +185,15 @@ board next to `tdeck`.
     (no `PIN_PERF_POWERON`).
   - `mcTargetInit()` sets NSS high, `radioSpi.begin(P_LORA_SCLK, P_LORA_MISO, P_LORA_MOSI)`,
     then `radio.std_init(&radioSpi)`.
-- [ ] **Step 2: Battery.** `McBoard::getBattMilliVolts()` returns
+- [x] **Step 2: Battery.** `McBoard::getBattMilliVolts()` returns
   `(uint16_t)(batteryReadVoltage() * 1000)` (existing `battery_util.h`; its Wio
   arm already reads the ADS1115).
-- [ ] **Step 3:** Run `pio run -e wio-tracker-l2` and `pio run -e tdeck`.
+- [x] **Step 3:** Run `pio run -e wio-tracker-l2` and `pio run -e tdeck`.
   Expected: both SUCCESS.
-- [ ] **Step 4: Commit:** "Wio Tracker L2: MeshCore radio on its own SPI bus".
+- [x] **Step 4: Commit:** "Wio Tracker L2: MeshCore radio on its own SPI bus".
+
+  > Executor note: `getBattMilliVolts()` clamps a non-positive reading to 0. The
+  > radio's SPIClass is `FSPI`, begun in `mcTargetInit()` with NSS held high first.
 
 ### Task 3: Battery read with a timeout
 
