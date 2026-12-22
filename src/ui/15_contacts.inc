@@ -617,12 +617,24 @@ static void openNodesModal() {
 
     s_contactsTitle = buildScreenHeader(s_nodesModal, TR("Contacts"));
 
+#if UI_TOUCH_ONLY_PROFILE
+    // S, M and G as buttons: there are no keys to press.
+    {
+        lv_obj_t *row = buildSecondaryHeader(s_nodesModal);
+        char srvText[48];
+        snprintf(srvText, sizeof(srvText), "%s %s", LV_SYMBOL_SHUFFLE, TR("Repeaters & rooms"));
+        secondaryHeaderBtn(row, srvText, onContactsServersPressed);
+        secondaryHeaderBtn(row, TR("Map"), [](lv_event_t *) { openNodesMapModal(); });
+        secondaryHeaderBtn(row, TR("GPS"), [](lv_event_t *) { openLocationMenu(); });
+    }
+#else
     char srvText[48];
     snprintf(srvText, sizeof(srvText), "%s  %s", LV_SYMBOL_SHUFFLE, TR("Repeaters & rooms (S)"));
     lv_obj_t *srvBtn = contactsButton(s_nodesModal, srvText, onContactsServersPressed);
     lv_obj_set_width(srvBtn, lv_pct(100));
     lv_obj_set_height(srvBtn, 22);
     if (lv_obj_t *l = lv_obj_get_child(srvBtn, 0)) lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
+#endif
 
     lv_obj_t *content = lv_obj_create(s_nodesModal);
     lv_obj_set_width(content, lv_pct(100));
@@ -672,6 +684,7 @@ static void openNodesModal() {
     contactsButton(right, TR("Actions"), onContactsActionsPressed);
     }
 
+#if !UI_TOUCH_ONLY_PROFILE
     lv_obj_t *hint = lv_label_create(s_nodesModal);
     lv_obj_set_width(hint, lv_pct(100));
     lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
@@ -681,6 +694,7 @@ static void openNodesModal() {
                           s_contactsWide ? TR("Enter=Actions  S=Repeaters  M=Map  G=GPS  %s=Back")
                                          : TR("Enter=Open  S=Repeaters  M=Map  G=GPS  %s=Back"),
                           modalCloseKeyLabel());
+#endif
 #if UI_TOUCH_NAV_BAR
     appendHeltecBottomNav(s_nodesModal, HELTEC_NAV_NODES);
 #endif

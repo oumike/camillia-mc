@@ -49,6 +49,9 @@ static bool srvIsServerType(uint8_t type) {
 }
 
 static void openSrvAdmin(const uint8_t prefix[6]);
+#if UI_TOUCH_ONLY_PROFILE
+static void srvComposeCommand();
+#endif
 
 static bool onSrvPasswordCommit(const char *text, char *err, size_t errCap) {
     if (!the_mesh.login(s_srvLoginPrefix, text)) {
@@ -271,6 +274,22 @@ static void openSrvAdmin(const uint8_t prefix[6]) {
     lv_obj_set_flex_flow(s_srvAdminModal, LV_FLEX_FLOW_COLUMN);
 
     buildScreenHeader(s_srvAdminModal, TR("Repeater"));
+#if UI_TOUCH_ONLY_PROFILE
+    // Space, R, N and I as buttons: there are no keys to press.
+    {
+        lv_obj_t *row = buildSecondaryHeader(s_srvAdminModal);
+        secondaryHeaderBtn(row, TR("Command"), [](lv_event_t *) { srvComposeCommand(); });
+        secondaryHeaderBtn(row, TR("Status"), [](lv_event_t *) {
+            srvRequestStatus();
+            refreshSrvAdmin(true);
+        });
+        secondaryHeaderBtn(row, TR("Neighbours"), [](lv_event_t *) {
+            srvRequestNeighbours();
+            refreshSrvAdmin(true);
+        });
+        secondaryHeaderBtn(row, TR("Log in"), [](lv_event_t *) { openServerLogin(s_srvPrefix); });
+    }
+#endif
 
     lv_obj_t *content = lv_obj_create(s_srvAdminModal);
     lv_obj_set_width(content, lv_pct(100));
@@ -299,6 +318,7 @@ static void openSrvAdmin(const uint8_t prefix[6]) {
     dmBuildPane(content, rightW, "", &s_srvCliTitle, &s_srvCliList, 1);
     lv_obj_set_style_text_color(s_srvCliTitle, lv_color_hex(0xFFFFFF), 0);
 
+#if !UI_TOUCH_ONLY_PROFILE
     lv_obj_t *hint = lv_label_create(s_srvAdminModal);
     lv_obj_set_width(hint, lv_pct(100));
     lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
@@ -306,6 +326,7 @@ static void openSrvAdmin(const uint8_t prefix[6]) {
     lv_label_set_long_mode(hint, LV_LABEL_LONG_DOT);
     lv_label_set_text_fmt(hint, TR("Space=Command  R=Status  N=Neighbours  I=Log in  %s=Back"),
                           modalCloseKeyLabel());
+#endif
 #if UI_TOUCH_NAV_BAR
     appendHeltecBottomNav(s_srvAdminModal, HELTEC_NAV_NODES);
 #endif
@@ -569,7 +590,12 @@ static void openSrvList(SrvList &L, const char *title, const char *hint) {
     lv_obj_set_style_text_font(h, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(h, lv_color_hex(0xA7C7FF), 0);
     lv_label_set_long_mode(h, LV_LABEL_LONG_DOT);
+#if UI_TOUCH_ONLY_PROFILE
+    (void)hint;
+    lv_label_set_text(h, TR("Tap to select, tap again to open"));
+#else
     lv_label_set_text_fmt(h, hint, modalCloseKeyLabel());
+#endif
 #if UI_TOUCH_NAV_BAR
     appendHeltecBottomNav(m, HELTEC_NAV_NODES);
 #endif

@@ -353,23 +353,25 @@ board next to `tdeck`.
   - camillia-mc-only: `15_contacts.inc`, `31_repeater_room.inc`,
     `32_tools.inc`, and the repeats-heard list.
 
-- [ ] **Step 1: Port the shared screens.** For each file, port CMT's
+- [x] **Step 1: Port the shared screens.** For each file, port CMT's
   `UI_TOUCH_ONLY_PROFILE` blocks that apply to code camillia-mc has. List
   every dropped block (Meshtastic-only screen) for the PR description.
-- [ ] **Step 2: Touch paths for camillia-mc-only screens.**
+- [x] **Step 2: Touch paths for camillia-mc-only screens.**
   - Find every action reachable only by a key (`grep` the key handlers in
     these files).
   - Give each a touch path: a tap or long-press on the row, or a button in the
     nav bar, styled like the CMT equivalent.
   - Examples: opening repeats-heard (Enter on own message), Tools shortcuts,
     contact actions.
-- [ ] **Step 3: Sleep and lock.**
+- [x] **Step 3: Sleep and lock.**
   - `05_sleep_lock.inc`: the wake source is the expander wake button and
     GPIO0.
   - `SCREEN_WAKE_FROM_TOUCH 0` is honoured, as in CMT.
-- [ ] **Step 4:** Build both envs. Expected: SUCCESS; tdeck at the baseline.
-- [ ] **Step 5: Commit:** "Touch-only: remaining screens for the Wio Tracker
+- [x] **Step 4:** Build both envs. Expected: SUCCESS; tdeck at the baseline.
+- [x] **Step 5: Commit:** "Touch-only: remaining screens for the Wio Tracker
   L2". Split it by screen if the diff runs past ~400 lines.
+
+  > Executor: most CMT blocks did not apply because camillia-mc already has the nav bar, buildSecondaryHeader/secondaryHeaderBtn and its own touch handlers. Ported: bottomNavEnabled() on touch, appendHeltecCloseX (pick menu, channel actions, map), and secondary-header buttons for Contacts (Repeaters/Map/GPS), Repeater admin (Command/Status/Neighbours/Log in), Discovery (Scan again) and DM (Write), plus touch wording for the hints. Dropped CMT blocks: 24_keyboard key remaps (590, 1895, 1919, 2581, 3295, 3798, 3804; the Wio has no keyboard); 21_dm (CMT's Meshtastic DM screen); s_adminKeyboard, NODES_KEYBOARD_TOP_BUTTONS and the DM row-press deferral (CMT-only screens); the 26 header gps/wifi labels and selector caret (CMT-only header fields); the 05_sleep_lock touch action-button branch (uses CMT-only functions; GPIO0 keeps camillia-mc's behaviour); channelColumnDocked (absent in camillia-mc). New TR() strings are untranslated (warnings only).
 
 ### Task 8: Release, OTA and docs
 

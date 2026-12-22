@@ -861,9 +861,13 @@ static bool nodeLocateBuildModal(const char *titleText, bool allNodes) {
     // pool, which is 2 MB of PSRAM on every board that compiles maps
     // (lv_conf.h): 150 KB at 320x240, 300 KB at 480x320, 750 KB at 800x480.
     const int modalW = scrW;
+#if UI_TOUCH_ONLY_PROFILE
+    const int closeXSize = kHeltecCloseXSize;   // the X that is the way back
+#else
     // A key is the way back (the close key or Enter; see the key handler), as
     // from every modal on a keyboard build. There is no outside left to tap.
     const int closeXSize = 0;
+#endif
     // Full viewport height. The map box is the modal's only flex-grow child, so
     // every row reclaimed here lands in the canvas rather than in padding.
     //
@@ -929,6 +933,13 @@ static bool nodeLocateBuildModal(const char *titleText, bool allNodes) {
     // No control strip under the map. Controls are overlaid on the map itself,
     // so the whole reclaimed height becomes viewport.
 
+#if UI_TOUCH_ONLY_PROFILE
+    {
+        lv_obj_t *closeX = appendHeltecCloseX(s_nodeLocateModal, onNodeLocateClosePressed);
+        // On the map itself, in from the corner like the chips.
+        if (closeX) lv_obj_align(closeX, LV_ALIGN_TOP_RIGHT, -4, 4);
+    }
+#endif
 
     // Build one RGB565 viewport. Live PNG tiles are decoded into this canvas
     // one at a time, so decoded memory stays bounded regardless of how many

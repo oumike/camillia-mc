@@ -291,6 +291,14 @@ static void openPickMenu(const char *title, const char *const *labels, int count
     lv_obj_set_style_text_align(titleLbl, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(titleLbl, LV_LABEL_LONG_DOT);
     lv_label_set_text(titleLbl, title ? title : "");
+#if UI_TOUCH_ONLY_PROFILE
+    // Clear of the X on both sides so the title stays centred; at least the X's
+    // height so the X never hangs over the first row (titles may be two lines).
+    lv_obj_set_style_pad_left(titleLbl, kHeltecCloseXSize + 4, 0);
+    lv_obj_set_style_pad_right(titleLbl, kHeltecCloseXSize + 4, 0);
+    lv_obj_set_style_min_height(titleLbl, kHeltecCloseXSize, 0);
+    appendHeltecCloseX(s_pickMenuModal, [](lv_event_t *) { closePickMenu(); });
+#endif
 
     for (int i = 0; i < count; i++) {
         lv_obj_t *btn = lv_btn_create(s_pickMenuModal);
@@ -426,6 +434,12 @@ static void openChannelActionsModal() {
     lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
     lv_label_set_text_fmt(title, TR("Channel Actions\n%s"),
                           (chName && chName[0]) ? chName : TR("(none)"));
+#if UI_TOUCH_ONLY_PROFILE
+    // A two-line title is already taller than the X; only keep the text clear.
+    lv_obj_set_style_pad_right(title, kHeltecCloseXSize + 4, 0);
+    lv_obj_set_style_pad_left(title, kHeltecCloseXSize + 4, 0);
+    appendHeltecCloseX(s_channelActionsModal, [](lv_event_t *) { closeChannelActionsModal(); });
+#endif
 
     static const char *const kLabels[CHAN_ACTION_COUNT] = {
         TR_NOOP("(E)dit channel"), TR_NOOP("(M)anage channels"), TR_NOOP("(S)end advert"),

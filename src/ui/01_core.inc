@@ -936,7 +936,11 @@ static constexpr int kBottomNavHeight = 28;
 // board has both (HAS_NAV_BAR_TOGGLE), it is the user's call, and off restores
 // the key-hint strip the bar replaced.
 static inline bool bottomNavEnabled() {
+#if UI_TOUCH_ONLY_PROFILE
+    return true;
+#else
     return s_cfg.navBarEnabled;
+#endif
 }
 
 static ComposeTarget s_composeTarget = COMPOSE_TARGET_CHANNEL;
@@ -1764,6 +1768,43 @@ static const char *chatShortcutHintText();
 static inline const char *msgTransportIcon(bool viaMqtt) {
     return viaMqtt ? LV_SYMBOL_GLOBE_TINY : LV_SYMBOL_RADIO_TINY;
 }
+
+#if UI_TOUCH_ONLY_PROFILE
+// The way out of a modal a keyboard build closes with Backspace: one X in its
+// top-right corner (from camillia-mt). FLOATING keeps it out of the flex layout
+// and the scroll, so it adds no height and stays pinned while the body scrolls.
+static constexpr int kHeltecCloseXSize = 26;
+
+static lv_obj_t *appendHeltecCloseX(lv_obj_t *parent, lv_event_cb_t onClose,
+                                    int size = kHeltecCloseXSize) {
+    if (!parent) return nullptr;
+    lv_obj_t *btn = lv_btn_create(parent);
+    if (!btn) return nullptr;
+    const bool light = (s_cfg.uiMode == UI_MODE_LIGHT);
+    lv_obj_add_flag(btn, LV_OBJ_FLAG_FLOATING);
+    lv_obj_set_size(btn, size, size);
+    lv_obj_align(btn, LV_ALIGN_TOP_RIGHT, 0, 0);
+    lv_obj_set_style_radius(btn, 4, 0);
+    lv_obj_set_style_pad_all(btn, 0, 0);
+    lv_obj_set_style_shadow_width(btn, 0, 0);
+    lv_obj_set_style_bg_color(btn, light ? lv_color_hex(0xE6ECF5) : lv_color_hex(0x16386F), 0);
+    lv_obj_set_style_bg_opa(btn, light ? LV_OPA_COVER : LV_OPA_80, 0);
+    lv_obj_set_style_border_width(btn, 1, 0);
+    lv_obj_set_style_border_color(btn, light ? lv_color_hex(0x6E8FB8) : lv_color_hex(0x8FB5E6), 0);
+    lv_obj_add_event_cb(btn, onClose, LV_EVENT_CLICKED, nullptr);
+
+    lv_obj_t *lbl = lv_label_create(btn);
+    if (lbl) {
+        lv_obj_set_style_text_font(lbl, &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_color(lbl, light ? lv_color_hex(0x13233D)
+                                               : lv_color_hex(0xE8F1FF), 0);
+        lv_label_set_text(lbl, LV_SYMBOL_CLOSE);
+        lv_obj_center(lbl);
+    }
+    lv_obj_move_foreground(btn);
+    return btn;
+}
+#endif  // UI_TOUCH_ONLY_PROFILE
 
 
 static size_t decodeUtf8Codepoint(const char *src, size_t avail, uint32_t &cp) {

@@ -276,8 +276,12 @@ static void openChUtilChartModal() {
     lv_obj_set_style_text_color(s_chUtilStatsLabel, lv_color_hex(0xD9E8FF), 0);
 
     char hint[80];
+#if UI_TOUCH_ONLY_PROFILE
+    snprintf(hint, sizeof(hint), "%s", TR("teal=ChUtil  orange=AirTx  (every 10 s)"));
+#else
     snprintf(hint, sizeof(hint), TR("%s=Back  teal=ChUtil  orange=AirTx  (every 10 s)"),
              modalCloseKeyLabel());
+#endif
     toolsHint(m, hint);
     toolsFinishScreen(m);
     refreshChUtilChart(true);
@@ -365,8 +369,12 @@ static void openSnrRssiChartModal() {
     }
 
     char hint[80];
+#if UI_TOUCH_ONLY_PROFILE
+    snprintf(hint, sizeof(hint), "%s", TR("green=SNR  pink=RSSI  (per packet)"));
+#else
     snprintf(hint, sizeof(hint), TR("%s=Back  green=SNR  pink=RSSI  (per packet)"),
              modalCloseKeyLabel());
+#endif
     toolsHint(m, hint);
     toolsFinishScreen(m);
     refreshSnrRssiChart(true);
@@ -458,6 +466,12 @@ static void openDiscoveryModal() {
     lv_obj_t *m = toolsScreen();
     s_discoveryModal = m;
     buildScreenHeader(m, TR("Discovery"));
+#if UI_TOUCH_ONLY_PROFILE
+    secondaryHeaderBtn(buildSecondaryHeader(m), TR("Scan again"), [](lv_event_t *) {
+        discoveryKickoff();
+        refreshToolsScreens();
+    });
+#endif
 
     s_discoveryStatus = lv_label_create(m);
     lv_obj_set_width(s_discoveryStatus, lv_pct(100));
@@ -475,7 +489,11 @@ static void openDiscoveryModal() {
     lv_obj_set_flex_flow(s_discoveryList, LV_FLEX_FLOW_COLUMN);
 
     char hint[80];
+#if UI_TOUCH_ONLY_PROFILE
+    snprintf(hint, sizeof(hint), "%s", TR("Tap a repeater for its contact"));
+#else
     snprintf(hint, sizeof(hint), TR("Enter=Contact  D=Scan again  %s=Back"), modalCloseKeyLabel());
+#endif
     toolsHint(m, hint);
     toolsFinishScreen(m);
 
@@ -584,7 +602,11 @@ static void openToolsModal() {
     paintToolsGrid();
 
     char hint[80];
+#if UI_TOUCH_ONLY_PROFILE
+    snprintf(hint, sizeof(hint), "%s", TR("Tap a tool to open it"));
+#else
     snprintf(hint, sizeof(hint), TR("Arrows=Move  Enter=Open  U/S/D  %s=Back"), modalCloseKeyLabel());
+#endif
     toolsHint(m, hint);
     toolsFinishScreen(m);
 }

@@ -332,6 +332,11 @@ static void openDmModal() {
     lv_obj_set_flex_align(s_dmModal, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
 
     buildScreenHeader(s_dmModal, TR("Direct Messages"));
+#if UI_TOUCH_ONLY_PROFILE
+    // Space as a button: Write to the selected conversation.
+    secondaryHeaderBtn(buildSecondaryHeader(s_dmModal), TR("Write"),
+                       [](lv_event_t *) { dmComposeToSelected(); });
+#endif
 
     lv_obj_t *content = lv_obj_create(s_dmModal);
     lv_obj_set_width(content, lv_pct(100));
@@ -358,8 +363,12 @@ static void openDmModal() {
     lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(hint, lv_color_hex(0xA7C7FF), 0);
     lv_label_set_long_mode(hint, LV_LABEL_LONG_DOT);
+#if UI_TOUCH_ONLY_PROFILE
+    lv_label_set_text(hint, TR("Tap a conversation, then Write to reply"));
+#else
     lv_label_set_text_fmt(hint, TR("Enter=Open  Space=Write  N=Contacts  %s=Back"),
                           modalCloseKeyLabel());
+#endif
 #if UI_TOUCH_NAV_BAR
     appendHeltecBottomNav(s_dmModal, HELTEC_NAV_DM);
 #endif
