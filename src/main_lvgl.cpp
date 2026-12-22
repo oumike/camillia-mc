@@ -57,6 +57,10 @@ LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 #include "map_math.h"
 #include <HTTPClient.h>
 #include <driver/i2s.h>
+#if defined(DEVICE_TLORA_PAGER_TFT)
+#include <AudioBoard.h>
+#include "hal/xl9555.h"
+#endif
 #include <esp_sleep.h>
 #include <driver/gpio.h>
 // The MeshCore side. mc_target.h is only for the bring-up in setup(); the UI
