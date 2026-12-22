@@ -28,6 +28,7 @@ all_envs() {
 env_label() {
 	case "$1" in
 		tdeck) echo "LilyGo T-Deck Plus" ;;
+		wio-tracker-l2) echo "Seeed Wio Tracker L2" ;;
 		*)     echo "$1" ;;
 	esac
 }
@@ -77,8 +78,9 @@ prompt_for_device() {
 }
 
 show_usage() {
-	echo "Usage: $0 [--tdeck|-t] [--env=NAME] [--erase|-E] [--fullclean|-F] [--just-build|-B]"
+	echo "Usage: $0 [--tdeck|-t] [--wio|-w] [--env=NAME] [--erase|-E] [--fullclean|-F] [--just-build|-B]"
 	echo "  --tdeck, -t       Use the T-Deck Plus environment (tdeck)"
+	echo "  --wio, -w         Use the Wio Tracker L2 environment (wio-tracker-l2)"
 	echo "  --env=NAME        Use any environment in platformio.ini"
 	echo "                    With neither, you're asked (or the only board is used)."
 	echo "  --erase, -E       Erase the whole flash before uploading. This wipes the"
@@ -109,6 +111,7 @@ format_duration() {
 for arg in "$@"; do
 	case "$arg" in
 		--tdeck|-t)       select_env_or_exit "tdeck" ;;
+		--wio|-w)         select_env_or_exit "wio-tracker-l2" ;;
 		--env=*)          select_env_or_exit "${arg#--env=}" ;;
 		--erase|-E)       ERASE_FIRST=true ;;
 		--fullclean|-F)   FULLCLEAN=true ;;

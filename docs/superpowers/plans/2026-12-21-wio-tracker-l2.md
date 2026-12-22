@@ -384,21 +384,23 @@ board next to `tdeck`.
 - Produces: `otaCurrentDeviceAssetSlug()` returns `"wio-tracker-l2"` under
   `DEVICE_WIO_TRACKER_L2`.
 
-- [ ] **Step 1:** Add `wio-tracker-l2` on its own line in `RELEASE_ENVS`. Add
+- [x] **Step 1:** Add `wio-tracker-l2` on its own line in `RELEASE_ENVS`. Add
   the `#elif defined(DEVICE_WIO_TRACKER_L2)` arm in `ota_update.cpp`.
-- [ ] **Step 2:** Run `./scripts/release.sh --check-targets`. Expected: it
+- [x] **Step 2:** Run `./scripts/release.sh --check-targets`. Expected: it
   lists `wio-tracker-l2 -> wio-tracker-l2` and prints `Release target contract OK.`
-- [ ] **Step 3:** In `release.yml`, add `pio pkg install -e wio-tracker-l2` to
+- [x] **Step 3:** In `release.yml`, add `pio pkg install -e wio-tracker-l2` to
   the "Install device frameworks" step. In `build-upload-monitor.sh`, add
   `--wio` and the board name.
-- [ ] **Step 4: Docs.**
+- [x] **Step 4: Docs.**
   - `HARDWARE.md`: the board, its pin sources and what's untested.
   - `BUILD.md`: the env, the partition table, the LovyanGFX pin, and the OTA
     and Launcher notes (no field units yet, so no migration).
   - `USE.md`: a short "On the Wio Tracker L2" section on the on-screen
     keyboard, the wake button and touch navigation.
   - `RELEASE_NOTES.md`: "New board, untested on hardware until confirmed."
-- [ ] **Step 5: Full verification.** Run `pio test -e native`, `pio run -e tdeck`,
+- [x] **Step 5: Full verification.** Run `pio test -e native`, `pio run -e tdeck`,
   `pio run -e wio-tracker-l2`, `python3 tools/flash_headroom.py --min-free 65536 --require-all`,
   and `python3 tools/pr_guidelines.py origin/main HEAD`. Expected: all pass.
-- [ ] **Step 6: Commit:** "Wio Tracker L2: release target, OTA slug and docs".
+- [x] **Step 6: Commit:** "Wio Tracker L2: release target, OTA slug and docs".
+
+  > Executor: RELEASE_NOTES.md not edited — release.sh overwrites it from the PR description at every release and bakes it into the firmware, so 'new board, untested on hardware' belongs in the composite PR's Notes for release. docs/USE.md section written but left uncommitted: the file is untracked and someone else's draft. Wio flash rose ~36 KB once otaCurrentDeviceAssetSlug() returned a slug (OTA code no longer dead).

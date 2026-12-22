@@ -450,6 +450,8 @@ uint8_t otaCurrentChannel() {
 const char *otaCurrentDeviceAssetSlug() {
 #if defined(DEVICE_TDECK)
     return "tdeck";
+#elif defined(DEVICE_WIO_TRACKER_L2)
+    return "wio-tracker-l2";
 #else
     return "";
 #endif

@@ -141,7 +141,9 @@ jobs:
         # release.sh checks for boot_app0.bin during preflight, before it builds
         # anything, and that file only exists once the Arduino ESP32 framework
         # package has been downloaded.
-        run: pio pkg install -e tdeck
+        run: |
+          pio pkg install -e tdeck
+          pio pkg install -e wio-tracker-l2
 
       - name: Install OTA signing key
         # Outside the checkout, so no `git add` in the release can ever pick it

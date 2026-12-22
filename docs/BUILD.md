@@ -144,6 +144,35 @@ image (`partitions_16mb_fs.csv`) updates over the air.
 - Screen-off light-sleep naps are disabled while the radio runs, so no packet
   is missed; idle current is somewhat higher than camillia-mt's.
 
+### Seeed Wio Tracker L2 (`wio-tracker-l2`)
+
+New and untested on hardware; see [HARDWARE.md](HARDWARE.md).
+
+```
+pio run -e wio-tracker-l2
+scripts/build-upload-monitor.sh --wio --just-build
+```
+
+- **LovyanGFX 1.2.27** for this env only: its NV3031B panel driver first
+  appears in that release. `tdeck` stays on 1.2.35, and PlatformIO keeps each
+  env's libraries apart.
+- **Partition table:** `partitions_16mb_wio.csv`, from camillia-mt: two 6 MB
+  app slots, nvs at 0xC10000, coredump, and a 3.8 MB LittleFS partition that
+  holds `/cmc/` (identity, contacts, channels, history).
+- **OTA and Launcher:** the factory image (`camillia-mc-wio-tracker-l2-<tag>.bin`)
+  writes this table, and **Settings → Firmware Update** then fetches
+  `camillia-mc-wio-tracker-l2-<tag>-ota.bin` like any other board. An OTA
+  update never rewrites the partition table. Installed by bmorcelli's Launcher,
+  it runs under Launcher's table and updates through Launcher, as on the
+  T-Deck. There are no camillia-mc Wio units in the field yet, so no migration
+  is needed; a device that ran camillia-mt or other firmware with a different
+  table needs one USB flash of the factory image, which starts it with empty
+  NVS.
+- **Audio:** arduino-audio-driver, trimmed to the ES8311 by
+  `tools/patch_audio_driver_codecs.py` (from camillia-mt).
+- The env adds the Arduino `FS` library's include path by hand: `SD_MMC.h`
+  includes `FS.h` in a way the `deep+` library finder misses.
+
 ### M5Stack CardputerZero (Linux)
 
 The CardputerZero runs Debian on a Raspberry Pi CM0, so it gets a Linux program
