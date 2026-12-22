@@ -901,8 +901,12 @@ static bool commitWifiPass(const char *text, char *err, size_t errCap) {
         snprintf(err, errCap, "%s", TR("WPA passwords are 8 to 63 characters"));
         return false;
     }
+    // text is the box's own buffer, freed when the box closes.
+    char pass[64];
+    utf8util::copyTruncate(pass, sizeof pass, text);
     closeSetTextModal();
-    setWifiJoin(s_setWifiJoinSsid, text);
+    setWifiJoin(s_setWifiJoinSsid, pass);
+    memset(pass, 0, sizeof pass);
     return true;
 }
 
