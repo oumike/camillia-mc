@@ -9,6 +9,7 @@ on:
     paths-ignore:
       - 'docs/**'
       - 'README.md'
+      - 'HANDOFF-*.md'
       - '.gitignore'
   pull_request:
     branches: [ main ]
@@ -76,6 +77,15 @@ jobs:
       - name: Unit tests (pio test -e native)
         run: pio test -e native
 
+      # The same tests again with ASan and fatal UBSan, as camillia-mt runs its
+      # host tests: malformed packets and buffer bounds must fail loudly. Own
+      # build dir, so the plain and sanitized objects never mix.
+      - name: Unit tests with AddressSanitizer and UndefinedBehaviorSanitizer
+        env:
+          PLATFORMIO_BUILD_DIR: .pio/build-sanitize
+          PLATFORMIO_BUILD_FLAGS: -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+        run: pio test -e native
+
   build:
     name: PlatformIO build
     needs: host-tests
@@ -98,6 +108,9 @@ jobs:
         with:
           path: ~/.platformio
           key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+
+      - name: Validate release target contract
+        run: ./scripts/release.sh --check-targets
 
       # Missing translations are reported; only a translation whose printf
       # placeholders differ from the English fails.

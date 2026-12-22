@@ -124,15 +124,18 @@ jobs:
         # quietly change the layout of a published factory image.
         run: pip install platformio 'esptool==4.11.0'
 
-      # The host unit tests, as build.yml runs them. They run before the signing
-      # key is on disk, so a failing test stops the release before anything is
-      # built or signed.
+      # The host unit tests, both ways build.yml runs them: plain, then with
+      # ASan and fatal UBSan. They run before the signing key is on disk, so a
+      # failing test stops the release before anything is built or signed.
       - name: Unit tests
         run: |
           if ls tests/test_*.py >/dev/null 2>&1; then
             python3 -m unittest discover -s tests -p 'test_*.py' -v
           fi
           pio test -e native
+          PLATFORMIO_BUILD_DIR=.pio/build-sanitize \
+          PLATFORMIO_BUILD_FLAGS="-g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer" \
+            pio test -e native
 
       - name: Install device frameworks
         # release.sh checks for boot_app0.bin during preflight, before it builds
