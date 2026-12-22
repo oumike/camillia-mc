@@ -921,7 +921,8 @@ static void onScannedWifiPicked(int idx) {
             return;
         }
     }
-    openSetTextModal(e.ssid, "", 63, true, TR("Password"), commitWifiPass);
+    // Shown in clear: a typo on a small keyboard is otherwise invisible.
+    openSetTextModal(e.ssid, "", 63, false, TR("Password"), commitWifiPass);
 }
 
 static void startWifiScan() {
