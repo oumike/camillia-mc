@@ -6,6 +6,63 @@
 
 McBoard board;
 
+#if defined(DEVICE_CARDPUTER_ZERO)
+#include <sys/time.h>
+#include <time.h>
+#include "config.h"
+#include "battery_util.h"
+#include "app/czero_app.h"
+#include "hal/linux_board.h"
+#include "hal/linux_hal.h"
+
+// Pins and devices from hw_cardputer_zero.h (camillia-mt linux/hal, verified
+// there on hardware). CS is the kernel's (spidev0.1), so the Module has none.
+static LinuxHal s_hal(LINUX_LORA_SPI_DEV, LINUX_GPIO_CHIP);
+RADIO_CLASS radio = new Module(&s_hal, RADIOLIB_NC, LORA_DIO1, LORA_RST, LORA_BUSY);
+WRAPPER_CLASS radio_driver(radio, board);
+McRTCClock rtc_clock;
+StdRNG fast_rng;
+McTables tables;
+SensorManager sensors;
+
+SPIClass* mcRadioSPI() { return nullptr; }
+
+uint16_t McBoard::getBattMilliVolts() {
+  // The BQ27220 gauge through the kernel (battery_util.cpp); 0 when unknown.
+  const float v = batteryReadVoltage();
+  return v > 0 ? (uint16_t)(v * 1000.0f) : 0;
+}
+
+void McBoard::reboot() { czeroRestart(); }
+
+uint32_t McRTCClock::getCurrentTime() { return (uint32_t)((int64_t)time(nullptr) + offset_); }
+
+void McRTCClock::setCurrentTime(uint32_t t) {
+  struct timeval tv = {(time_t)t, 0};
+  if (settimeofday(&tv, nullptr) == 0) {
+    offset_ = 0;
+    return;
+  }
+  offset_ = (int64_t)t - (int64_t)time(nullptr);
+}
+
+bool mcTargetInit() {
+  // 5 V to the cap and its RF switch armed before the SX1262 is touched, as
+  // camillia-mt's MeshRadio::init does for DEVICE_CARDPUTER_ZERO.
+  if (!linuxCapPowerOn() || !linuxCapArmRfSwitch()) {
+    Serial.println("[radio] CardputerZero cap bring-up failed");
+    return false;
+  }
+  // Fails when another program (camillia, the stock LoRa apps) holds the lines.
+  if (!s_hal.claimRadioLines(LORA_RST, LORA_DIO1, LORA_BUSY)) {
+    Serial.println("[radio] CardputerZero GPIO unavailable; is another LoRa app running?");
+    return false;
+  }
+  return radio.std_init(nullptr);
+}
+
+#else
+
 // The global Arduino SPI object, as camillia-mt drives the radio: the TFT
 // (LovyanGFX on SPI2_HOST), SD card and radio share SCLK40/MISO38/MOSI41, and
 // all of them are serviced from the Arduino loop task.
@@ -45,6 +102,8 @@ bool mcTargetInit() {
   SPI.begin(P_LORA_SCLK, P_LORA_MISO, P_LORA_MOSI);
   return radio.std_init(&SPI);
 }
+
+#endif  // DEVICE_CARDPUTER_ZERO
 
 mesh::LocalIdentity mcNewIdentity() {
   RadioNoiseListener rng(radio);

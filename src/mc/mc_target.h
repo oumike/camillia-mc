@@ -8,30 +8,60 @@
 #include <RadioLib.h>
 #include <helpers/radiolib/RadioLibWrappers.h>
 #include <helpers/radiolib/CustomSX1262Wrapper.h>
+#if !defined(DEVICE_CARDPUTER_ZERO)
 #include <helpers/ESP32Board.h>
+#endif
 #include "mc/mc_tables.h"
 #include <helpers/StaticPoolPacketManager.h>
 #include <helpers/ArduinoHelpers.h>
 #include <helpers/SensorManager.h>
 #include <SPI.h>
 
+#if defined(DEVICE_CARDPUTER_ZERO)
+// The CardputerZero (Linux): the SX1262 on the Cap LoRa-1262 through spidev
+// and the GPIO character device (linux/hal, from camillia-mt). There is no
+// ESP32Board underneath, so the board and clock are Linux ones.
+class McBoard : public mesh::MainBoard {
+ public:
+  void begin() {}
+  uint16_t getBattMilliVolts() override;
+  const char* getManufacturerName() const override { return "M5Stack CardputerZero"; }
+  void reboot() override;
+  uint8_t getStartupReason() const override { return BD_STARTUP_NORMAL; }
+};
+
+// The OS keeps the clock. Setting it needs root, which the app does not have,
+// so a time from the mesh or the phone app is kept as an offset instead.
+class McRTCClock : public mesh::RTCClock {
+  int64_t offset_ = 0;
+ public:
+  uint32_t getCurrentTime() override;
+  void setCurrentTime(uint32_t time) override;
+};
+#else
 class McBoard : public ESP32Board {
  public:
   void begin();
   uint16_t getBattMilliVolts() override;
   const char* getManufacturerName() const override { return "LilyGo T-Deck"; }
 };
+#endif
 
 extern McBoard board;
 extern RADIO_CLASS radio;
 extern WRAPPER_CLASS radio_driver;
+#if defined(DEVICE_CARDPUTER_ZERO)
+extern McRTCClock rtc_clock;
+#else
 extern ESP32RTCClock rtc_clock;
+#endif
 extern StdRNG fast_rng;
 extern McTables tables;
 // No sensors yet; meshcomod's ESP32Board asks it for a GPS to stop before sleep.
 extern SensorManager sensors;
 
 // The radio's SPI bus (SCLK40/MISO38/MOSI41), shared with the TFT and SD card.
+// On the CardputerZero the radio is on spidev, not an SPIClass: nullptr.
 SPIClass* mcRadioSPI();
 
 // Powers the peripherals, starts the RTC and the radio. False if the radio failed.
