@@ -15,12 +15,24 @@
 #include <helpers/SensorManager.h>
 #include <SPI.h>
 
+#if defined(DEVICE_TDECK_PRO)
+// LilyGo T-Deck Pro V1.1, after wadamesh variants/lilygo_tdeck_pro/
+// TDeckProBoard.* (GPL-3.0, ALLFATHER-BV/wadamesh). The SX1262 shares the
+// global SPI bus (SCLK36/MISO47/MOSI33) with the e-paper and SD card.
+class McBoard : public ESP32Board {
+ public:
+  void begin();
+  uint16_t getBattMilliVolts() override;
+  const char* getManufacturerName() const override { return "LilyGo T-Deck Pro V1.1"; }
+};
+#else
 class McBoard : public ESP32Board {
  public:
   void begin();
   uint16_t getBattMilliVolts() override;
   const char* getManufacturerName() const override { return "LilyGo T-Deck"; }
 };
+#endif
 
 extern McBoard board;
 extern RADIO_CLASS radio;
@@ -32,6 +44,7 @@ extern McTables tables;
 extern SensorManager sensors;
 
 // The radio's SPI bus (SCLK40/MISO38/MOSI41), shared with the TFT and SD card.
+// On the T-Deck Pro it is SCLK36/MISO47/MOSI33, shared with the e-paper and SD.
 SPIClass* mcRadioSPI();
 
 // Powers the peripherals, starts the RTC and the radio. False if the radio failed.

@@ -8,7 +8,9 @@ McBoard board;
 
 // The global Arduino SPI object, as camillia-mt drives the radio: the TFT
 // (LovyanGFX on SPI2_HOST), SD card and radio share SCLK40/MISO38/MOSI41, and
-// all of them are serviced from the Arduino loop task.
+// all of them are serviced from the Arduino loop task. The T-Deck Pro does the
+// same on SCLK36/MISO47/MOSI33 with its e-paper (wadamesh lilygo_tdeck_pro
+// target.cpp).
 RADIO_CLASS radio = new Module(P_LORA_NSS, P_LORA_DIO_1, P_LORA_RESET, P_LORA_BUSY, SPI);
 WRAPPER_CLASS radio_driver(radio, board);
 ESP32RTCClock rtc_clock;
@@ -18,6 +20,32 @@ SensorManager sensors;
 
 SPIClass* mcRadioSPI() { return &SPI; }
 
+#if defined(DEVICE_TDECK_PRO)
+#include "battery_util.h"
+
+// wadamesh variants/lilygo_tdeck_pro/TDeckProBoard.cpp begin().
+void McBoard::begin() {
+  ESP32Board::begin();
+  pinMode(PIN_USER_BTN, INPUT_PULLUP);
+  // Every chip select on the shared bus idle high (and the radio's reset
+  // released) before GPIO46 powers the LoRa module.
+  const uint8_t selects[] = { PIN_TFT_CS, P_LORA_NSS, P_LORA_RESET, PIN_SD_CS };
+  for (uint8_t pin : selects) {
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, HIGH);
+  }
+  pinMode(PIN_PERF_POWERON, OUTPUT);
+  digitalWrite(PIN_PERF_POWERON, HIGH);
+  delay(10);
+}
+
+uint16_t McBoard::getBattMilliVolts() {
+  // The BQ25896 over I2C, through battery_util.cpp (camillia-mt) so the UI and
+  // the mesh share one reader of the charger; 0 when unknown.
+  const float v = batteryReadVoltage();
+  return v > 0.0f ? (uint16_t)(v * 1000.0f) : 0;
+}
+#else
 void McBoard::begin() {
   ESP32Board::begin();
   pinMode(PIN_PERF_POWERON, OUTPUT);
@@ -33,6 +61,7 @@ uint16_t McBoard::getBattMilliVolts() {
   for (int i = 0; i < 8; i++) sum += analogReadMilliVolts(4);
   return (uint16_t)(2.037f * (sum / 8));
 }
+#endif  // DEVICE_TDECK_PRO
 
 bool mcTargetInit() {
   board.begin();
