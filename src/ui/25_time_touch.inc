@@ -269,11 +269,23 @@ static void pushPixelScaled(int32_t x, int32_t y, int32_t w, int32_t h,
 }
 #endif
 
+// Screenshot capture: while s_shotFrame is set, every flushed area is also
+// copied into it, so a forced full redraw fills it with the whole screen.
+static uint16_t *s_shotFrame = nullptr;
+static int32_t s_shotW = 0, s_shotH = 0;
+
 static void lvglFlush(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map) {
     int32_t w = area->x2 - area->x1 + 1;
     int32_t h = area->y2 - area->y1 + 1;
     // v9 hands over a raw byte buffer in the display's colour format (RGB565).
     uint16_t *pixels = (uint16_t *)px_map;
+    if (s_shotFrame && area->x1 >= 0 && area->y1 >= 0 && area->x2 < s_shotW &&
+        area->y2 < s_shotH) {
+        for (int32_t row = 0; row < h; row++) {
+            memcpy(s_shotFrame + (size_t)(area->y1 + row) * (size_t)s_shotW + area->x1,
+                   pixels + (size_t)row * (size_t)w, (size_t)w * sizeof(uint16_t));
+        }
+    }
     displayDev().pushImage(area->x1, area->y1, w, h, (lgfx::rgb565_t *)pixels);
     lv_display_flush_ready(disp);
 }
@@ -281,6 +293,39 @@ static void lvglFlush(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map
 
 
 
+
+// Redraws the whole screen and returns it as a PNG in PSRAM, which the caller
+// frees; nullptr when memory is short. Call from the loop task, outside LVGL.
+static uint8_t *captureScreenPng(size_t *lenOut) {
+    *lenOut = 0;
+    if (!s_lvDisplay) return nullptr;
+    const int32_t w = lv_display_get_horizontal_resolution(s_lvDisplay);
+    const int32_t h = lv_display_get_vertical_resolution(s_lvDisplay);
+    const size_t cap = pngRgbSize(w, h);
+    uint16_t *frame = (uint16_t *)ps_calloc((size_t)w * (size_t)h, sizeof(uint16_t));
+    uint8_t *png = cap ? (uint8_t *)ps_malloc(cap) : nullptr;
+    if (!frame || !png) {
+        free(frame);
+        free(png);
+        return nullptr;
+    }
+    s_shotW = w;
+    s_shotH = h;
+    s_shotFrame = frame;
+    lv_obj_invalidate(lv_layer_bottom());
+    lv_obj_invalidate(lv_screen_active());
+    lv_obj_invalidate(lv_layer_top());
+    lv_obj_invalidate(lv_layer_sys());
+    lv_refr_now(s_lvDisplay);
+    s_shotFrame = nullptr;
+    *lenOut = pngEncodeRgb565(frame, w, h, png, cap);
+    free(frame);
+    if (!*lenOut) {
+        free(png);
+        return nullptr;
+    }
+    return png;
+}
 
 #if TOUCH_POLL_ENABLED
 // A finger used to scroll a list must not end up tapping the row it held. LVGL

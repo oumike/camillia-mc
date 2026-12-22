@@ -31,6 +31,7 @@ LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 #include "release_notes.h"   // generated from RELEASE_NOTES.md at build time
 #include "utf8_utils.h"
 #include "live_util.h"
+#include "png_rgb.h"
 #include "fonts/roboto_splash_fonts.h"
 #include <WiFi.h>
 #include <Preferences.h>

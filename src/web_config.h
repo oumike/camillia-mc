@@ -41,6 +41,9 @@ struct WebCfgHooks {
     // One of the Tools charts' sample history (WEBCFG_CHART_*), oldest first.
     // Returns how many samples were written (at most cap).
     int (*chartSnapshot)(int which, float *out, int cap) = nullptr;
+    // The screen as a PNG the caller free()s, its size in *len; nullptr on
+    // failure.
+    uint8_t *(*screenshotPng)(size_t *len) = nullptr;
 };
 
 enum : int {

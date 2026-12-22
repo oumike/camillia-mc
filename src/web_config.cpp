@@ -629,6 +629,8 @@ static const char kOtherTabs[] =
     "see how well each side hears the other.</p>"
     "<button type=button id=disc-go>Discover</button><p class=note id=disc-status></p>"
     "<div class=list id=disc-list></div></div>"
+    "<div class=tool-card><h3>Screenshot</h3><p class=note>Save what the device screen shows "
+    "now as a PNG.</p><a class=btn href='/api/screenshot' target=_blank>Take screenshot</a></div>"
     "<div class=tool-card><h3>Restart</h3><p class=note>Restart the device. Settings are saved first.</p>"
     "<button type=button class=btn-danger id=reboot-go>Restart</button><p class=note id=reboot-status></p></div>"
     "</div>";
@@ -1452,6 +1454,34 @@ static void handleApiReboot() {
     if (!sRebootAtMs) sRebootAtMs = 1;
 }
 
+static void handleApiScreenshot() {
+    if (!apiAllowed(false)) return;
+    size_t len = 0;
+    uint8_t *png = sHooks.screenshotPng ? sHooks.screenshotPng(&len) : nullptr;
+    if (!png) {
+        sServer.send(503, "text/plain", "Screenshot capture failed.");
+        return;
+    }
+    char name[48];
+    char node[32] = "";
+    the_mesh.nodeName(node, sizeof node);
+    size_t j = 0;
+    char clean[24] = "";
+    for (size_t i = 0; node[i] && j < sizeof clean - 1; i++) {
+        const unsigned char c = (unsigned char)node[i];
+        if (isalnum(c) || c == '-' || c == '_') clean[j++] = (char)c;
+        else if (c == ' ' || c == '.') clean[j++] = '_';
+    }
+    clean[j] = '\0';
+    snprintf(name, sizeof name, "inline; filename=\"%s_screen.png\"", j ? clean : "camillia");
+    sServer.sendHeader("Cache-Control", "no-store");
+    sServer.sendHeader("Content-Disposition", name);
+    sServer.setContentLength(len);
+    sServer.send(200, "image/png", "");
+    sServer.sendContent((const char *)png, len);
+    free(png);
+}
+
 static void handleNotFound() {
     sServer.sendHeader("Location", "/");
     sServer.send(302, "text/plain", "");
@@ -1501,6 +1531,7 @@ bool webCfgStart(bool apMode) {
     sServer.on("/api/discover", HTTP_GET, handleApiDiscover);
     sServer.on("/api/discover", HTTP_POST, handleApiDiscoverStart);
     sServer.on("/api/reboot", HTTP_POST, handleApiReboot);
+    sServer.on("/api/screenshot", HTTP_GET, handleApiScreenshot);
     if (!sCssHash) {
         sCssHash = webAssetHash(kAppCss);
         sJsHash = webAssetHash(kAppJs);

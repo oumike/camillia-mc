@@ -1220,6 +1220,8 @@ static void serviceWebApprovalPrompt() {
     webCfgDecide(WEBCFG_DENY);
 }
 
+static uint8_t *captureScreenPng(size_t *lenOut);  // 25_time_touch.inc
+
 static void startWebCfg() {
     if (s_powerWifiHold) {
         openCfgActionMessageModal(TR("Wi-Fi is off to save the battery."), TR("Web config"));
@@ -1235,6 +1237,7 @@ static void startWebCfg() {
     hooks.themeColors = webHookThemeColors;
     hooks.themeChanged = webHookThemeChanged;
     hooks.chartSnapshot = webHookChartSnapshot;
+    hooks.screenshotPng = captureScreenPng;
     webCfgSetHooks(hooks);
     // The station when there is one to join; the device's own hotspot when
     // there is not, or when it was asked for.
