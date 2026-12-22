@@ -156,10 +156,7 @@ board next to `tdeck`.
 - [x] **Step 7: Commit** by path: "Wio Tracker L2: board files, partition
   table and build env".
 
-  > Executor note: the Task 1 hunks were staged in the shared index and were
-  > swept into the concurrent agent's commit c210df4 ("Docs: building and
-  > publishing the CardputerZero app"). Left as is rather than rewrite a commit
-  > another agent built on. Later tasks commit through a private index.
+  > Executor note: committed as 12dbb66.
   > Rulings: tests live in `test_flash_layout.cpp` (no size helper);
   > `serviceWioTrackerL2WakeButton` sits in `05_sleep_lock.inc` as in CMT;
   > T-Deck-only calls are guarded `DEVICE_TDECK`; the Wio env adds
@@ -229,7 +226,7 @@ board next to `tdeck`.
 - Produces: the existing alert-sound entry points now play on Wio. There are
   no new names.
 
-- [ ] **Step 1: Port the audio arms.** Copy CMT's `02_theme_alerts.inc` arms
+- [x] **Step 1: Port the audio arms.** Copy CMT's `02_theme_alerts.inc` arms
   for `DEVICE_WIO_TRACKER_L2`:
   - the `audio_driver::AudioBoard` with `AudioDriverES8311` and its init;
   - the I2S setup;
@@ -237,16 +234,20 @@ board next to `tdeck`.
 
   Map them onto camillia-mc's alert functions, which today call the T-Deck I2S
   path.
-- [ ] **Step 2:** `pio run -e wio-tracker-l2` and `pio run -e tdeck`.
+- [x] **Step 2:** `pio run -e wio-tracker-l2` and `pio run -e tdeck`.
   Expected: SUCCESS; tdeck flash at the baseline.
-- [ ] **Step 3: Power the amp only for a sound (Review Focus 5).**
+- [x] **Step 3: Power the amp only for a sound (Review Focus 5).**
   - Before a sound: `wioTrackerL2IoSetAudioPaPower(true)`, then wait
     `AUDIO_AMP_SETTLE_MS`.
   - After the last sample has been written: `wioTrackerL2IoSetAudioPaPower(false)`.
   - On boot, the PA is off.
   - Follow CMT's pattern, and confirm by reading the code path that no return
     leaves it on.
-- [ ] **Step 4: Commit:** "Wio Tracker L2: alert sounds on the ES8311".
+- [x] **Step 4: Commit:** "Wio Tracker L2: alert sounds on the ES8311".
+
+  > Executor note: the T-Deck I2S tone path is wrapped in `#if defined(DEVICE_TDECK)`; the Wio
+  > arm is CMT's ES8311 path only (Pager, P4 and Tanmatsu arms stripped). The amp is
+  > off at boot, turned on only by a sound's start and off again at its stop.
 
 ### Task 5: On-screen keyboard in compose
 
