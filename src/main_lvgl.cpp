@@ -220,6 +220,12 @@ void setup() {
     displayDev().setBrightness(TFT_BRIGHTNESS_DEFAULT);
     displayDev().fillScreen(TFT_BLACK);
     s_keyboard.begin();
+#if defined(DEVICE_TDECK_PRO)
+    // Installed the moment both ends exist: from here on, every second the
+    // panel spends refreshing is also a second the keyboard controller is being
+    // emptied, instead of a second it spends overflowing.
+    einkSetBusyHook(keyboardServiceDuringBlockingWork);
+#endif
 #if defined(DEVICE_TDECK) && HAS_TOUCH && !SCREEN_WAKE_FROM_TOUCH
     probeTouchController();   // one-shot: identify the touch controller at boot
 #endif
@@ -238,6 +244,28 @@ void setup() {
     cjkFontInit();     // logs whether the Chinese fallback font is linked
 #endif
     emojiFontInit();   // build emoji-fallback text faces before any UI
+#if defined(DEVICE_TDECK_PRO)
+    // I1 stores 8 pixels per byte and prefixes the pixel map with two 32-bit
+    // palette entries. A complete frame is only 9,608 bytes, so render full-
+    // screen: every e-paper commit receives one coherent native bitmap.
+    constexpr size_t kI1PaletteBytes = 2u * sizeof(lv_color32_t);
+    constexpr size_t kI1StrideBytes = ((size_t)LCD_W + 7u) / 8u;
+    constexpr size_t kDrawBufBytes = kI1PaletteBytes + kI1StrideBytes * (size_t)LCD_H;
+    size_t drawBufBytes = kDrawBufBytes;
+    s_drawBufMem = (uint8_t *)heap_caps_malloc(drawBufBytes,
+                                               MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!s_drawBufMem) {
+        Serial.println("[lvgl] I1 draw buffer internal alloc failed; trying PSRAM");
+        s_drawBufMem = (uint8_t *)heap_caps_malloc(drawBufBytes,
+                                                   MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    }
+    if (s_drawBufMem) {
+        lv_color32_t *palette = (lv_color32_t *)s_drawBufMem;
+        palette[0] = lv_color_to_32(lv_color_make(0, 0, 0), LV_OPA_COVER);
+        palette[1] = lv_color_to_32(lv_color_make(255, 255, 255), LV_OPA_COVER);
+        memset(s_drawBufMem + kI1PaletteBytes, 0xFF, drawBufBytes - kI1PaletteBytes);
+    }
+#else
     // Prefer internal RAM for the draw buffer (fast to render and flush); fall
     // back to PSRAM, then a minimal buffer, rather than crash.
     constexpr size_t kBytesPerPx = 2;   // LV_COLOR_FORMAT_RGB565
@@ -260,6 +288,7 @@ void setup() {
                       (unsigned)(drawBufPx / kMaxHorRes));
     }
     const size_t drawBufBytes = drawBufPx * kBytesPerPx;
+#endif
 
     if (!s_drawBufMem) {
         Serial.println("[lvgl] FATAL: display draw buffer allocation failed");
@@ -267,6 +296,10 @@ void setup() {
         displayDev().setTextColor(TFT_BLACK, TFT_WHITE);
         displayDev().setFont(&fonts::DejaVu12);
         displayDev().drawString("Display memory error", 8, 16);
+#if defined(DEVICE_TDECK_PRO)
+        lcd.requestRefresh(true);
+        lcd.serviceRefresh(true);
+#endif
         while (true) delay(1000);
     }
 
@@ -285,8 +318,19 @@ void setup() {
         displayDev().setTextColor(TFT_BLACK, TFT_WHITE);
         displayDev().setFont(&fonts::DejaVu12);
         displayDev().drawString("Display init error", 8, 16);
+#if defined(DEVICE_TDECK_PRO)
+        lcd.requestRefresh(true);
+        lcd.serviceRefresh(true);
+#endif
         while (true) delay(1000);
     }
+#if defined(DEVICE_TDECK_PRO)
+    lv_display_set_color_format(s_lvDisplay, LV_COLOR_FORMAT_I1);
+    lv_display_set_flush_cb(s_lvDisplay, lvglFlush);
+    lv_display_set_buffers(s_lvDisplay, s_drawBufMem, nullptr,
+                           (uint32_t)drawBufBytes,
+                           LV_DISPLAY_RENDER_MODE_FULL);
+#else
     lv_display_set_color_format(s_lvDisplay, LV_COLOR_FORMAT_RGB565);
     lv_display_set_flush_cb(s_lvDisplay, lvglFlush);
     // Single buffer, partial render mode — same stripe-at-a-time flushing the
@@ -294,6 +338,7 @@ void setup() {
     lv_display_set_buffers(s_lvDisplay, s_drawBufMem, nullptr,
                            (uint32_t)drawBufBytes,
                            LV_DISPLAY_RENDER_MODE_PARTIAL);
+#endif
 
     lv_indev_t *touchIndev = lv_indev_create();
     lv_indev_set_type(touchIndev, LV_INDEV_TYPE_POINTER);
@@ -427,6 +472,9 @@ static bool powerSaveShouldNap() {
         // a two-second hold, and the loop has to be awake to time it. Only the
         // hold itself holds the CPU up; an idle dark panel naps as before.
         && s_wakeButtonsHeld == 0
+#if defined(DEVICE_TDECK_PRO)
+        && !s_spaceHoldPending            // a held Space is being timed
+#endif
         && WiFi.getMode() == WIFI_OFF     // light sleep + active Wi-Fi don't mix
         // MeshCore's radio driver learns of a received packet from its DIO1
         // edge interrupt, which a level-triggered light-sleep wake swallows.
@@ -638,6 +686,9 @@ void loop() {
     LOOP_PHASE("lockscreen", serviceLockScreen(now));
     if (!s_screenAsleep && s_cfg.screenOnSecs > 0
         && !s_lockScreenActive
+#if defined(DEVICE_TDECK_PRO)
+        && !kbBlinkBusy()   // let a pulse finish before the panel sleeps
+#endif
     ) {
         const uint32_t idleMs    = (uint32_t)(now - s_lastActivityMs);
         const uint32_t timeoutMs = (uint32_t)s_cfg.screenOnSecs * 1000UL;
@@ -670,6 +721,10 @@ void loop() {
     }
 
     if (s_screenAsleep) {
+#if defined(DEVICE_TDECK_PRO)
+        // The sleeping panel keeps the clock overlay; repaint it each minute.
+        serviceTdeckProSleepClock();
+#endif
         // The touch poll normally rides on LVGL's indev timer, which no longer
         // runs here — without this, a tap could not wake the display.
         LOOP_PHASE("touchwake", serviceTouchWakeWhileAsleep());
@@ -725,6 +780,9 @@ void loop() {
     // and serviceBacklightWake() below only ever lights a panel that has
     // already been repainted.
     LOOP_PHASE("lvgl", lv_timer_handler());
+#if defined(DEVICE_TDECK_PRO)
+    if (einkRefreshDueNow()) LOOP_PHASE("eink", lcd.serviceRefresh());
+#endif
     LOOP_PHASE("backlight", serviceBacklightWake());
 
     // Whole-iteration cost, and the periodic report. Placed before the delay so

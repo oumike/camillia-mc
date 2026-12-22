@@ -272,9 +272,24 @@ static void pushPixelScaled(int32_t x, int32_t y, int32_t w, int32_t h,
 static void lvglFlush(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map) {
     int32_t w = area->x2 - area->x1 + 1;
     int32_t h = area->y2 - area->y1 + 1;
+#if defined(DEVICE_TDECK_PRO)
+    // Indexed LVGL buffers begin with two lv_color32_t palette entries. The I1
+    // pixels after them are MSB-first, 0=black/1=white, exactly GxEPD2's native
+    // bitmap representation. I1 invalidation is byte-aligned by LVGL.
+    constexpr size_t kI1PaletteBytes = 2u * sizeof(lv_color32_t);
+    const size_t sourceStride = ((size_t)w + 7u) / 8u;
+    if (!lcd.pushI1(area->x1, area->y1, w, h,
+                    px_map + kI1PaletteBytes, sourceStride)) {
+        Serial.printf("[eink] rejected I1 flush area=(%ld,%ld)-(%ld,%ld)\n",
+                      (long)area->x1, (long)area->y1,
+                      (long)area->x2, (long)area->y2);
+    }
+    if (lv_display_flush_is_last(disp)) lcd.requestRefresh();
+#else
     // v9 hands over a raw byte buffer in the display's colour format (RGB565).
     uint16_t *pixels = (uint16_t *)px_map;
     displayDev().pushImage(area->x1, area->y1, w, h, (lgfx::rgb565_t *)pixels);
+#endif
     lv_display_flush_ready(disp);
 }
 
@@ -494,6 +509,10 @@ static void bootSplashStatusPaint() {
     splashDev().drawString(line, s_splashStatusX + max(0, (s_splashStatusW - msgW) / 2),
                             s_splashStatusY);
     splashPresent(s_splashStatusX, s_splashStatusY, s_splashStatusW, h);
+#if defined(DEVICE_TDECK_PRO)
+    lcd.requestRefresh();
+    lcd.serviceRefresh();
+#endif
 }
 
 static void bootSplashStatus(const char *msg) {
@@ -656,6 +675,34 @@ static void drawBootSplash() {
         const int leafInnerYLeft = scaled(30.0f, 1);
         const int leafInnerYRight = scaled(31.0f, 1);
         const int leafInnerR = scaled(6.0f, 1);
+#if defined(DEVICE_TDECK_PRO)
+        // Outline only on the 1-bit panel: the filled, shaded mark thresholds
+        // to a black blob.
+        const uint16_t ink = TFT_BLACK;
+        for (int i = 0; i < 10; i++) {
+            float a = ((float)i * 2.0f * (float)M_PI / 10.0f) + 0.16f;
+            int px = cx + (int)lroundf((float)petalOuterOrbitX * cosf(a));
+            int py = cy + (int)lroundf((float)petalOuterOrbitY * sinf(a));
+            splashDev().drawCircle(px, py, (i & 1) ? petalOuterR1 : petalOuterR0, ink);
+        }
+        for (int i = 0; i < 8; i++) {
+            float a = ((float)i * 2.0f * (float)M_PI / 8.0f) + 0.42f;
+            int px = cx + (int)lroundf((float)petalMidOrbitX * cosf(a));
+            int py = cy + (int)lroundf((float)petalMidOrbitY * sinf(a));
+            splashDev().drawCircle(px, py, petalMidR, ink);
+        }
+        for (int i = 0; i < 5; i++) {
+            float a = ((float)i * 2.0f * (float)M_PI / 5.0f) + 0.20f;
+            int px = cx + (int)lroundf((float)petalInnerOrbitX * cosf(a));
+            int py = cy + (int)lroundf((float)petalInnerOrbitY * sinf(a));
+            splashDev().drawCircle(px, py, petalInnerR, ink);
+        }
+        splashDev().drawCircle(cx, cy, centerR, ink);
+        splashDev().drawRoundRect(cx - stemX, cy + stemY, stemW, stemH, stemRadius, ink);
+        splashDev().drawCircle(cx - leafOuterX, cy + leafOuterYLeft, leafOuterR, ink);
+        splashDev().drawCircle(cx + leafOuterX, cy + leafOuterYRight, leafOuterR, ink);
+        return;
+#endif
 
 
         for (int i = 0; i < 10; i++) {
@@ -806,6 +853,10 @@ static void drawBootSplash() {
     // Ticked rather than a flat delay so the dots are already moving during the
     // hold, instead of the line sitting still until the first slow step.
     splashPresentAll();
+#if defined(DEVICE_TDECK_PRO)
+    lcd.requestRefresh(true);
+    lcd.serviceRefresh(true);
+#endif
     bootSplashStatus("Starting up");
     const uint32_t holdUntil = millis() + 1200;
     while ((int32_t)(millis() - holdUntil) < 0) {
@@ -860,3 +911,35 @@ struct SelectorGlowPaint {
 };
 static SelectorGlowPaint s_selectorGlowPaint = {};
 
+
+#if defined(DEVICE_TDECK_PRO)
+// Whether now is a good moment to repaint the e-paper panel (camillia-mt
+// 23_ota_onboarding.inc).
+//
+// A partial update parks loop() for ~700 ms and a full one for ~1.1 s, and the
+// middle of a typing burst is the worst moment to start one. So the refresh
+// waits for a short gap in typing and then paints the finished line in one go,
+// but never longer than kEinkTypingHoldMaxMs of unbroken typing.
+static constexpr uint32_t kEinkTypingQuietMs   = 140;
+static constexpr uint32_t kEinkTypingHoldMaxMs = 1200;
+static uint32_t s_einkTypingHoldSinceMs = 0;
+
+static bool einkRefreshDueNow() {
+    const uint32_t lastKeyMs = keyboardLastKeyMs();
+    if (lastKeyMs == 0) return true;   // nothing has ever been typed
+
+    const uint32_t now = millis();
+    if ((uint32_t)(now - lastKeyMs) >= kEinkTypingQuietMs
+        && keyboardPendingKeys() == 0) {
+        s_einkTypingHoldSinceMs = 0;
+        return true;
+    }
+
+    if (s_einkTypingHoldSinceMs == 0) s_einkTypingHoldSinceMs = now;
+    if ((uint32_t)(now - s_einkTypingHoldSinceMs) >= kEinkTypingHoldMaxMs) {
+        s_einkTypingHoldSinceMs = now;   // start the next chunk's budget
+        return true;
+    }
+    return false;
+}
+#endif
