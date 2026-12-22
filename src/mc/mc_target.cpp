@@ -94,6 +94,151 @@ bool mcTargetInit() {
   return radio.std_init(&radioSpi);
 }
 
+#elif defined(DEVICE_TLORA_PAGER_TFT)
+#include "config.h"
+#include "battery_util.h"
+#include "hal/xl9555.h"
+
+// The global SPI object, as camillia-mt drives it: TFT (CS38), radio (CS36) and
+// SD card (CS21) share SCLK35/MISO33/MOSI34, all serviced from the loop task.
+RADIO_CLASS radio = new Module(P_LORA_NSS, P_LORA_DIO_1, P_LORA_RESET, P_LORA_BUSY, SPI);
+WRAPPER_CLASS radio_driver(radio, board);
+ESP32RTCClock rtc_clock;
+StdRNG fast_rng;
+McTables tables;
+SensorManager sensors;
+
+SPIClass* mcRadioSPI() { return &SPI; }
+
+// Arm the peripheral rails on the XL9555 so the SX1262 sees a clean power-on.
+// From camillia-mt src/mesh_radio.cpp pagerPrimeLoRaRail(): invertDirSense is
+// the retry for board revisions with the opposite direction-register sense.
+static bool pagerPrimeLoRaRail(bool invertDirSense) {
+  int expAddr = xl9555FindAddr();
+  if (expAddr < 0) {
+    Serial.println("[radio] pager expander not found (0x20-0x27)");
+    return false;
+  }
+  uint8_t out0 = 0xFF, out1 = 0xFF, cfg0 = 0xFF, cfg1 = 0xFF;
+  (void)xl9555ReadAll((uint8_t)expAddr, out0, out1, cfg0, cfg1);
+  if (invertDirSense) {
+    // All rails as inputs, which on these units enables the power switches.
+    xl9555SetInput(XL9555_PIN_DRV_EN, cfg0, cfg1);
+    xl9555SetInput(XL9555_PIN_AMP_EN, cfg0, cfg1);
+    xl9555SetInput(XL9555_PIN_KB_RST, cfg0, cfg1);
+    xl9555SetInput(XL9555_PIN_LORA_EN, cfg0, cfg1);
+    xl9555SetInput(XL9555_PIN_GPS_EN, cfg0, cfg1);
+    xl9555SetInput(XL9555_PIN_NFC_EN, cfg0, cfg1);
+    xl9555SetInput(XL9555_PIN_GPS_RST, cfg0, cfg1);
+    xl9555SetInput(XL9555_PIN_KB_EN, cfg0, cfg1);
+    xl9555SetInput(XL9555_PIN_GPIO_EN, cfg0, cfg1);
+    xl9555SetInput(XL9555_PIN_SD_EN, cfg0, cfg1);
+    xl9555SetInput(XL9555_PIN_SD_PULLEN, cfg0, cfg1);
+  } else {
+    // Haptics, NFC and the speaker amp stay off: nothing here drives them, and
+    // the audio code powers the amp only while a sound plays.
+    xl9555SetOutput(XL9555_PIN_DRV_EN, false, out0, out1, cfg0, cfg1);
+    xl9555SetOutput(XL9555_PIN_AMP_EN, false, out0, out1, cfg0, cfg1);
+    xl9555SetOutput(XL9555_PIN_KB_RST, true, out0, out1, cfg0, cfg1);
+    xl9555SetOutput(XL9555_PIN_LORA_EN, true, out0, out1, cfg0, cfg1);
+    xl9555SetOutput(XL9555_PIN_GPS_EN, true, out0, out1, cfg0, cfg1);
+    xl9555SetOutput(XL9555_PIN_NFC_EN, false, out0, out1, cfg0, cfg1);
+    xl9555SetOutput(XL9555_PIN_GPS_RST, true, out0, out1, cfg0, cfg1);
+    xl9555SetOutput(XL9555_PIN_KB_EN, true, out0, out1, cfg0, cfg1);
+    xl9555SetOutput(XL9555_PIN_GPIO_EN, true, out0, out1, cfg0, cfg1);
+    xl9555SetOutput(XL9555_PIN_SD_EN, true, out0, out1, cfg0, cfg1);
+    xl9555SetInput(XL9555_PIN_SD_PULLEN, cfg0, cfg1);
+  }
+  if (!xl9555WriteAll((uint8_t)expAddr, out0, out1, cfg0, cfg1)) {
+    Serial.printf("[radio] pager expander write failed addr=0x%02X invert=%d\n",
+                  expAddr, invertDirSense ? 1 : 0);
+    return false;
+  }
+  Serial.printf("[radio] pager expander armed addr=0x%02X invert=%d\n",
+                expAddr, invertDirSense ? 1 : 0);
+  delay(12);  // let the rails settle before the SX1262 is probed
+  return true;
+}
+
+void McBoard::begin() {
+  ESP32Board::begin();   // Wire on SDA3/SCL2, where the XL9555 is
+  pinMode(PIN_USER_BTN, INPUT);
+}
+
+uint16_t McBoard::getBattMilliVolts() {
+  const float v = batteryReadVoltage();
+  return v > 0.0f ? (uint16_t)(v * 1000.0f) : 0;
+}
+
+bool mcTargetInit() {
+  board.begin();
+  if (time(nullptr) < RTC_TIME_MIN) rtc_clock.begin();
+  (void)pagerPrimeLoRaRail(false);
+  // Every chip select on the shared bus idle high before the radio talks.
+  pinMode(P_LORA_NSS, OUTPUT);
+  digitalWrite(P_LORA_NSS, HIGH);
+  pinMode(SD_CS, OUTPUT);
+  digitalWrite(SD_CS, HIGH);
+  SPI.begin(P_LORA_SCLK, P_LORA_MISO, P_LORA_MOSI);
+  if (radio.std_init(&SPI)) return true;
+  Serial.println("[radio] retrying init with alternate pager expander polarity");
+  return pagerPrimeLoRaRail(true) && radio.std_init(&SPI);
+}
+
+#elif defined(DEVICE_HELTEC_V4_EXPANSION)
+#include "config.h"
+#include "battery_util.h"
+
+// The global SPI object (FSPI), as camillia-mt drives the radio: the TFT is on
+// SPI3_HOST (hw_heltec_v4.h / hw_heltec_r8.h), so the radio has SCLK9/MISO11/
+// MOSI10 to itself.
+RADIO_CLASS radio = new Module(P_LORA_NSS, P_LORA_DIO_1, P_LORA_RESET, P_LORA_BUSY, SPI);
+WRAPPER_CLASS radio_driver(radio, board);
+ESP32RTCClock rtc_clock;
+StdRNG fast_rng;
+McTables tables;
+SensorManager sensors;
+
+SPIClass* mcRadioSPI() { return &SPI; }
+
+// From wadamesh variants/heltec_v4/HeltecV4Board.cpp. Vext, the battery-sense
+// switch and the display rails stay with the UI (main_lvgl.cpp,
+// battery_util.cpp), which drives them with camillia-mt's levels.
+void McBoard::begin() {
+  ESP32Board::begin();
+  fem.init();
+  Serial.printf("[radio] Heltec FEM type=%d (0=GC1109 1=KCT8103L 2=other)\n",
+                (int)fem.getFEMType());
+  pinMode(PIN_USER_BTN, INPUT);
+}
+
+void McBoard::onBeforeTransmit() { fem.setTxModeEnable(); }
+void McBoard::onAfterTransmit() { fem.setRxModeEnable(); }
+
+const char* McBoard::getManufacturerName() const {
+#if defined(DEVICE_HELTEC_R8)
+  return "Heltec V4-R8";
+#else
+  return fem.getFEMType() == KCT8103L_PA ? "Heltec V4.3 TFT" : "Heltec V4 TFT";
+#endif
+}
+
+uint16_t McBoard::getBattMilliVolts() {
+  const float v = batteryReadVoltage();
+  return v > 0.0f ? (uint16_t)(v * 1000.0f) : 0;
+}
+
+bool mcTargetInit() {
+  board.begin();
+  if (time(nullptr) < RTC_TIME_MIN) rtc_clock.begin();
+  pinMode(P_LORA_NSS, OUTPUT);
+  digitalWrite(P_LORA_NSS, HIGH);
+  SPI.begin(P_LORA_SCLK, P_LORA_MISO, P_LORA_MOSI);
+  if (!radio.std_init(&SPI)) return false;
+  board.fem.setRxModeEnable();
+  return true;
+}
+
 #else
 
 // The global Arduino SPI object, as camillia-mt drives the radio: the TFT

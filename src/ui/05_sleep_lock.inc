@@ -1345,9 +1345,10 @@ static bool kbBlinkAllowedNow() {
 
 static void kbBlinkSetLit(bool lit) {
     s_kbBlinkLit = lit;
-#if defined(DEVICE_TDECK_PRO)
+#if defined(DEVICE_TDECK_PRO) || defined(DEVICE_TLORA_PAGER_TFT)
     // Raw: the lit half has to flash even while the idle timeout has the
-    // keyboard dark, and the unlit half is whatever kbBlinkRestingLit() says.
+    // keyboard dark. The unlit half is kbBlinkRestingLit() on the Pro and is
+    // left to sleepScreen()/wakeScreen() on the Pager.
     kbLightDrive(lit);
 #else
     // Unlit is the user's resting level, not 0. This board used to rest dark
@@ -1359,6 +1360,8 @@ static void kbBlinkSetLit(bool lit) {
 #if defined(DEVICE_TDECK)
     tdeckKeyboardSetBacklight(lit ? kKbBlinkDuty
                                   : (kbLightIdleDark() ? 0 : s_cfg.kbBacklightLevel));
+#else
+    LV_UNUSED(lit);
 #endif
 #endif
 }
@@ -1410,6 +1413,9 @@ static void kbBlinkRelease(bool forceDark) {
 #if defined(DEVICE_TDECK_PRO)
     LV_UNUSED(forceDark);
     kbBlinkSetLit(kbBlinkRestingLit());
+#elif defined(DEVICE_TLORA_PAGER_TFT)
+    LV_UNUSED(forceDark);
+    s_kbBlinkLit = false;
 #else
     if (s_kbBlinkLit || forceDark) kbBlinkSetLit(false);
 #endif
@@ -1475,7 +1481,7 @@ static void serviceKbBlink() {
     if (s_kbBlinkPhasesLeft == 0) {
 #if defined(DEVICE_TDECK_PRO)
         kbBlinkSetLit(kbBlinkRestingLit());
-#else
+#elif !defined(DEVICE_TLORA_PAGER_TFT)
         if (s_kbBlinkLit) kbBlinkSetLit(false);
 #endif
     }
@@ -1938,6 +1944,7 @@ static bool chatScreenIsForeground() {
 
 static bool pollUserButton(uint32_t nowMs) {
 #if defined(USER_BUTTON_PIN) && (USER_BUTTON_PIN >= 0)
+#if !UI_TOUCH_ONLY_PROFILE
     // Off the touch-only boards this button *is* the screen button, so it gets
     // the shared tap/hold rule rather than acting on a bare press edge. Its one
     // extra job -- standing in for Enter on the Config screen -- is checked
@@ -1966,6 +1973,59 @@ static bool pollUserButton(uint32_t nowMs) {
         // Held, or resting: nothing else on this board may act on it.
         if (screenBtn.stablePressed) return true;
     }
+#else
+    // Touch-only boards (the Heltecs): GPIO0 is the UI action button, the
+    // Enter key's stand-in on a build that has no Enter key, after camillia-mt's
+    // touch-only arm of pollUserButton(), trimmed to the screens this UI has.
+    static bool userBtnRawPrev = false;
+    static bool userBtnStable = false;
+    static uint32_t userBtnDebounceMs = 0;
+
+    const bool userPressed = (digitalRead(USER_BUTTON_PIN) == USER_BUTTON_ACTIVE_LEVEL);
+    if (userPressed != userBtnRawPrev) {
+        userBtnRawPrev = userPressed;
+        userBtnDebounceMs = nowMs;
+    }
+    if ((nowMs - userBtnDebounceMs) >= 30 && userPressed != userBtnStable) {
+        userBtnStable = userPressed;
+        if (userBtnStable) {
+#if FEATURE_LOCK_SCREEN
+            if (s_lockScreenActive) {
+                // Not a wake gesture here: the press is swallowed like any
+                // other input the lock screen eats.
+                (void)tryExitLockScreenFromInput(nowMs, false);
+                return true;
+            }
+#endif
+            if (s_screenAsleep) {
+                (void)tryWakeScreenFromInput(nowMs);
+                return true;
+            }
+            if (s_cfgModal) {
+                activateCfgSelection();
+                return true;
+            }
+            if (s_emojiPickerModal) {
+                emojiPickerActivate(s_emojiPickerSelection);
+                return true;
+            }
+            // Nothing over the chat screen: compose, as Space does on the
+            // keyboard builds -- a reply when a message is highlighted.
+            if (chatScreenIsForeground() && isChatTab(s_activeChannel)) {
+                if (s_selectedMsgSenderNodeId != 0 && s_selectedMsgText[0]) {
+                    openComposePrompt(s_selectedMsgReplyPacketId, s_selectedMsgText);
+                } else {
+                    openComposePrompt(0, nullptr);
+                }
+                return true;
+            }
+        }
+    }
+    if (userBtnStable && s_screenAsleep) {
+        (void)tryWakeScreenFromInput(nowMs);
+        return true;
+    }
+#endif  // !UI_TOUCH_ONLY_PROFILE
 #endif  // USER_BUTTON_PIN
 
 #if defined(DISPLAY_TOGGLE_BUTTON_PIN) && (DISPLAY_TOGGLE_BUTTON_PIN >= 0)

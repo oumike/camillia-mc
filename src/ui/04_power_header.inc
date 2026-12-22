@@ -24,6 +24,8 @@ static void kbLightDrive(bool on) {
     // "lit" is. The pin is LEDC's from keyboard begin(), so no digitalWrite().
     keyboardSetKeypadBacklight(on ? cfgCoerceKbBacklightLevel((int)s_cfg.kbBacklightLevel)
                                   : 0);
+#elif defined(DEVICE_TLORA_PAGER_TFT) && defined(KB_BL) && (KB_BL >= 0)
+    digitalWrite(KB_BL, on ? HIGH : LOW);
 #else
     LV_UNUSED(on);
 #endif

@@ -454,6 +454,14 @@ const char *otaCurrentDeviceAssetSlug() {
     return "tdeck-pro";
 #elif defined(DEVICE_WIO_TRACKER_L2)
     return "wio-tracker-l2";
+#elif defined(DEVICE_TLORA_PAGER_TFT)
+    return "tlora-pager-tft";
+#elif defined(DEVICE_HELTEC_R8)
+    // Before the V4 arm: the R8 build defines DEVICE_HELTEC_V4_EXPANSION too,
+    // and must not be offered V4 firmware.
+    return "heltec-r8";
+#elif defined(DEVICE_HELTEC_V4_EXPANSION)
+    return "heltec-v4";
 #else
     return "";
 #endif

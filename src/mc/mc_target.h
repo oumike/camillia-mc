@@ -57,6 +57,30 @@ class McBoard : public ESP32Board {
   uint16_t getBattMilliVolts() override;
   const char* getManufacturerName() const override { return "LilyGo T-Deck Pro V1.1"; }
 };
+#elif defined(DEVICE_TLORA_PAGER_TFT)
+// LilyGo T-LoRa Pager: the SX1262 shares SPI with the TFT and SD card, and its
+// power rail is on the XL9555 expander (camillia-mt mesh_radio.cpp); the
+// battery comes from the BQ27220 gauge (battery_util.cpp).
+class McBoard : public ESP32Board {
+ public:
+  void begin();
+  uint16_t getBattMilliVolts() override;
+  const char* getManufacturerName() const override { return "LilyGo T-LoRa Pager"; }
+};
+#elif defined(DEVICE_HELTEC_V4_EXPANSION)
+// Heltec WiFi LoRa 32 V4 (and V4-R8) with the TFT expansion: the SX1262 sits
+// behind a front-end module switched around each transmit, and the peripherals
+// hang off the Vext rail (wadamesh variants/heltec_v4/HeltecV4Board.*).
+#include "mc/heltec_fem.h"
+class McBoard : public ESP32Board {
+ public:
+  LoRaFEMControl fem;
+  void begin();
+  uint16_t getBattMilliVolts() override;
+  void onBeforeTransmit() override;
+  void onAfterTransmit() override;
+  const char* getManufacturerName() const override;
+};
 #else
 class McBoard : public ESP32Board {
  public:
@@ -83,6 +107,8 @@ extern SensorManager sensors;
 // On the Wio Tracker L2 the radio has the FSPI bus to itself.
 // On the T-Deck Pro it is SCLK36/MISO47/MOSI33, shared with the e-paper and SD.
 // On the CardputerZero the radio is on spidev, not an SPIClass: nullptr.
+// On the Pager it is SCLK35/MISO33/MOSI34, also shared with the TFT and SD card;
+// on the Heltec V4 the radio has SCLK9/MISO11/MOSI10 to itself.
 SPIClass* mcRadioSPI();
 
 // Powers the peripherals, starts the RTC and the radio. False if the radio failed.

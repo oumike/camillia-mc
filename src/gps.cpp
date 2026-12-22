@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Adapted from camillia-mt (same author, GPL-3.0), reduced to the T-Deck Plus.
+// Adapted from camillia-mt (same author, GPL-3.0), reduced to the T-Deck Plus,
+// T-LoRa Pager and Heltec V4 / V4-R8.
 #include "gps.h"
 #include "config.h"
 #include <TinyGPSPlus.h>
@@ -10,16 +11,106 @@
         if (MY_DBG_GPS) Serial.printf(__VA_ARGS__);        \
     } while (0)
 
+#if defined(DEVICE_TLORA_PAGER_TFT)
+#include "hal/xl9555.h"
+namespace {
+
+// GPS rail management for the T-LoRa Pager using the XL9555 GPIO expander.
+// The expander controls GPS power-enable, reset, and shared GPIO rail.
+
+static bool pagerPrimeGpsRails(bool invertDirSense) {
+    Wire.begin(KB_SDA, KB_SCL);
+    int expAddr = xl9555FindAddr();
+    if (expAddr < 0) {
+        Serial.println("[gps] pager expander not found (0x20-0x27)");
+        return false;
+    }
+
+    uint8_t out0 = 0xFF, out1 = 0xFF, cfg0 = 0xFF, cfg1 = 0xFF;
+    if (!xl9555ReadAll((uint8_t)expAddr, out0, out1, cfg0, cfg1)) {
+        Serial.printf("[gps] pager expander read failed addr=0x%02X\n", expAddr);
+        return false;
+    }
+
+    if (invertDirSense) {
+        // Some board revisions have the direction-sense polarity inverted.
+        // When invertDirSense=true, swap the cfg bit logic so the rails still
+        // come up in the correct state on those units.
+        xl9555SetInput(XL9555_PIN_GPS_EN,  cfg0, cfg1);
+        xl9555SetInput(XL9555_PIN_GPIO_EN, cfg0, cfg1);
+        xl9555SetInput(XL9555_PIN_GPS_RST, cfg0, cfg1);
+    } else {
+        // Standard polarity: drive GPS_EN and GPIO_EN high, pulse GPS_RST low→high.
+        xl9555SetOutput(XL9555_PIN_GPS_EN,  true,  out0, out1, cfg0, cfg1);
+        xl9555SetOutput(XL9555_PIN_GPIO_EN, true,  out0, out1, cfg0, cfg1);
+        xl9555SetOutput(XL9555_PIN_GPS_RST, false, out0, out1, cfg0, cfg1);
+    }
+
+    if (!xl9555WriteAll((uint8_t)expAddr, out0, out1, cfg0, cfg1)) {
+        Serial.printf("[gps] pager expander write failed addr=0x%02X invert=%d\n",
+                      expAddr, invertDirSense ? 1 : 0);
+        return false;
+    }
+
+    delay(20);  // Hold reset low briefly to ensure the GPS module latches it
+
+    // Release reset high
+    xl9555SetOutput(XL9555_PIN_GPS_RST, true, out0, out1, cfg0, cfg1);
+    (void)xl9555WriteReg((uint8_t)expAddr, XL9555_REG_OUT0, out0);
+    (void)xl9555WriteReg((uint8_t)expAddr, XL9555_REG_OUT1, out1);
+
+    Serial.printf("[gps] pager rails primed addr=0x%02X invert=%d\n",
+                  expAddr, invertDirSense ? 1 : 0);
+    return true;
+}
+
+// Drives GPS_EN only, read-modify-write so the other rails on the expander keep
+// whatever state the radio's own priming left them in. Used to actually cut
+// power when GPS is turned off, rather than just closing the UART on a module
+// that keeps drawing ~20-25 mA.
+static bool pagerSetGpsRail(bool on) {
+    Wire.begin(KB_SDA, KB_SCL);
+    int expAddr = xl9555FindAddr();
+    if (expAddr < 0) {
+        Serial.println("[gps] pager expander not found - cannot switch GPS rail");
+        return false;
+    }
+
+    uint8_t out0 = 0xFF, out1 = 0xFF, cfg0 = 0xFF, cfg1 = 0xFF;
+    if (!xl9555ReadAll((uint8_t)expAddr, out0, out1, cfg0, cfg1)) return false;
+    xl9555SetOutput(XL9555_PIN_GPS_EN, on, out0, out1, cfg0, cfg1);
+    if (!xl9555WriteAll((uint8_t)expAddr, out0, out1, cfg0, cfg1)) return false;
+
+    Serial.printf("[gps] pager GPS rail %s\n", on ? "on" : "off");
+    return true;
+}
+} // namespace
+#endif
+
 // Minimum ms after GPS start before we trust fix data.
 // The L76K's hot-start cache emits stale GGA with quality=1 and
 // previous-session sats immediately; this blanking window filters it.
 static const uint32_t GPS_WARMUP_MS = 10000;
 static const uint32_t GPS_SATS_MAX_AGE_MS = 5000;
 static const uint32_t GPS_SATS_HOLD_MS = 12000;
+#if defined(DEVICE_HELTEC_V4_EXPANSION)
+static const uint32_t GPS_BAUD_PROBE_START_MS = 3000;
+static const uint32_t GPS_BAUD_PROBE_INTERVAL_MS = 2000;
+static const uint32_t GPS_CHECKSUM_STALE_REPROBE_MS = 8000;
+static const uint32_t GPS_MIN_CHECKSUM_FOR_STREAM = 2;
+#elif defined(DEVICE_TLORA_PAGER_TFT)
+static const uint32_t GPS_BAUD_PROBE_START_MS = 3000;
+static const uint32_t GPS_BAUD_PROBE_INTERVAL_MS = 3500;
+static const uint32_t GPS_CHECKSUM_STALE_REPROBE_MS = 10000;
+static const uint32_t GPS_MIN_CHECKSUM_FOR_STREAM = 1;
+static const uint32_t GPS_PAGER_RAIL_RECOVERY_MS = 20000;
+static const uint32_t GPS_PAGER_NO_SATS_RECOVERY_MS = 120000;
+#else
 static const uint32_t GPS_BAUD_PROBE_START_MS = 9000;
 static const uint32_t GPS_BAUD_PROBE_INTERVAL_MS = 7000;
 static const uint32_t GPS_CHECKSUM_STALE_REPROBE_MS = 10000;
 static const uint32_t GPS_MIN_CHECKSUM_FOR_STREAM = 1;
+#endif
 static const uint32_t GPS_STREAM_STALL_MS = 15000;
 
 static const uint32_t GPS_BAUD_PROBE_LIST[] = {
@@ -37,6 +128,29 @@ struct GpsProbePort {
 
 static const GpsProbePort GPS_PORT_PROBE_LIST[] = {
     { GPS_RX, GPS_TX },
+#if defined(DEVICE_TLORA_PAGER_TFT)
+    // Some pager units expose RX reliably but may not have GPS TX routed.
+    { GPS_RX, -1 },
+    // Also try reversed labeling in case the module UART is swapped.
+    { GPS_TX, GPS_RX },
+    { GPS_TX, -1 },
+#endif
+#if defined(DEVICE_HELTEC_V4_EXPANSION)
+    // Receive-only, then the reversed labelling, for revisions wired the other
+    // way round. That is the whole search space: the module is on 38/39.
+    //
+    // 43/44 used to be probed here as well. GPIO44 is TOUCH_RST on this board,
+    // so a GPS probe reconfigured the touch controller's reset line as a UART
+    // RX — the same "never probe a pin another driver owns" hazard that
+    // env_sensor.cpp documents after it cost the display. 43/44 are also
+    // U0TXD/U0RXD. Nothing could ever have answered there.
+    //
+    // The literal { 38, 39 } / { 39, 38 } duplicates are gone too: they only
+    // repeated the two entries above, and the redundancy is what let the RX/TX
+    // pins stay swapped without anyone noticing.
+    { GPS_RX, -1 },
+    { GPS_TX, GPS_RX },
+#endif
 };
 static const size_t GPS_PORT_PROBE_COUNT = sizeof(GPS_PORT_PROBE_LIST) / sizeof(GPS_PORT_PROBE_LIST[0]);
 
@@ -54,6 +168,11 @@ static uint8_t        _portProbeIdx  = 0;
 static uint32_t       _activeBaud    = GPS_BAUD;
 static int8_t         _activeRx      = GPS_RX;
 static int8_t         _activeTx      = GPS_TX;
+#if defined(DEVICE_TLORA_PAGER_TFT)
+static bool           _pagerRailInverted = false;
+static bool           _pagerRailRetried = false;
+static uint32_t       _pagerLastRailPrimeMs = 0;
+#endif
 // ── Duty cycling ─────────────────────────────────────────────────────────────
 // Opt-in. When on, the receiver is parked in a RAM-retained standby between
 // position samples instead of tracking continuously (~20-25 mA on these
@@ -273,6 +392,11 @@ static bool gpsNextProbeConfig() {
 
 void gpsBegin() {
     _powered = true;   // priming below restores the rail on boards that gate it
+#if defined(DEVICE_TLORA_PAGER_TFT)
+    _pagerRailInverted = false;
+    _pagerRailRetried = false;
+    (void)pagerPrimeGpsRails(_pagerRailInverted);
+#endif
     // Power and release the module before the first probe, so the prober is
     // listening to a receiver that is actually running.
     gpsSetEnablePin(true);
@@ -317,12 +441,16 @@ void gpsBegin() {
     _dutyFaulted   = false;
     _dutyWokeAtMs  = _startMs;
     _dutySleptAtMs = _startMs;
+#if defined(DEVICE_TLORA_PAGER_TFT)
+    _pagerLastRailPrimeMs = _startMs;
+#endif
     Serial.printf("[gps] started on UART1 baud=%lu rx=%d tx=%d\n",
                 (unsigned long)_activeBaud, (int)_activeRx, (int)_activeTx);
 }
 
 static void gpsSendNmea(const char *body);   // defined with the duty-cycle code
 
+#if !defined(DEVICE_TLORA_PAGER_TFT)
 // Indefinite standby, for boards with no GPS enable pin. PMTK161,0 is genuinely
 // open-ended. PCAS12 takes a duration and has no documented "forever", so it
 // gets a day — if a CASIC part self-wakes after that with GPS switched off it
@@ -330,9 +458,23 @@ static void gpsSendNmea(const char *body);   // defined with the duty-cycle code
 // the previous behaviour of never powering down at all. Scoped to the boards
 // that use it; the pager cuts the rail instead and never reads this.
 static const uint32_t GPS_STANDBY_INDEF_S = 86400;
+#endif
 
 static void gpsPowerDown() {
     if (!_powered) return;
+#if defined(DEVICE_TLORA_PAGER_TFT)
+    // The pager has a real switch, so use it — nothing beats cutting the rail.
+    // Except on the inverted-polarity revisions: there "enabled" is expressed
+    // by configuring the pin as an input, and driving it as an output to
+    // disable is a guess about hardware we cannot test. Those units keep the
+    // old always-on behaviour rather than risk a GPS that will not come back.
+    if (!_pagerRailInverted) {
+        (void)pagerSetGpsRail(false);
+    } else {
+        debugLogGps("[gps] inverted rail polarity - leaving GPS powered\n");
+        return;   // still powered; don't claim otherwise
+    }
+#else
     // Standby first, and it has to be sent before the UART closes. On a board
     // with no enable line that is the only lever there is; on one that has a
     // line (Heltec, M9) the pin is cut afterwards, because standby is a request
@@ -357,6 +499,7 @@ static void gpsPowerDown() {
     delay(20);
     if (!hadPort) _serial.end();
     gpsSetEnablePin(false);
+#endif
     _powered = false;
     // Not debug-gated. Power state changes are rare, user-initiated, and the
     // only externally visible evidence that turning GPS off did anything at
@@ -368,6 +511,10 @@ static void gpsPowerDown() {
 
 static void gpsPowerUp() {
     if (_powered) return;
+#if defined(DEVICE_TLORA_PAGER_TFT)
+    (void)pagerSetGpsRail(true);
+    delay(20);   // let the rail settle before the module is probed
+#else
     // Restore the enable line and release reset. A board with neither still
     // needs no action: the module keeps power and gpsBegin() nudges it out of
     // standby once the UART is open, which is what these calls compile down to
@@ -375,6 +522,7 @@ static void gpsPowerUp() {
     gpsSetEnablePin(true);
     gpsPulseResetPin();
     delay(20);
+#endif
     _powered = true;
     Serial.println("[gps] powered up");
 }
@@ -654,6 +802,12 @@ void gpsLoop() {
                     _streamConfigLocked ? "restarting current UART" : "probing next");
         _nmeaSeen = false;
         _lastProbeMs = now;
+#if defined(DEVICE_TLORA_PAGER_TFT)
+    if (_streamConfigLocked || _everValidStreamSeen) {
+            gpsApplyPortAndBaud(_activeRx, _activeTx, _activeBaud);
+            return;
+        }
+#endif
         gpsNextProbeConfig();
     }
 
@@ -667,9 +821,52 @@ void gpsLoop() {
         && (now - _startMs) >= GPS_BAUD_PROBE_START_MS
         && (now - _lastProbeMs) >= GPS_BAUD_PROBE_INTERVAL_MS) {
         _lastProbeMs = now;
+#if defined(DEVICE_TLORA_PAGER_TFT)
+    if (_streamConfigLocked || _everValidStreamSeen) {
+            gpsApplyPortAndBaud(_activeRx, _activeTx, _activeBaud);
+            return;
+        }
+        if ((now - _pagerLastRailPrimeMs) >= GPS_PAGER_RAIL_RECOVERY_MS) {
+            _pagerRailInverted = !_pagerRailInverted;
+            (void)pagerPrimeGpsRails(_pagerRailInverted);
+            _pagerLastRailPrimeMs = now;
+            gpsApplyPortAndBaud(_activeRx, _activeTx, _activeBaud);
+            debugLogGps("[gps] no stream yet; periodic rail recovery invert=%d\n",
+                        _pagerRailInverted ? 1 : 0);
+            return;
+        }
+        if (!_pagerRailRetried) {
+            _pagerRailRetried = true;
+            _pagerRailInverted = true;
+            (void)pagerPrimeGpsRails(_pagerRailInverted);
+            _pagerLastRailPrimeMs = now;
+            gpsApplyPortAndBaud(_activeRx, _activeTx, _activeBaud);
+            debugLogGps("[gps] no stream yet; retried pager rails with invert=1\n");
+            return;
+        }
+#endif
         gpsNextProbeConfig();
     }
 
+#if defined(DEVICE_TLORA_PAGER_TFT)
+    if (_nmeaSeen
+        && !_streamConfigLocked
+        && !_everValidStreamSeen
+        && satsNow == 0
+        && (now - _startMs) >= GPS_WARMUP_MS
+        && (now - _lastSatSeenMs) >= GPS_PAGER_NO_SATS_RECOVERY_MS
+        && (now - _lastNoSatRecoveryMs) >= GPS_PAGER_NO_SATS_RECOVERY_MS
+        && (now - _lastProbeMs) >= GPS_BAUD_PROBE_INTERVAL_MS) {
+        _lastProbeMs = now;
+        _lastNoSatRecoveryMs = now;
+        // Keep GPS powered so it can continue sky search; just probe next UART config.
+        _nmeaSeen = false;
+        debugLogGps("[gps] no sats for %lums; probing UART without rail reset\n",
+                    (unsigned long)(now - _lastSatSeenMs));
+        gpsNextProbeConfig();
+        return;
+    }
+#endif
 
     if (_nmeaSeen && (now - _lastByteMs) >= GPS_STREAM_STALL_MS) {
         debugLogGps("[gps] stream stalled for %lums, restarting UART1 at baud=%lu\n",

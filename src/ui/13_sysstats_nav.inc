@@ -151,7 +151,11 @@ static void openSysStatsModal() {
     // narrow screens fall back to a single stacked, scrollable list.
     const bool wide = screenW >= 300;
 
+#if defined(DEVICE_TDECK) || defined(DEVICE_TLORA_PAGER_TFT)
     const lv_font_t *bodyFont = &lv_font_montserrat_12;
+#else
+    const lv_font_t *bodyFont = &lv_font_montserrat_10;
+#endif
     const lv_font_t *headFont = &lv_font_montserrat_12;
 
     s_sysStatsModal = lv_obj_create(s_rootScreen);

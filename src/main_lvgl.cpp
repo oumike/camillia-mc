@@ -65,6 +65,10 @@ LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 #if defined(DEVICE_WIO_TRACKER_L2)
 #include <AudioBoard.h>
 #endif
+#if defined(DEVICE_TLORA_PAGER_TFT)
+#include <AudioBoard.h>
+#include "hal/xl9555.h"
+#endif
 #include <esp_sleep.h>
 #include <driver/gpio.h>
 // The MeshCore side. mc_target.h is only for the bring-up in setup(); the UI

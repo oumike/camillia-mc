@@ -88,8 +88,15 @@ static void buildUi() {
 // dropdown (UI_CHANNEL_LIST_DROPDOWN) instead of an anchored list, so reserving
 // a column for one leaves an empty strip down the side.
     const int panelMargin = 6;
+#if defined(DEVICE_TLORA_PAGER_TFT)
+    // 222 px tall: the header starts near the top edge and the chat closes up
+    // under it, keeping the side margins (camillia-mt 30_build_ui.inc).
+    const int headerTop = 2;
+    const int chatGap = 3;
+#else
     const int headerTop = panelMargin;
     const int chatGap = 6;
+#endif
     // Taller than the 14 px key-hint strip when the bar is on, because it
     // carries tappable icon buttons rather than a line of text; the extra
     // pixels come out of the message list, which is what chatH measures. With

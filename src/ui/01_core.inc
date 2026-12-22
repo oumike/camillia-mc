@@ -65,7 +65,13 @@ static inline void cornerSafeHeader(lv_obj_t *header) {
 static constexpr uint16_t kMaxHorRes =
     ((DEVICE_LCD_LANDSCAPE_W > DEVICE_LCD_PORTRAIT_W) ? DEVICE_LCD_LANDSCAPE_W : DEVICE_LCD_PORTRAIT_W)
     / UI_PIXEL_SCALE;
+#if defined(DEVICE_TLORA_PAGER_TFT)
+// Larger draw buffer -> fewer blocking SPI flushes per redraw (222px / 32 ~= 7
+// stripes), which removes the visible top-to-bottom "painting" on modal opens.
+static constexpr uint16_t kDrawBufLines = 32;
+#else
 static constexpr uint16_t kDrawBufLines = 40;
+#endif
 // Allocated at UI init (heap_caps, internal RAM) rather than a static array.
 static uint8_t *s_drawBufMem = nullptr;
 static lv_display_t *s_lvDisplay = nullptr;
@@ -887,7 +893,13 @@ static uint32_t s_selectedMsgReplyPacketId = 0;
 // DisplayLine::senderNodeId). Set and cleared only through
 // setSelectedReplyContext(), alongside the reply context it travels with.
 static uint32_t s_selectedMsgSenderNodeId = 0;
+#if defined(DEVICE_TLORA_PAGER_TFT)
+static constexpr size_t kReplyPreviewTextMax = 256;
+#elif defined(DEVICE_TDECK)
 static constexpr size_t kReplyPreviewTextMax = 192;
+#else
+static constexpr size_t kReplyPreviewTextMax = 160;
+#endif
 static char s_selectedMsgText[kReplyPreviewTextMax + 1] = "";
 // Sized for the flasher's `cfg logo data` lines (see handleCfgCommand()).
 struct SerialCmdInput {
@@ -1134,25 +1146,31 @@ static constexpr bool kUseScrollKeysForMainNav = true;
 static constexpr bool kModalCloseUsesEscape = false;
 static const lv_font_t *kMainScreenFont = &lv_font_montserrat_10;
 static constexpr int kMainScreenChannelBtnHeight = 22;
-static const lv_font_t *kChannelChatFont = kMainScreenFont;
+#elif defined(DEVICE_TLORA_PAGER_TFT)
+static constexpr bool kPagerWheelChatNav = true;
+static constexpr bool kUseScrollKeysForMainNav = true;
+static constexpr bool kModalCloseUsesEscape = false;
+static const lv_font_t *kMainScreenFont = &lv_font_montserrat_12;
+static constexpr int kMainScreenChannelBtnHeight = 24;
 #else
 static constexpr bool kPagerWheelChatNav = false;
 static constexpr bool kUseScrollKeysForMainNav = false;
 static constexpr bool kModalCloseUsesEscape = false;
 static const lv_font_t *kMainScreenFont = &lv_font_montserrat_10;
 static constexpr int kMainScreenChannelBtnHeight = 22;
-// The Mesh Deck's panel is 320x240, the same as the T-Deck's, so it takes the
-// T-Deck's roomier chat font rather than the small-screen default.
+#endif
+// The T-Deck's 320x240 panel takes a roomier chat font than the small-screen
+// default.
+#if defined(DEVICE_TDECK)
 static const lv_font_t *kChannelChatFont = &lv_font_montserrat_12;
+#else
+static const lv_font_t *kChannelChatFont = kMainScreenFont;
 #endif
 
-// Relative chat/DM sizes keep Medium at the caller's base and step Small down
-// one face, including 10 -> 8 px. Boards below use fixed, display-specific sizes.
-
-static const lv_font_t *scaledChatFontBase(const lv_font_t *base) {
-#if defined(DEVICE_TDECK_PRO)
-    // Fixed sizes for the e-paper (camillia-mt explicitChatFont()).
-    (void)base;
+#if defined(DEVICE_TLORA_PAGER_TFT) || defined(DEVICE_TDECK_PRO)
+// Fixed, display-specific sizes for the Pager's 480x222 panel and the Pro's
+// e-paper (camillia-mt explicitChatFont()).
+static const lv_font_t *explicitChatFont() {
     switch (s_cfg.fontSize) {
         case FONT_SIZE_SMALL:  return &lv_font_montserrat_12;
         case FONT_SIZE_LARGE:  return &lv_font_montserrat_16;
@@ -1160,7 +1178,17 @@ static const lv_font_t *scaledChatFontBase(const lv_font_t *base) {
         case FONT_SIZE_MEDIUM:
         default:               return &lv_font_montserrat_14;
     }
+}
 #endif
+
+// Relative chat/DM sizes keep Medium at the caller's base and step Small down
+// one face, including 10 -> 8 px. Boards below use fixed, display-specific sizes.
+
+static const lv_font_t *scaledChatFontBase(const lv_font_t *base) {
+#if defined(DEVICE_TLORA_PAGER_TFT) || defined(DEVICE_TDECK_PRO)
+    (void)base;
+    return explicitChatFont();
+#else
     const lv_font_t *out = base;
     switch (s_cfg.fontSize) {
         case FONT_SIZE_SMALL:
@@ -1183,6 +1211,7 @@ static const lv_font_t *scaledChatFontBase(const lv_font_t *base) {
             break;
     }
     return out;
+#endif
 }
 
 // Chat/DM text face, emoji-enabled. Every chat, DM, name, and preview label
