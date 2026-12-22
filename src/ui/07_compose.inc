@@ -505,8 +505,279 @@ static void openDmComposePrompt(const uint8_t prefix[6], const char *name) {
     composeBuildModal(/*isReply=*/false, nullptr);
 }
 
+#if UI_TOUCH_ONLY_PROFILE
+// ── Touch-only composer (from camillia-mt's UI_TOUCH_ONLY_PROFILE blocks) ────
+// Shift on the on-screen keyboard works as on a phone: an up arrow in place of
+// LVGL's "ABC", one tap capitalises the next character only, a second tap in a
+// row locks caps, a third goes back to lower case. Caps lock is its own mode
+// (USER_1, the upper-case layout) so its key can read differently: the arrow
+// with a bar under it. LVGL's own handler still does everything else; it only
+// gets the shift key taken away from it, since it would type the arrow glyph.
+#define OSK_SHIFT_KEY LV_SYMBOL_UP
+#define OSK_CAPS_KEY  LV_SYMBOL_UPLOAD
+#define OSK_CTRL(x)   ((lv_buttonmatrix_ctrl_t)(x))
+#define OSK_KB_BTN(w) OSK_CTRL(LV_BUTTONMATRIX_CTRL_POPOVER | (w))
+#define OSK_FN(w)     OSK_CTRL(LV_KEYBOARD_CTRL_BUTTON_FLAGS | (w))
+#define OSK_CHK(w)    OSK_CTRL(LV_BUTTONMATRIX_CTRL_CHECKED | (w))
+
+static const char *const kOskMapLower[] = {
+    "1#", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", LV_SYMBOL_BACKSPACE, "\n",
+    OSK_SHIFT_KEY, "a", "s", "d", "f", "g", "h", "j", "k", "l", LV_SYMBOL_NEW_LINE, "\n",
+    "_", "-", "z", "x", "c", "v", "b", "n", "m", ".", ",", ":", "\n",
+    LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""};
+static const char *const kOskMapUpper[] = {
+    "1#", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", LV_SYMBOL_BACKSPACE, "\n",
+    OSK_SHIFT_KEY, "A", "S", "D", "F", "G", "H", "J", "K", "L", LV_SYMBOL_NEW_LINE, "\n",
+    "_", "-", "Z", "X", "C", "V", "B", "N", "M", ".", ",", ":", "\n",
+    LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""};
+static const char *const kOskMapCaps[] = {
+    "1#", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", LV_SYMBOL_BACKSPACE, "\n",
+    OSK_CAPS_KEY, "A", "S", "D", "F", "G", "H", "J", "K", "L", LV_SYMBOL_NEW_LINE, "\n",
+    "_", "-", "Z", "X", "C", "V", "B", "N", "M", ".", ",", ":", "\n",
+    LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""};
+// One control map serves all three: the layouts differ only in key labels.
+static const lv_buttonmatrix_ctrl_t kOskCtrlText[] = {
+    OSK_FN(5), OSK_KB_BTN(4), OSK_KB_BTN(4), OSK_KB_BTN(4), OSK_KB_BTN(4), OSK_KB_BTN(4),
+    OSK_KB_BTN(4), OSK_KB_BTN(4), OSK_KB_BTN(4), OSK_KB_BTN(4), OSK_KB_BTN(4), OSK_CHK(7),
+    OSK_FN(6), OSK_KB_BTN(3), OSK_KB_BTN(3), OSK_KB_BTN(3), OSK_KB_BTN(3), OSK_KB_BTN(3),
+    OSK_KB_BTN(3), OSK_KB_BTN(3), OSK_KB_BTN(3), OSK_KB_BTN(3), OSK_CHK(7),
+    OSK_CHK(OSK_KB_BTN(1)), OSK_CHK(OSK_KB_BTN(1)), OSK_KB_BTN(1), OSK_KB_BTN(1),
+    OSK_KB_BTN(1), OSK_KB_BTN(1), OSK_KB_BTN(1), OSK_KB_BTN(1), OSK_KB_BTN(1),
+    OSK_CHK(OSK_KB_BTN(1)), OSK_CHK(OSK_KB_BTN(1)), OSK_CHK(OSK_KB_BTN(1)),
+    OSK_FN(2), OSK_CHK(2), OSK_CTRL(6), OSK_CHK(2), OSK_FN(2)};
+
+static constexpr lv_keyboard_mode_t OSK_MODE_CAPS_LOCK = LV_KEYBOARD_MODE_USER_1;
+
+static void onScreenKeyboardEvent(lv_event_t *e) {
+    lv_obj_t *kb = (lv_obj_t *)lv_event_get_current_target(e);
+    const uint32_t id = lv_buttonmatrix_get_selected_button(kb);
+    const char *txt = (id == LV_BUTTONMATRIX_BUTTON_NONE)
+                          ? nullptr
+                          : lv_buttonmatrix_get_button_text(kb, id);
+    const lv_keyboard_mode_t mode = lv_keyboard_get_mode(kb);
+    if (txt && (!strcmp(txt, OSK_SHIFT_KEY) || !strcmp(txt, OSK_CAPS_KEY))) {
+        if (mode == LV_KEYBOARD_MODE_TEXT_UPPER) {
+            lv_keyboard_set_mode(kb, OSK_MODE_CAPS_LOCK);
+        } else if (mode == OSK_MODE_CAPS_LOCK) {
+            lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_LOWER);
+        } else {
+            lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_UPPER);
+        }
+        return;
+    }
+    // A one-shot shift is spent by anything that types: not by the arrows,
+    // backspace, OK or close (symbol glyphs, all starting 0xEF) or "1#".
+    const bool consumesShift = mode == LV_KEYBOARD_MODE_TEXT_UPPER && txt
+                               && (uint8_t)txt[0] != 0xEF && strcmp(txt, "1#") != 0;
+    lv_keyboard_def_event_cb(e);
+    if (consumesShift && lvObjValid(kb)
+        && lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_TEXT_UPPER) {
+        lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_LOWER);
+    }
+}
+
+static void installOnScreenKeyboardShift(lv_obj_t *keyboard) {
+    // The maps are LVGL globals shared by every keyboard; setting them again
+    // for each new one is harmless.
+    lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_TEXT_LOWER, kOskMapLower, kOskCtrlText);
+    lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_TEXT_UPPER, kOskMapUpper, kOskCtrlText);
+    lv_keyboard_set_map(keyboard, OSK_MODE_CAPS_LOCK, kOskMapCaps, kOskCtrlText);
+    lv_obj_remove_event_cb(keyboard, lv_keyboard_def_event_cb);
+    lv_obj_add_event_cb(keyboard, onScreenKeyboardEvent, LV_EVENT_VALUE_CHANGED, nullptr);
+}
+
+static void configureOnScreenKeyboard(lv_obj_t *keyboard) {
+    if (!keyboard) return;
+    installOnScreenKeyboardShift(keyboard);
+    lv_obj_set_width(keyboard, lv_pct(100));
+    lv_obj_set_flex_grow(keyboard, 1);
+#if UI_EDGE_TO_EDGE_TEXT_ENTRY
+    // Text entry owns the screen (Wio Tracker L2). Remove keyboard chrome
+    // and keep only a one-pixel key gap so the narrow QWERTY rows spend their
+    // width on tap targets rather than nested modal/theme padding.
+    lv_obj_set_style_border_width(keyboard, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(keyboard, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_column(keyboard, 1, LV_PART_MAIN);
+    lv_obj_set_style_pad_row(keyboard, 1, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(keyboard, 1, LV_PART_ITEMS);
+#endif
+}
+
+// Touch buttons. Send is the one filled in the accent; Cancel and the emoji
+// opener are quiet raised surfaces, so the eye lands on the thing you came to
+// press. Pressed darkens toward the card rather than LVGL's stock recolour.
+static void composeStyleButton(lv_obj_t *btn, bool primary) {
+    if (!btn) return;
+    const uint16_t face = primary ? s_ui.accent : s_ui.panelStrong;
+    lv_obj_set_style_bg_color(btn, lvColorFrom565(face), 0);
+    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(btn, lvColorFrom565(blend565(face, s_ui.panelBg, 90)),
+                              LV_STATE_PRESSED);
+    lv_obj_set_style_radius(btn, 6, 0);
+    lv_obj_set_style_border_width(btn, primary ? 0 : 1, 0);
+    lv_obj_set_style_border_color(btn, lvColorFrom565(s_ui.dividerHi), 0);
+    lv_obj_set_style_shadow_width(btn, 0, 0);
+    lv_obj_set_style_text_color(btn, lvColorFrom565(primary ? s_ui.textOnAccent : s_ui.textMain), 0);
+}
+
+// Holds every insert -- a key, an emoji from the tray -- to the message's byte
+// cap before it lands, cut at a whole code point (mcUtf8InsertFits).
+// onComposeInputChanged() still trims anything that slips past, so the rule is
+// the one the physical keyboard follows. The keyboard's Enter is dropped: a
+// mesh message is one line, and OK sends.
+static void composeKeyboardCapInsert(lv_event_t *e) {
+    lv_obj_t *ta = lv_event_get_target_obj(e);
+    const char *ins = (const char *)lv_event_get_param(e);
+    if (!ta || !ins) return;
+    if (strcmp(ins, "\n") == 0) {
+        lv_textarea_set_insert_replace(ta, "");
+        return;
+    }
+    const char *cur = lv_textarea_get_text(ta);
+    const size_t curLen = cur ? strlen(cur) : 0;
+    const size_t insLen = strlen(ins);
+    const size_t fits = mcUtf8InsertFits(curLen, ins, composeTextCap());
+    if (fits >= insLen) return;
+    // LVGL copies the replacement after this callback returns.
+    static char s_capInsert[sizeof(McMsg::text)];
+    const size_t n = fits < sizeof(s_capInsert) - 1 ? fits : sizeof(s_capInsert) - 1;
+    memcpy(s_capInsert, ins, n);
+    s_capInsert[n] = '\0';
+    lv_textarea_set_insert_replace(ta, s_capInsert);
+}
+
+// Full screen: title, message box, count, a row of Emoji/Cancel/Send, and the
+// on-screen keyboard filling the rest.
+static void composeBuildTouchModal(bool isReply, const char *mention) {
+#if UI_EDGE_TO_EDGE_TEXT_ENTRY
+    int modalW = lv_disp_get_hor_res(NULL);
+#else
+    int modalW = lv_disp_get_hor_res(NULL) - 8;
+#endif
+    int modalH = lv_disp_get_ver_res(NULL) - 8;
+    if (modalW < 180) modalW = lv_disp_get_hor_res(NULL);
+    if (modalH < 120) modalH = lv_disp_get_ver_res(NULL);
+
+    s_composeModal = lv_obj_create(s_rootScreen);
+    lv_obj_set_size(s_composeModal, modalW, modalH);
+    lv_obj_align(s_composeModal, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_clear_flag(s_composeModal, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_composeModal, LV_OBJ_FLAG_CLICKABLE);
+    composeStyleModal(s_composeModal, modalW, modalH);
+    lv_obj_set_style_pad_all(s_composeModal, 4, 0);
+#if UI_EDGE_TO_EDGE_TEXT_ENTRY
+    lv_obj_set_style_pad_left(s_composeModal, 2, 0);
+    lv_obj_set_style_pad_right(s_composeModal, 2, 0);
+#endif
+    lv_obj_set_style_pad_bottom(s_composeModal, 2, 0);
+    lv_obj_set_style_pad_row(s_composeModal, 2, 0);
+    lv_obj_set_flex_flow(s_composeModal, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_composeModal, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+
+    lv_obj_t *title = lv_label_create(s_composeModal);
+    lv_obj_set_width(title, lv_pct(100));
+    lv_obj_set_style_text_font(title, &lv_font_montserrat_10, 0);
+    composeStyleTitle(title);
+    lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
+    s_composeTitle = title;
+    composeSetTitle(isReply);
+
+    s_composeInput = lv_textarea_create(s_composeModal);
+    if (!s_composeInput) {
+        closeComposePrompt();
+        return;
+    }
+    lv_obj_set_width(s_composeInput, lv_pct(100));
+    lv_obj_set_height(s_composeInput, 44);
+    lv_obj_set_style_text_font(s_composeInput, emojiFont(&lv_font_montserrat_14), 0);
+    lv_textarea_set_one_line(s_composeInput, true);
+    lv_textarea_set_max_length(s_composeInput, (uint32_t)composeTextCap());
+    lv_textarea_set_placeholder_text(s_composeInput, TR("Type message..."));
+    showTextareaCursor(s_composeInput);
+    composeStyleInput(s_composeInput);
+    if (mention && mention[0]) {
+        lv_textarea_set_text(s_composeInput, mention);
+        lv_textarea_set_cursor_pos(s_composeInput, LV_TEXTAREA_CURSOR_LAST);
+    }
+    lv_obj_add_event_cb(s_composeInput, composeKeyboardCapInsert, LV_EVENT_INSERT, nullptr);
+    lv_obj_add_event_cb(s_composeInput, onComposeInputChanged, LV_EVENT_VALUE_CHANGED, nullptr);
+
+    // The send-error line (composeShowSendError) and the byte count share a row.
+    lv_obj_t *meta = lv_obj_create(s_composeModal);
+    lv_obj_remove_style_all(meta);
+    lv_obj_set_width(meta, lv_pct(100));
+    lv_obj_set_height(meta, LV_SIZE_CONTENT);
+    lv_obj_clear_flag(meta, LV_OBJ_FLAG_SCROLLABLE);
+    s_composeHint = lv_label_create(meta);
+    lv_obj_set_style_text_font(s_composeHint, &lv_font_montserrat_10, 0);
+    composeStyleMeta(s_composeHint);
+    lv_label_set_text(s_composeHint, "");
+    lv_obj_align(s_composeHint, LV_ALIGN_LEFT_MID, 0, 0);
+    s_composeCharCount = lv_label_create(meta);
+    lv_obj_set_style_text_font(s_composeCharCount, &lv_font_montserrat_10, 0);
+    composeStyleMeta(s_composeCharCount);
+    lv_obj_align(s_composeCharCount, LV_ALIGN_RIGHT_MID, 0, 0);
+
+    lv_obj_t *row = lv_obj_create(s_composeModal);
+    lv_obj_set_width(row, lv_pct(100));
+    lv_obj_set_height(row, 28);
+    lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(row, 0, 0);
+    lv_obj_set_style_pad_all(row, 0, 0);
+    lv_obj_set_style_pad_column(row, 4, 0);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    // Emoji tray opener: there is no key to bind it to. A repeater command has
+    // no use for emoji.
+    if (!composeIsCommand()) {
+        s_composeEmojiBtn = lv_btn_create(row);
+        lv_obj_set_size(s_composeEmojiBtn, 34, lv_pct(100));
+        composeStyleButton(s_composeEmojiBtn, /*primary=*/false);
+        lv_obj_add_event_cb(s_composeEmojiBtn, [](lv_event_t *) { openEmojiPicker(false); },
+                            LV_EVENT_CLICKED, nullptr);
+        lv_obj_t *emojiLbl = lv_label_create(s_composeEmojiBtn);
+        lv_obj_set_style_text_font(emojiLbl, emojiFont(&lv_font_montserrat_16), 0);
+        setLabelTextEmojiSafe(emojiLbl, "\U0001F600");
+        lv_obj_center(emojiLbl);
+    }
+
+    lv_obj_t *cancelBtn = lv_btn_create(row);
+    lv_obj_set_flex_grow(cancelBtn, 1);
+    lv_obj_set_height(cancelBtn, lv_pct(100));
+    lv_obj_add_event_cb(cancelBtn, onComposeCancelPressed, LV_EVENT_CLICKED, nullptr);
+    composeStyleButton(cancelBtn, /*primary=*/false);
+    lv_obj_t *cancelLbl = lv_label_create(cancelBtn);
+    lv_obj_set_style_text_font(cancelLbl, &lv_font_montserrat_10, 0);
+    lv_label_set_text_fmt(cancelLbl, "%s  %s", LV_SYMBOL_CLOSE, TR("Cancel"));
+    lv_obj_center(cancelLbl);
+
+    lv_obj_t *sendBtn = lv_btn_create(row);
+    lv_obj_set_flex_grow(sendBtn, 1);
+    lv_obj_set_height(sendBtn, lv_pct(100));
+    lv_obj_add_event_cb(sendBtn, onComposeSendPressed, LV_EVENT_CLICKED, nullptr);
+    composeStyleButton(sendBtn, /*primary=*/true);
+    lv_obj_t *sendLbl = lv_label_create(sendBtn);
+    lv_obj_set_style_text_font(sendLbl, &lv_font_montserrat_10, 0);
+    lv_label_set_text_fmt(sendLbl, "%s  %s", TR("Send"), LV_SYMBOL_RIGHT);
+    lv_obj_center(sendLbl);
+
+    s_composeKeyboard = lv_keyboard_create(s_composeModal);
+    configureOnScreenKeyboard(s_composeKeyboard);
+    lv_keyboard_set_textarea(s_composeKeyboard, s_composeInput);
+    lv_obj_add_event_cb(s_composeKeyboard, onComposeKeyboardEvent, LV_EVENT_READY, nullptr);
+    lv_obj_add_event_cb(s_composeKeyboard, onComposeKeyboardEvent, LV_EVENT_CANCEL, nullptr);
+
+    updateComposeCharCount();
+}
+#endif  // UI_TOUCH_ONLY_PROFILE
+
 // The composer box itself, for whichever target the caller set up.
 static void composeBuildModal(bool isReply, const char *mention) {
+#if UI_TOUCH_ONLY_PROFILE
+    composeBuildTouchModal(isReply, mention);
+#else
     const lv_font_t *composeBodyFont = emojiFont(&lv_font_montserrat_12);
     const lv_coord_t composeInputH = (lv_coord_t)((lv_font_get_line_height(composeBodyFont) * 3) + 6);
     const lv_coord_t composeModalBottomPad = 2;
@@ -633,6 +904,7 @@ static void composeBuildModal(bool isReply, const char *mention) {
     lv_obj_align(s_composeCharCount, LV_ALIGN_BOTTOM_RIGHT, -4, -composeModalBottomPad);
 
     updateComposeCharCount();
+#endif  // UI_TOUCH_ONLY_PROFILE
 }
 
 static void onComposeKeyboardEvent(lv_event_t *e) {

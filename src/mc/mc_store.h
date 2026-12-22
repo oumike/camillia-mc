@@ -108,5 +108,8 @@ class McStore {
 
 // Byte length of `in`, cut to at most max_bytes at a whole UTF-8 code point.
 size_t mcUtf8Cap(const char* in, size_t max_bytes);
+// How many leading bytes of `ins` can be appended to `cur_len` bytes of text
+// without passing `cap` bytes or splitting a UTF-8 sequence (0 when none fit).
+size_t mcUtf8InsertFits(size_t cur_len, const char* ins, size_t cap);
 // Room left for channel text: MeshCore sends "<name>: <text>" in 160 bytes.
 size_t mcChannelTextCap(size_t node_name_len);

@@ -268,7 +268,7 @@ board next to `tdeck`.
   - `static lv_obj_t *s_composeKeyboard` (under `UI_TOUCH_ONLY_PROFILE`);
   - `static void composeKeyboardCapInsert(lv_event_t *e)`.
 
-- [ ] **Step 1: Hold compose to its byte cap (Review Focus 3).**
+- [x] **Step 1: Hold compose to its byte cap (Review Focus 3).**
   - In `composeKeyboardCapInsert`, on `LV_EVENT_INSERT`, read the pending
     insert with `lv_event_get_param` and the current text.
   - If the current text plus the insert would exceed `composeTextCap()`
@@ -276,7 +276,7 @@ board next to `tdeck`.
     (`mcUtf8Cap`), or with `""` (`lv_textarea_set_insert_replace`).
   - Reuse the existing physical-keyboard cap function if one exists, so there
     is one rule.
-- [ ] **Step 2: Host test for the cap rule.** If step 1's prefix logic is new
+- [x] **Step 2: Host test for the cap rule.** If step 1's prefix logic is new
   code, put it in a pure helper,
   `size_t mcUtf8InsertFits(size_t curLen, const char *ins, size_t cap)` in
   `src/mc/mc_store.{h,cpp}` next to `mcUtf8Cap`, and add to
@@ -288,7 +288,7 @@ board next to `tdeck`.
 
   Run `pio test -e native -f test_mc_store`: FAIL first, then PASS after the
   helper exists.
-- [ ] **Step 3: Build the keyboard.** Port CMT `07_compose.inc`'s
+- [x] **Step 3: Build the keyboard.** Port CMT `07_compose.inc`'s
   `UI_TOUCH_ONLY_PROFILE` blocks (CMT lines ~1397–2231):
   - `lv_keyboard_create(s_composeModal)`, bound to `s_composeInput`;
   - its OK/close events map to camillia-mc's send/cancel;
@@ -296,14 +296,23 @@ board next to `tdeck`.
 
   The emoji button (shrunk earlier this session) keeps working above the
   keyboard. Repeater commands use the same composer and get the keyboard too.
-- [ ] **Step 4:** `pio run -e wio-tracker-l2` and `pio run -e tdeck`.
+- [x] **Step 4:** `pio run -e wio-tracker-l2` and `pio run -e tdeck`.
   Expected: SUCCESS; tdeck flash at the baseline.
-- [ ] **Step 5: Survive redraws (Review Focus 4).**
+- [x] **Step 5: Survive redraws (Review Focus 4).**
   - Check every path that cleans or rebuilds the chat or DM list while compose
     is open (incoming-message refresh in `29_chat_view.inc` and `21_dm.inc`).
   - None may delete `s_composeModal` or its children. If one does, defer it
     the way CMT's `s_dmRefreshPending` does, and note it in the commit.
-- [ ] **Step 6: Commit:** "Touch-only: on-screen keyboard in compose".
+- [x] **Step 6: Commit:** "Touch-only: on-screen keyboard in compose".
+
+  > Executor notes: the cap rule is `mcUtf8InsertFits()` in `mc_store`, host-tested
+  > by `test_utf8_insert_fits`. The touch compose is its own
+  > `composeBuildTouchModal()`: one 44 px input line, the error line and count in one
+  > meta row, and only CMT's edge-to-edge keyboard branch (P4, CrowPanel and
+  > large-panel branches dropped; Wio has no physical keyboard, so
+  > `keyboardAttached()`/`keyboardYieldSlack` are dropped too). The cap-insert hook
+  > also drops "\\n". Step 5: list refreshes clean only their list containers and the
+  > compose modal hangs off the root screen, so no deferral was needed.
 
 ### Task 6: On-screen keyboard in channel and settings text
 

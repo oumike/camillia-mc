@@ -176,6 +176,14 @@ static void test_utf8_cap_160() {
   TEST_ASSERT_EQUAL(3, mcUtf8Cap("abc", 160));
 }
 
+static void test_utf8_insert_fits() {
+  TEST_ASSERT_EQUAL(2, mcUtf8InsertFits(158, "ab", 160));
+  TEST_ASSERT_EQUAL(1, mcUtf8InsertFits(159, "ab", 160));
+  TEST_ASSERT_EQUAL(0, mcUtf8InsertFits(157, "\xF0\x9F\x98\x80", 160));
+  TEST_ASSERT_EQUAL(4, mcUtf8InsertFits(156, "\xF0\x9F\x98\x80", 160));
+  TEST_ASSERT_EQUAL(0, mcUtf8InsertFits(161, "a", 160));
+}
+
 static void test_unread_and_markRead() {
   McThreadKey k = chanKey(0);
   s->add(k, msg("a"));
@@ -332,6 +340,7 @@ int main() {
   RUN_TEST(test_serialize_roundtrip);
   RUN_TEST(test_full_store_fits_max_blob);
   RUN_TEST(test_utf8_cap_160);
+  RUN_TEST(test_utf8_insert_fits);
   RUN_TEST(test_unread_and_markRead);
   RUN_TEST(test_forget_channel_thread);
   RUN_TEST(test_thread_survives_contact_eviction);

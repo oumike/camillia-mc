@@ -471,6 +471,11 @@ size_t mcUtf8Cap(const char* in, size_t max_bytes) {
   return i;
 }
 
+size_t mcUtf8InsertFits(size_t cur_len, const char* ins, size_t cap) {
+  if (!ins || cur_len >= cap) return 0;
+  return mcUtf8Cap(ins, cap - cur_len);
+}
+
 size_t mcChannelTextCap(size_t node_name_len) {
   size_t prefix = node_name_len + 2;
   return prefix >= kMaxText ? 0 : kMaxText - prefix;
