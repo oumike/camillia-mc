@@ -450,6 +450,8 @@ uint8_t otaCurrentChannel() {
 const char *otaCurrentDeviceAssetSlug() {
 #if defined(DEVICE_TDECK)
     return "tdeck";
+#elif defined(DEVICE_TDECK_PRO)
+    return "tdeck-pro";
 #else
     return "";
 #endif

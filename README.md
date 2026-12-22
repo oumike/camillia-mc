@@ -13,7 +13,8 @@ two means reflashing.
 ## Boards
 
 - LilyGo T-Deck / T-Deck Plus (first)
-- Coming: T-Deck Pro, T-Lora Pager, M5 Cardputer-Adv, Heltec V4, Heltec V4 R8,
+- LilyGo T-Deck Pro V1.1 (e-paper)
+- Coming: T-Lora Pager, M5 Cardputer-Adv, Heltec V4, Heltec V4 R8,
   Attaky Mesh Deck, ThinkNode M9, Seeed Wio Tracker L2, Elecrow CrowPanel 3.5
   and 5, LilyGo T-Display P4, Tanmatsu, and the M5 CardputerZero.
 
