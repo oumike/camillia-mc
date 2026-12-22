@@ -1360,6 +1360,7 @@ static void kbBlinkSetLit(bool lit) {
     tdeckKeyboardSetBacklight(lit ? kKbBlinkDuty
                                   : (kbLightIdleDark() ? 0 : s_cfg.kbBacklightLevel));
 #endif
+#endif
 }
 
 static bool kbBlinkHasUnreadChannels() {

@@ -1106,6 +1106,15 @@ static constexpr uint32_t kWakeButtonDebounceMs = 25UL;
 // idle while the button is still down and nothing else would hold the CPU up.
 // A count rather than a flag because more than one board has two of them.
 static uint8_t s_wakeButtonsHeld = 0;
+#if defined(DEVICE_TDECK_PRO)
+// Space held kScreenSleepHoldMs locks the Pro, or unlocks it from the sleep
+// screen -- BOOT's two gestures on a key. Outside text entry a Space press waits
+// here until it is either released (and replayed as an ordinary Space) or held
+// long enough. Like s_wakeButtonsHeld, it keeps the CPU out of a nap so the
+// hold can be timed.
+static bool s_spaceHoldPending = false;
+static bool s_spaceHoldAsleep  = false;   // pressed on the sleep screen
+#endif
 #if defined(DEVICE_TDECK) && HAS_TRACKBALL && (TBALL_CLICK >= 0)
 static bool s_tdeckTrackballHoldActive = false;
 static bool s_tdeckTrackballHoldTriggered = false;
@@ -1118,6 +1127,15 @@ static bool s_tdeckSuppressRollerClick = false;
 // deletes.
 static bool s_uiRebuildPending = false;
 static bool s_uiRebuildReopenCfg = false;
+#if defined(DEVICE_TDECK_PRO)
+// No trackball: the scroll keys drive the main screen.
+static constexpr bool kPagerWheelChatNav = false;
+static constexpr bool kUseScrollKeysForMainNav = true;
+static constexpr bool kModalCloseUsesEscape = false;
+static const lv_font_t *kMainScreenFont = &lv_font_montserrat_10;
+static constexpr int kMainScreenChannelBtnHeight = 22;
+static const lv_font_t *kChannelChatFont = kMainScreenFont;
+#else
 static constexpr bool kPagerWheelChatNav = false;
 static constexpr bool kUseScrollKeysForMainNav = false;
 static constexpr bool kModalCloseUsesEscape = false;
@@ -1126,11 +1144,23 @@ static constexpr int kMainScreenChannelBtnHeight = 22;
 // The Mesh Deck's panel is 320x240, the same as the T-Deck's, so it takes the
 // T-Deck's roomier chat font rather than the small-screen default.
 static const lv_font_t *kChannelChatFont = &lv_font_montserrat_12;
+#endif
 
 // Relative chat/DM sizes keep Medium at the caller's base and step Small down
 // one face, including 10 -> 8 px. Boards below use fixed, display-specific sizes.
 
 static const lv_font_t *scaledChatFontBase(const lv_font_t *base) {
+#if defined(DEVICE_TDECK_PRO)
+    // Fixed sizes for the e-paper (camillia-mt explicitChatFont()).
+    (void)base;
+    switch (s_cfg.fontSize) {
+        case FONT_SIZE_SMALL:  return &lv_font_montserrat_12;
+        case FONT_SIZE_LARGE:  return &lv_font_montserrat_16;
+        case FONT_SIZE_XLARGE: return &lv_font_montserrat_18;
+        case FONT_SIZE_MEDIUM:
+        default:               return &lv_font_montserrat_14;
+    }
+#endif
     const lv_font_t *out = base;
     switch (s_cfg.fontSize) {
         case FONT_SIZE_SMALL:
@@ -1565,7 +1595,12 @@ static void chatSetLineSpans(lv_obj_t *sg, const char *line, const lv_font_t *ch
                              lv_span_t **outFreshDot = nullptr);
 static void chatBubbleBeginRender(lv_obj_t *list);
 static inline void stylePaperMessageRow(lv_obj_t *row) {
+#if defined(DEVICE_TDECK_PRO)
+    if (!row) return;
+    lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+#else
     LV_UNUSED(row);
+#endif
 }
 
 // Per-row helper text under an option's name in the CFG picker modals. The
