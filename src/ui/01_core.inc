@@ -1114,11 +1114,21 @@ static bool s_tdeckSuppressRollerClick = false;
 // deletes.
 static bool s_uiRebuildPending = false;
 static bool s_uiRebuildReopenCfg = false;
+#if defined(DEVICE_M9)
+// No trackball: j/k and the d-pad fold onto KEY_SCROLL_UP/DN, the only
+// pointer this hardware has.
+static constexpr bool kPagerWheelChatNav = false;
+static constexpr bool kUseScrollKeysForMainNav = true;
+static constexpr bool kModalCloseUsesEscape = false;
+static const lv_font_t *kMainScreenFont = &lv_font_montserrat_10;
+static constexpr int kMainScreenChannelBtnHeight = 22;
+#else
 static constexpr bool kPagerWheelChatNav = false;
 static constexpr bool kUseScrollKeysForMainNav = false;
 static constexpr bool kModalCloseUsesEscape = false;
 static const lv_font_t *kMainScreenFont = &lv_font_montserrat_10;
 static constexpr int kMainScreenChannelBtnHeight = 22;
+#endif
 // The Mesh Deck's panel is 320x240, the same as the T-Deck's, so it takes the
 // T-Deck's roomier chat font rather than the small-screen default.
 static const lv_font_t *kChannelChatFont = &lv_font_montserrat_12;
