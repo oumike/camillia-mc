@@ -13,6 +13,7 @@
 #include "config_store.h"
 #include "web_config.h"
 #include "ota_update.h"
+#include "about_qr.h"
 #include "mc/mc_cfg_text.h"
 #include "mc/mc_radio.h"
 #include "hal/display.h"

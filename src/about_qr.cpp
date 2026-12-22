@@ -5,13 +5,14 @@
 #include <string.h>
 
 #include "about_qr_data.h"
+#include "i18n.h"
 
 const char kAboutName[] = "Camillia for Meshcore";
 const char kAboutAuthor[] = "Rhino (@oumike)";
-const char kAboutMadeBy[] = "Made by %s";
-const char kAboutBio[] =
-    "Rhino builds Camillia: firmware for handheld LoRa devices, made so off-grid mesh chat "
-    "feels like a real messaging app.";
+const char *const kAboutMadeBy = TR_NOOP("Made by %s");
+const char *const kAboutBio =
+    TR_NOOP("Rhino builds Camillia: firmware for handheld LoRa devices, made so off-grid mesh "
+            "chat feels like a real messaging app.");
 const char kAboutUrlSite[] = "https://camillia.sumat.org/mc/";
 const char kAboutUrlGithub[] = "https://github.com/oumike";
 

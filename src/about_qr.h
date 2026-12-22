@@ -16,8 +16,9 @@ extern const AboutQrCode kAboutQrGithub;
 
 extern const char kAboutName[];
 extern const char kAboutAuthor[];   // "Made by %s" fills this in
-extern const char kAboutMadeBy[];   // English key, "%s" once
-extern const char kAboutBio[];      // English key
+// English translation keys: the device draws them through TR().
+extern const char *const kAboutMadeBy;   // "%s" once
+extern const char *const kAboutBio;
 extern const char kAboutUrlSite[];
 extern const char kAboutUrlGithub[];
 

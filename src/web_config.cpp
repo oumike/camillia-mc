@@ -14,6 +14,7 @@
 #include <esp_bt.h>
 #include <esp_random.h>
 
+#include "about_qr.h"
 #include "battery_util.h"
 #include "config.h"
 #include "config_io.h"
@@ -26,6 +27,10 @@
 #include "ui_theme_presets.h"
 #include "web_assets.h"
 #include "web_theme.h"
+
+#ifndef APP_VERSION
+#define APP_VERSION "unknown"
+#endif
 
 static WebServer sServer(80);
 static WebCfgHooks sHooks;
@@ -369,7 +374,9 @@ static const char kTabIcons[] =
     "<a data-tab=map href='#map'><svg viewBox='0 0 24 24'><circle cx='12' cy='12' r='8'/>"
     "<circle cx='12' cy='12' r='2'/></svg>Nodes</a>"
     "<a data-tab=utils href='#utils'><svg viewBox='0 0 24 24'><path d='M14 6a4 4 0 0 0 5 5l-8 8a2 2 0 0 1-3-3z'/>"
-    "</svg>Utilities</a>";
+    "</svg>Utilities</a>"
+    "<a data-tab=about href='#about'><svg viewBox='0 0 24 24'><circle cx='12' cy='12' r='9'/>"
+    "<path d='M12 11v6M12 7v.5'/></svg>About</a>";
 
 static void appendHeader(String &out, const char *nodeName) {
     out += "<header class=app-hd><span class=nm>";
@@ -626,6 +633,42 @@ static const char kOtherTabs[] =
     "<button type=button class=btn-danger id=reboot-go>Restart</button><p class=note id=reboot-status></p></div>"
     "</div>";
 
+// The About page: who made this and where to find more, with the same two QR
+// codes the device shows, as inline SVG so they work on the device's own
+// hotspot with no internet.
+static void appendAboutQr(String &out, const AboutQrCode &q) {
+    out += "<figure style='margin:0;text-align:center'><a href='";
+    out += q.url;
+    out += "' target=_blank rel=noopener style='display:block;width:180px;max-width:42vw;margin:auto'>";
+    const size_t cap = 256 + (size_t)q.size * q.size * 16;
+    char *svg = (char *)malloc(cap);
+    if (svg && aboutQrSvg(q, svg, cap)) out += svg;
+    free(svg);
+    out += "</a><figcaption class=note><a href='";
+    out += q.url;
+    out += "' target=_blank rel=noopener>";
+    out += q.url;
+    out += "</a></figcaption></figure>";
+}
+
+static void appendAboutTab(String &out) {
+    char madeBy[96];
+    snprintf(madeBy, sizeof madeBy, kAboutMadeBy, kAboutAuthor);
+    out += "<div class=tab-panel id=tab-about><div class=page-head><h2>About</h2></div>"
+           "<div class=tool-card><h3>";
+    out += kAboutName;
+    out += "</h3><p class=note>Version ";
+    out += APP_VERSION;
+    out += "</p><p>";
+    appendEscaped(out, madeBy);
+    out += "</p><p>";
+    out += kAboutBio;
+    out += "</p></div><div style='display:flex;flex-wrap:wrap;gap:24px;justify-content:center'>";
+    appendAboutQr(out, kAboutQrSite);
+    appendAboutQr(out, kAboutQrGithub);
+    out += "</div></div>";
+}
+
 static void sendPage(const char *message, bool isError) {
     char buf[96];
     String page;
@@ -640,6 +683,7 @@ static void sendPage(const char *message, bool isError) {
             "<a data-tab=config href='#config' class=active>Config</a><div id=rail-secs></div>"
             "<a data-tab=live href='#live'>Live</a><a data-tab=chat href='#chat'>Chat</a>"
             "<a data-tab=map href='#map'>Nodes</a><a data-tab=utils href='#utils'>Utilities</a>"
+            "<a data-tab=about href='#about'>About</a>"
             "</nav><main class=app-main>";
     page += "<p class=notice-err id=gone hidden>This browser is no longer allowed. Reload the page "
             "to ask the device.</p>";
@@ -658,6 +702,7 @@ static void sendPage(const char *message, bool isError) {
     appendConfigForm(page);
     page += "</div>";
     page += kOtherTabs;
+    appendAboutTab(page);
     page += "</main></div><nav class=tabbar aria-label=Pages>";
     page += kTabIcons;
     page += "</nav><div class=scrim id=scrim></div><div class=sheet id=sheet-secs></div>"

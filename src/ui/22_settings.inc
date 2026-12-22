@@ -297,7 +297,10 @@ enum SetRowId : int8_t {
     SET_REPEAT,
     SET_PATH_HASH,
     SET_SCOPE,
+    SET_ABOUT,
 };
+
+static void openAboutModal();
 
 struct SetRowSpec {
     SetRowId id;
@@ -363,6 +366,7 @@ static const SetRowSpec kSetRows[] = {
     {SET_FACTORY,     TR_NOOP("Factory reset")},
     {SET_HEADER,      TR_NOOP("Help")},
     {SET_HELP,        TR_NOOP("Keys and symbols")},
+    {SET_ABOUT,       TR_NOOP("About")},
 };
 static constexpr int kSetRowCount = (int)(sizeof(kSetRows) / sizeof(kSetRows[0]));
 
@@ -582,6 +586,9 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
         case SET_EXPORT:
         case SET_IMPORT:
             snprintf(out, cap, "%s", kSetExportPath);
+            break;
+        case SET_ABOUT:
+            snprintf(out, cap, "%s", APP_VERSION);
             break;
         default:
             break;
@@ -2059,6 +2066,7 @@ static void setActivateRow(int rowIdx) {
         case SET_IMPORT:    importSettings(); break;
         case SET_FACTORY:   openFactoryResetMenu(); break;
         case SET_HELP:      openLegendModal(); return;   // Settings is gone
+        case SET_ABOUT:     openAboutModal(); return;    // likewise
         case SET_MAN_POS:   openManualPosEditor(); break;
         case SET_AA_TYPES:  openAutoAddTypesMenu(); break;
         case SET_HEARD:     openHeardMenu(); break;
@@ -2148,6 +2156,10 @@ static void onSetRowPressed(lv_event_t *e) {
     if (kSetRows[idx].id == SET_HELP) {
         // Help closes Settings, the parent of the row this event is running on.
         lv_async_call([](void *) { openLegendModal(); }, nullptr);
+        return;
+    }
+    if (kSetRows[idx].id == SET_ABOUT) {
+        lv_async_call([](void *) { openAboutModal(); }, nullptr);
         return;
     }
     setActivateRow(idx);
@@ -2312,10 +2324,19 @@ static void serviceSettings(uint32_t now) {
 }
 
 // ── Help ─────────────────────────────────────────────────────────────────────
+// About borrows Help's screen (and so its key routing); these are its extras.
+static bool s_legendIsAbout = false;
+static uint16_t *s_aboutQrBuf[2] = {};
+
 static void closeLegendModal() {
     lvObjDeleteSafe(s_legendModal);
     s_legendModal = nullptr;
     s_legendScroll = nullptr;
+    s_legendIsAbout = false;
+    for (auto &b : s_aboutQrBuf) {
+        heap_caps_free(b);
+        b = nullptr;
+    }
 }
 
 static void legendAddText(const char *text, const lv_font_t *font, lv_color_t color) {
@@ -2329,12 +2350,15 @@ static void legendAddText(const char *text, const lv_font_t *font, lv_color_t co
 
 static void onLegendPressed(lv_event_t *e) {
     LV_UNUSED(e);
+    const bool about = s_legendIsAbout;
     closeLegendModal();
+    if (about) openCfgModal();
 }
 
-static void openLegendModal() {
+// Help's full-screen frame: header, then a body that scrolls. About uses it too.
+static bool openLegendFrame(const char *title) {
     if (s_legendModal && !lvObjAlive(s_legendModal)) closeLegendModal();
-    if (!s_rootScreen || s_legendModal) return;
+    if (!s_rootScreen || s_legendModal) return false;
     if (s_composeModal) closeComposePrompt();
     if (s_pickMenuModal) closePickMenu();
     closeChannelActionsModal();
@@ -2342,10 +2366,6 @@ static void openLegendModal() {
     closeDmModal();
     if (s_nodesModal) closeNodesModal();
     closeHomeDashboard();
-
-    const bool lightUi = (s_cfg.uiMode == UI_MODE_LIGHT);
-    const lv_color_t bodyColor = lightUi ? lv_color_hex(0x13233D) : lv_color_hex(0xD9E8FF);
-    const lv_color_t headColor = lightUi ? lv_color_hex(0xB02F62) : lv_color_hex(0xFF9DB8);
 
     s_legendModal = lv_obj_create(s_rootScreen);
     lv_obj_set_size(s_legendModal, lv_disp_get_hor_res(NULL), lv_disp_get_ver_res(NULL));
@@ -2363,7 +2383,7 @@ static void openLegendModal() {
     lv_obj_add_flag(s_legendModal, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_legendModal, onLegendPressed, LV_EVENT_CLICKED, nullptr);
 
-    buildScreenHeader(s_legendModal, TR("Help"));
+    buildScreenHeader(s_legendModal, title);
 
     // The body scrolls, not the screen, so the header stays put.
     s_legendScroll = lv_obj_create(s_legendModal);
@@ -2379,6 +2399,21 @@ static void openLegendModal() {
     lv_obj_set_style_bg_opa(s_legendScroll, LV_OPA_70, LV_PART_SCROLLBAR);
     lv_obj_set_style_pad_row(s_legendScroll, 4, 0);
     lv_obj_set_flex_flow(s_legendScroll, LV_FLEX_FLOW_COLUMN);
+    return true;
+}
+
+static lv_color_t legendBodyColor() {
+    return s_cfg.uiMode == UI_MODE_LIGHT ? lv_color_hex(0x13233D) : lv_color_hex(0xD9E8FF);
+}
+
+static lv_color_t legendHeadColor() {
+    return s_cfg.uiMode == UI_MODE_LIGHT ? lv_color_hex(0xB02F62) : lv_color_hex(0xFF9DB8);
+}
+
+static void openLegendModal() {
+    if (!openLegendFrame(TR("Help"))) return;
+    const lv_color_t bodyColor = legendBodyColor();
+    const lv_color_t headColor = legendHeadColor();
 
     const lv_font_t *font = &lv_font_montserrat_12;
     legendAddText(TR("Keys"), &lv_font_montserrat_14, headColor);
@@ -2415,6 +2450,97 @@ static void openLegendModal() {
 #endif
 }
 
+// ── About ────────────────────────────────────────────────────────────────────
+// Device-side quiet zone, in modules: the page's white canvas adds it.
+static constexpr int kAboutQrQuietDev = 2;
+
+// One QR code and its address under it. The modules come from about_qr_data.h
+// (tools/gen_about_qr.py), drawn black on white at a whole number of pixels
+// each so they stay sharp. Without memory for the canvas only the address shows.
+static void aboutAddQr(lv_obj_t *parent, int slot, const AboutQrCode &q, int scale, int colW,
+                       lv_color_t textColor) {
+    lv_obj_t *col = lv_obj_create(parent);
+    lv_obj_remove_style_all(col);
+    lv_obj_set_size(col, colW, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(col, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(col, 3, 0);
+    lv_obj_clear_flag(col, LV_OBJ_FLAG_CLICKABLE);
+
+    const int px = (q.size + 2 * kAboutQrQuietDev) * scale;
+    uint16_t *buf = (uint16_t *)setAlloc((size_t)px * px * sizeof(uint16_t));
+    if (buf) {
+        s_aboutQrBuf[slot] = buf;
+        // White and black are the same in either RGB565 byte order.
+        for (int i = 0; i < px * px; i++) buf[i] = 0xFFFF;
+        for (int my = 0; my < q.size; my++) {
+            for (int mx = 0; mx < q.size; mx++) {
+                if (!aboutQrModule(q, mx, my)) continue;
+                const int x0 = (mx + kAboutQrQuietDev) * scale, y0 = (my + kAboutQrQuietDev) * scale;
+                for (int y = y0; y < y0 + scale; y++) {
+                    for (int x = x0; x < x0 + scale; x++) buf[y * px + x] = 0x0000;
+                }
+            }
+        }
+        lv_obj_t *cv = lv_canvas_create(col);
+        lv_canvas_set_buffer(cv, buf, px, px, LV_COLOR_FORMAT_RGB565);
+    }
+
+    lv_obj_t *url = lv_label_create(col);
+    lv_obj_set_width(url, colW);
+    lv_obj_set_style_text_font(url, &lv_font_montserrat_10, 0);
+    lv_obj_set_style_text_color(url, textColor, 0);
+    lv_obj_set_style_text_align(url, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(url, LV_LABEL_LONG_WRAP);
+    lv_label_set_text(url, q.url);
+}
+
+// Read-only: who made this and where to find more. Closes back to Settings.
+static void openAboutModal() {
+    if (!openLegendFrame(TR("About"))) return;
+    s_legendIsAbout = true;
+    const lv_color_t bodyColor = legendBodyColor();
+    const lv_color_t headColor = legendHeadColor();
+
+    legendAddText(kAboutName, &lv_font_montserrat_14, headColor);
+    legendAddText(APP_VERSION, &lv_font_montserrat_12, bodyColor);
+    char madeBy[96];
+    snprintf(madeBy, sizeof madeBy, TR(kAboutMadeBy), kAboutAuthor);
+    legendAddText(madeBy, &lv_font_montserrat_12, bodyColor);
+    legendAddText(TR(kAboutBio), &lv_font_montserrat_12, bodyColor);
+
+    // The scroll body's width: the screen less the frame's padding and the
+    // scrollbar gutter (openLegendFrame()).
+    const int bodyW = (int)lv_disp_get_hor_res(NULL) - 2 * 4 - 6;
+    const int mods = (kAboutQrSite.size > kAboutQrGithub.size ? kAboutQrSite.size
+                                                              : kAboutQrGithub.size) +
+                     2 * kAboutQrQuietDev;
+    auto scaleFor = [&](int w) {
+        const int sc = w / mods;
+        return sc < 1 ? 1 : (sc > 4 ? 4 : sc);
+    };
+    const int halfW = (bodyW - 8) / 2;
+    const bool side = aboutQrSideBySide(bodyW, mods * scaleFor(halfW));
+    const int colW = side ? halfW : bodyW;
+    const int scale = scaleFor(colW);
+
+    lv_obj_t *row = lv_obj_create(s_legendScroll);
+    lv_obj_remove_style_all(row);
+    lv_obj_set_size(row, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(row, side ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_START,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_top(row, 4, 0);
+    lv_obj_set_style_pad_column(row, 8, 0);
+    lv_obj_set_style_pad_row(row, 8, 0);
+    lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
+    aboutAddQr(row, 0, kAboutQrSite, scale, colW, bodyColor);
+    aboutAddQr(row, 1, kAboutQrGithub, scale, colW, bodyColor);
+#if UI_TOUCH_NAV_BAR
+    appendHeltecBottomNav(s_legendModal, HELTEC_NAV_LEGEND);
+#endif
+}
+
 // Up/down scroll Help; any other key closes it.
 static bool handleLegendKey(int k) {
     if (!s_legendModal) return false;
@@ -2424,7 +2550,9 @@ static bool handleLegendKey(int k) {
         if (s_legendScroll) lv_obj_scroll_by_bounded(s_legendScroll, 0, dy, LV_ANIM_OFF);
         return true;
     }
+    const bool about = s_legendIsAbout;
     closeLegendModal();
     if (k == 'h' || k == 'H') openHomeDashboard();
+    else if (about) openCfgModal();   // back to Settings, About still selected
     return true;
 }
