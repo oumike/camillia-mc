@@ -206,12 +206,54 @@ static bool handleChannelDropdownKey(char k, bool navFromJk) {
     return false;
 }
 
+#if defined(DEVICE_TDECK_PRO)
+// Settles a pending Space press (s_spaceHoldPending). Returns ' ' when the press
+// was a tap that should now act as an ordinary Space, KEY_NONE otherwise.
+// Held Space is the Pro's screen-off/wake gesture, as BOOT is (camillia-mt).
+static char serviceTdeckProSpaceHold() {
+    if (!s_spaceHoldPending) return KEY_NONE;
+    // Nothing is popped while the press is pending, so keys typed behind it
+    // keep their order; the controller is still drained so the release lands.
+    keyboardServiceDuringBlockingWork();
+    if (keyboardHeldKey() != ' ') {
+        s_spaceHoldPending = false;
+        // A tap on the sleep screen does nothing, as a tap of any key there.
+        return s_spaceHoldAsleep ? KEY_NONE : ' ';
+    }
+    if (keyboardHeldMs() < kScreenSleepHoldMs) return KEY_NONE;
+    const uint32_t nowMs = millis();
+    if (s_spaceHoldAsleep) {
+        // Refused inside the post-sleep guard; kept pending so a Space still
+        // held takes effect when the guard ends, as BOOT's hold does.
+        if (!tryWakeScreenFromInput(nowMs)) return KEY_NONE;
+        Serial.println("[screen] Space hold, woke panel");
+    } else {
+        s_lastActivityMs = nowMs;
+        requestScreenOff("Space hold");
+    }
+    s_spaceHoldPending = false;
+    return KEY_NONE;
+}
+#endif
+
 static void pumpKeyboardInput() {
+#if defined(DEVICE_TDECK_PRO)
+    char spaceReplay = serviceTdeckProSpaceHold();
+    if (s_spaceHoldPending) return;
+#endif
     for (int i = 0; i < 8; i++) {
         // Prioritize keyboard keys (especially Enter) before trackball deltas
         // to avoid one-off selection shifts during activation.
         char k = KEY_NONE;
         bool fromVnc = false;
+#if defined(DEVICE_TDECK_PRO)
+        bool spaceReplayed = false;
+        if (!fromVnc && spaceReplay != KEY_NONE) {
+            k = spaceReplay;
+            spaceReplay = KEY_NONE;
+            spaceReplayed = true;
+        } else
+#endif
         if (!fromVnc) k = s_keyboard.readKey();
         bool fromTrackball = false;
         const char *src = fromVnc ? "vnc" : "key";
@@ -268,6 +310,14 @@ static void pumpKeyboardInput() {
             // just don't wake it. KEY_ROLLER is the trackball click and arrives
             // via readTrackball(), so it is unaffected by this.
             if (!fromTrackball && !fromVnc) {
+#if defined(DEVICE_TDECK_PRO)
+                // Space is the one key that can wake, and only held.
+                if (k == ' ' && keyboardHeldKey() == ' ') {
+                    s_spaceHoldPending = true;
+                    s_spaceHoldAsleep = true;
+                    return;
+                }
+#endif
                 continue;
             }
 #endif
@@ -295,6 +345,12 @@ static void pumpKeyboardInput() {
             openKeyboardHomeShortcut();
             continue;
         }
+#if defined(DEVICE_TDECK_PRO)
+        if (k == KEY_TOGGLE_KB_BACKLIGHT) {   // Alt+B
+            toggleTdeckProKeyboardBacklight();
+            continue;
+        }
+#endif
 
         // Ahead of every modal's own key handling, which is what makes these
         // work from anywhere: a filter that swallows letters, a picker, or a
@@ -315,6 +371,17 @@ static void pumpKeyboardInput() {
         // frequency, Wi-Fi password) is s_setTextBackdrop.
         const bool typingContext = (s_composeModal && !s_emojiPickerModal) || s_chanTextModal
                                    || s_setTextBackdrop;
+#if defined(DEVICE_TDECK_PRO)
+        // Held Space puts the panel to sleep (serviceTdeckProSpaceHold). Outside
+        // text entry the press waits for tap or hold before doing anything; a
+        // key already released by now is a tap and goes straight through.
+        if (k == ' ' && !typingContext && !fromVnc && !spaceReplayed
+            && keyboardHeldKey() == ' ') {
+            s_spaceHoldPending = true;
+            s_spaceHoldAsleep = false;
+            return;
+        }
+#endif
         // The glance carousel, on every board at once. KEY_PREV_CHAN and
         // KEY_NEXT_CHAN are what the T-Deck trackball's horizontal, the M9 and
         // Mesh Deck d-pads and the Cardputer's arrows already arrive as, so one

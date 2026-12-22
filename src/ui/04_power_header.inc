@@ -7,11 +7,26 @@ static inline bool kbLightIdleDark() {
     return s_kbLightIdleDark;
 }
 
+#if defined(DEVICE_TDECK_PRO)
+// Alt+B's lit-or-dark switch, read from the persisted setting so a keyboard
+// turned dark stays dark across reboots.
+static inline bool tdeckProKeyboardBacklightEnabled() {
+    return s_cfg.kbBacklightEnabled;
+}
+#endif
+
 // Drives the light exactly as asked. Callers that mean "the resting state" go
 // through setPagerKeyboardBacklight() below, which applies the idle timeout;
 // only the notification blink comes here directly.
 static void kbLightDrive(bool on) {
+#if defined(DEVICE_TDECK_PRO) && defined(KB_BL) && (KB_BL >= 0)
+    // Alt+B decides lit or dark; the Keyboard Light setting decides how bright
+    // "lit" is. The pin is LEDC's from keyboard begin(), so no digitalWrite().
+    keyboardSetKeypadBacklight(on ? cfgCoerceKbBacklightLevel((int)s_cfg.kbBacklightLevel)
+                                  : 0);
+#else
     LV_UNUSED(on);
+#endif
 }
 
 static void setPagerKeyboardBacklight(bool on) {
@@ -21,7 +36,13 @@ static void setPagerKeyboardBacklight(bool on) {
 // Pushes the stored level at the keypad: where it rests, unless the idle
 // timeout has it dark.
 static void applyKbBacklightSetting() {
+#if defined(DEVICE_TDECK_PRO)
+    // Through Alt+B's gate, so a level change never lights a keyboard the user
+    // turned off.
+    setPagerKeyboardBacklight(tdeckProKeyboardBacklightEnabled());
+#else
     keyboardSetKeypadBacklight(kbLightIdleDark() ? 0 : s_cfg.kbBacklightLevel);
+#endif
 }
 
 // ── CPU frequency scaling ────────────────────────────────────────────────────
@@ -268,7 +289,10 @@ static void probeTouchController() {
 // and the light-sleep wake path read. On boards where a tap must wake the
 // display this would silently break it, so it is gated on the same policy flag.
 static void setTouchSleep(bool asleep) {
-#if HAS_TOUCH && !SCREEN_WAKE_FROM_TOUCH
+#if HAS_TOUCH && !SCREEN_WAKE_FROM_TOUCH && defined(DEVICE_TDECK_PRO)
+    // The CST328/CST3530 is not a LovyanGFX touch; it is left running.
+    (void)asleep;
+#elif HAS_TOUCH && !SCREEN_WAKE_FROM_TOUCH
     lgfx::ITouch *t = displayDev().touch();
     if (!t) return;
     // Deliberately do NOT issue the GT911 deep-sleep (0x8040=0x05) here. The

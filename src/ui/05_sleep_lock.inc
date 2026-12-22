@@ -243,6 +243,12 @@ static GlancePalette glancePalette(bool themed) {
     const GlancePalette fixed = { sleepOverlayBg(), sleepOverlayInk(),
                                   sleepOverlayNodeInk(), sleepOverlayClockInk(),
                                   glanceStatusInk() };
+#if defined(DEVICE_TDECK_PRO)
+    // The 1-bit panel thresholds every colour to black or white, so a themed
+    // palette would come out as a coin toss per glyph.
+    LV_UNUSED(themed);
+    return fixed;
+#endif
     if (!themed) return fixed;
 
     GlancePalette p = fixed;
@@ -722,6 +728,7 @@ static void updateTdeckProSleepClock() {
 // passes true — it is an opaque, full-panel overlay, and nothing it covers is
 // showing anything.
 
+#if !defined(HAS_EINK)
 // A small camellia: five pink petals round a gold centre, d units across, its
 // top-left corner at (x, y) from the parent's top-middle.
 static void glanceAddCamellia(lv_obj_t *parent, int d, int x, int y) {
@@ -754,6 +761,7 @@ static void glanceAddCamellia(lv_obj_t *parent, int d, int x, int y) {
     }
     dot((d * 34) / 100, c, c, 0xF6C343);
 }
+#endif
 
 static void buildGlanceHeader(lv_obj_t *parent, GlanceHeader &w,
                               bool withStatusIcons, bool themed) {
@@ -772,6 +780,7 @@ static void buildGlanceHeader(lv_obj_t *parent, GlanceHeader &w,
     lv_obj_set_style_text_align(w.title, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text(w.title, TR("Camillia"));
     lv_obj_align(w.title, LV_ALIGN_TOP_MID, 0, kTdeckProTitleTop);
+#if !defined(HAS_EINK)
     // A flower either side of the wordmark, for a little colour. Placed from
     // the measured word, so a translated title keeps them beside it.
     {
@@ -786,6 +795,7 @@ static void buildGlanceHeader(lv_obj_t *parent, GlanceHeader &w,
         glanceAddCamellia(parent, d, -offset, y);
         glanceAddCamellia(parent, d, offset, y);
     }
+#endif
 
     // A rule under the wordmark, separating "which device is this" from
     // everything the screen is actually reporting.
@@ -811,9 +821,15 @@ static void buildGlanceHeader(lv_obj_t *parent, GlanceHeader &w,
         lv_obj_set_style_radius(sleepRule, 0, 0);
         lv_obj_set_style_pad_all(sleepRule, 0, 0);
         lv_obj_set_style_bg_color(sleepRule, pal.ink, 0);
+#if defined(DEVICE_TDECK_PRO)
+        // Full strength on the 1-bit e-paper, where partial opacity thresholds
+        // to solid or to nothing.
+        lv_obj_set_style_bg_opa(sleepRule, LV_OPA_COVER, 0);
+#else
         // Dimmer than the type it separates — a divider should organise the
         // screen, not compete with it for attention.
         lv_obj_set_style_bg_opa(sleepRule, LV_OPA_40, 0);
+#endif
         lv_obj_align(sleepRule, LV_ALIGN_TOP_MID, 0, ruleY);
     }
 
@@ -1020,6 +1036,12 @@ static void showTdeckProSleepClock() {
     lv_obj_move_foreground(s_tdeckProSleepOverlay);
     lv_obj_invalidate(s_tdeckProSleepOverlay);
     lv_refr_now(s_lvDisplay);
+#if defined(DEVICE_TDECK_PRO)
+    // E-paper only. The panel is about to be put to sleep with this image on
+    // it, so the image has to be pushed now.
+    lcd.requestRefresh(true);
+    lcd.serviceRefresh(true);
+#endif
 }
 
 static void hideTdeckProSleepClock() {
@@ -1059,7 +1081,12 @@ static void serviceTdeckProSleepClock() {
     // screen being up rather than the panel being out. s_lockScreenActive is
     // declared below with the rest of the lock-screen state; this runs from the
     // main loop, well after both exist.
+#if defined(DEVICE_TDECK_PRO)
+    // No lock screen on the Pro: the overlay is what the sleeping e-paper holds.
+    if (!s_screenAsleep || !s_tdeckProSleepOverlay) return;
+#else
     if (!s_lockScreenActive || !s_tdeckProSleepOverlay) return;
+#endif
 
     const uint32_t nowMs = millis();
     const uint64_t unreadNow = tdeckProSleepUnreadKey();
@@ -1078,13 +1105,25 @@ static void serviceTdeckProSleepClock() {
     // rather than the overlay: LVGL invalidates what changed and the panel is
     // lit already. Not done on the Pro, where any change at all is a full
     // e-paper refresh; there they ride the minute below like everything else.
+#if !defined(DEVICE_TDECK_PRO)
     if (glanceStatusIconsKey() != s_sleepGlance.statusKey) {
         paintGlanceStatusIcons(s_sleepGlance);
     }
+#endif
 
     const bool minuteDue = (tdeckProSleepClockMinuteKey() != s_tdeckProSleepMinuteKey);
     if (!minuteDue && !unreadDue) return;
 
+#if defined(DEVICE_TDECK_PRO)
+    // Wake the controller only for the repaint, then put it straight back.
+    lcd.wakeup(false);
+    updateTdeckProSleepClock();
+    lv_obj_invalidate(s_tdeckProSleepOverlay);
+    lv_refr_now(s_lvDisplay);
+    lcd.serviceRefresh(true);
+    lcd.sleep();
+    return;
+#endif
     // Panel is already on and LVGL is already running: mark it dirty and let
     // the normal refresh timer pick it up.
     updateTdeckProSleepClock();
@@ -1106,6 +1145,9 @@ static void sleepScreen(const char *reason) {
     // fully powered and self-refreshing an image nobody can see. It drives the
     // panel's brightness directly rather than going through
     // LGFX_Device::setBrightness(), so the cached duty survives for wakeup().
+#if defined(DEVICE_TDECK_PRO)
+    showTdeckProSleepClock();
+#endif
     displayDev().sleep();
     setTouchSleep(true);
     setPagerKeyboardBacklight(false);
@@ -1243,10 +1285,12 @@ static void serviceLockScreen(uint32_t nowMs) {
 }
 
 static void requestScreenOff(const char *reason) {
+#if !defined(DEVICE_TDECK_PRO)   // no lock screen: the e-paper sleeps with its overlay
     if (s_cfg.lockScreenEnabled) {
         enterLockScreen(reason);
         return;
     }
+#endif
     sleepScreen(reason);
 }
 
@@ -1282,17 +1326,30 @@ static uint32_t s_kbBlinkActivityAnchorMs = 0;
 static bool     s_kbBlinkDismissedByActivity = true;
 
 static bool kbBlinkRestingLit() {
+#if defined(DEVICE_TDECK_PRO)
+    return !s_screenAsleep && tdeckProKeyboardBacklightEnabled() && !kbLightIdleDark();
+#else
     return false;
+#endif
 }
 
 // Pro supports an explicit Alt+B resting state, so pulse away from that state
 // even while awake. The other boards retain their screen-off-only behavior.
 static bool kbBlinkAllowedNow() {
+#if defined(DEVICE_TDECK_PRO)
+    return true;
+#else
     return s_screenAsleep;
+#endif
 }
 
 static void kbBlinkSetLit(bool lit) {
     s_kbBlinkLit = lit;
+#if defined(DEVICE_TDECK_PRO)
+    // Raw: the lit half has to flash even while the idle timeout has the
+    // keyboard dark, and the unlit half is whatever kbBlinkRestingLit() says.
+    kbLightDrive(lit);
+#else
     // Unlit is the user's resting level, not 0. This board used to rest dark
     // with no say in it, so "off" was the only thing the dark half of a blink
     // could mean; now that the keyboard has a level of its own, a blink has to
@@ -1349,7 +1406,12 @@ static void kbBlinkNotify(bool isDm) {
 // state, and Pager leaves the pin to sleepScreen()/wakeScreen().
 static void kbBlinkRelease(bool forceDark) {
     s_kbBlinkPhasesLeft = 0;
+#if defined(DEVICE_TDECK_PRO)
+    LV_UNUSED(forceDark);
+    kbBlinkSetLit(kbBlinkRestingLit());
+#else
     if (s_kbBlinkLit || forceDark) kbBlinkSetLit(false);
+#endif
 }
 
 static void kbBlinkApplySetting() {
@@ -1363,7 +1425,13 @@ static bool kbBlinkBusy() { return s_kbBlinkPhasesLeft != 0; }
 
 static void serviceKbBlink() {
     if (!s_cfg.kbBlinkEnabled) {
+#if defined(DEVICE_TDECK_PRO)
+        if (s_kbBlinkPhasesLeft != 0 || s_kbBlinkLit != kbBlinkRestingLit()) {
+            kbBlinkApplySetting();
+        }
+#else
         if (s_kbBlinkPhasesLeft != 0 || s_kbBlinkLit) kbBlinkApplySetting();
+#endif
         return;
     }
 
@@ -1404,17 +1472,39 @@ static void serviceKbBlink() {
     s_kbBlinkPhasesLeft--;
 
     if (s_kbBlinkPhasesLeft == 0) {
+#if defined(DEVICE_TDECK_PRO)
+        kbBlinkSetLit(kbBlinkRestingLit());
+#else
         if (s_kbBlinkLit) kbBlinkSetLit(false);
+#endif
     }
 }
+
+#if defined(DEVICE_TDECK_PRO)
+// Alt+B. Saved on the toggle: this board has no clean shutdown, so anything not
+// written here is not written at all.
+static void toggleTdeckProKeyboardBacklight() {
+    s_cfg.kbBacklightEnabled = !s_cfg.kbBacklightEnabled;
+    markConfigDirty();
+    kbBlinkRelease(false);
+    Serial.printf("[kb-bl] T-Deck Pro %s\n",
+                  tdeckProKeyboardBacklightEnabled() ? "on" : "off");
+}
+#endif
 
 
 // Puts the keyboard light where it rests right now, given the screen, the
 // board's own on/off control and the idle timeout. Only ever called on a change
 // of the idle state; everything else that moves the light already does so.
 static void kbLightApplyResting() {
+#if defined(DEVICE_TDECK_PRO)
+    // Lit while awake, if Alt+B has it on; setPagerKeyboardBacklight() applies
+    // the idle timeout.
+    setPagerKeyboardBacklight(!s_screenAsleep && tdeckProKeyboardBacklightEnabled());
+#else
     // Rests at its level whether or not the screen is on; see applyKbBacklightSetting().
     keyboardSetKeypadBacklight(kbLightIdleDark() ? 0 : s_cfg.kbBacklightLevel);
+#endif
 }
 
 // Once per loop: puts the keyboard light out after kbLightTimeoutS with no
@@ -1445,6 +1535,9 @@ static void wakeScreen() {
     // run at speed.
     applyCpuMhz(kCpuMhzActive);
 
+#if defined(DEVICE_TDECK_PRO)
+    hideTdeckProSleepClock();
+#endif
 
     // SLPOUT, then straight back to a dark backlight — wakeup() restores the
     // brightness LGFX cached, which would expose the stale frame the controller
@@ -1464,7 +1557,11 @@ static void wakeScreen() {
     s_preSleepDimmed = false;
 
     s_screenAsleep = false;
+#if defined(DEVICE_TDECK_PRO)
+    kbBlinkRelease(false);   // back to the Alt+B resting state
+#else
     setPagerKeyboardBacklight(true);
+#endif
     // After the flag clears, so the conversation on screen reads as visible
     // again. This is also the T-Deck Pro's path out of its sleeping overlay.
     noteUiVisibleAgain();
