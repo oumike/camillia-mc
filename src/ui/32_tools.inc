@@ -562,7 +562,7 @@ static void openToolsModal() {
 
     struct ToolDef { const char *sym; const char *label; };
     const ToolDef defs[TOOL_COUNT] = {
-        {LV_SYMBOL_LOOP, TR("(U) Channel util")},
+        {LV_SYMBOL_LOOP, TR("(U) Chan. Utils")},
         {LV_SYMBOL_WIFI, TR("(S) Signal")},
         {LV_SYMBOL_EYE_OPEN, TR("(D) Discovery")},
     };
