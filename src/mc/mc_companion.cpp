@@ -16,7 +16,14 @@
 #include <string.h>
 
 #include <helpers/ArduinoSerialInterface.h>
+// MC_BLE_COMPANION=0 builds (the ESP32-P4 boards, whose Bluetooth is on the
+// ESP32-C6) have no NimBLE: the phone link is USB only and BLE reports off.
+#ifndef MC_BLE_COMPANION
+#define MC_BLE_COMPANION 1
+#endif
+#if MC_BLE_COMPANION
 #include <helpers/esp32/SerialBLEInterface.h>
+#endif
 
 #include "battery_util.h"
 #include "mc/mc_companion_proto.h"
@@ -49,6 +56,7 @@ uint32_t getU32(const uint8_t* p) {
 
 // The pairing PIN can change while the stack is up; NimBLE asks the server
 // callbacks only when its static passkey is 123456, so this answers then too.
+#if MC_BLE_COMPANION
 class McBleInterface : public SerialBLEInterface {
  public:
   uint32_t pin = 0;
@@ -56,6 +64,21 @@ class McBleInterface : public SerialBLEInterface {
  protected:
   uint32_t onPassKeyRequest() override { return pin; }
 };
+#else
+// Never instantiated: startBle() refuses, so ble_ stays null.
+class McBleInterface : public BaseSerialInterface {
+ public:
+  uint32_t pin = 0;
+  void begin(const char*, const char*, uint32_t) {}
+  void enable() override {}
+  void disable() override {}
+  bool isEnabled() const override { return false; }
+  bool isConnected() const override { return false; }
+  bool isWriteBusy() const override { return false; }
+  size_t writeFrame(const uint8_t*, size_t) override { return 0; }
+  size_t checkRecvFrame(uint8_t*) override { return 0; }
+};
+#endif
 
 void toMcc(const ContactInfo& c, MccContact& o) {
   memset(&o, 0, sizeof o);
@@ -156,6 +179,10 @@ void Companion::begin(McMesh& mesh) {
 }
 
 bool Companion::startBle() {
+#if !MC_BLE_COMPANION
+  Serial.println("MC: BLE companion not built for this board");
+  return false;
+#else
   if (!ble_) {
     const size_t free_int = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     const size_t block = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -184,6 +211,7 @@ bool Companion::startBle() {
   }
   ble_->enable();
   return true;
+#endif
 }
 
 bool Companion::setBle(bool on) {
@@ -221,7 +249,9 @@ bool Companion::setPin(uint32_t pin) {
   pin_ = pin;
   if (ble_) {
     ble_->pin = pin;
+#if MC_BLE_COMPANION
     NimBLEDevice::setSecurityPasskey(pin);
+#endif
   }
   return true;
 }
