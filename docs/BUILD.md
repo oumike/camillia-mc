@@ -87,6 +87,8 @@ request runs [`.github/workflows/build.yml`](../.github/workflows/build.yml):
 - **Host tests:** `pio test -e native`.
 - **Build:** `python3 tools/i18n_audit.py`, then `pio run` for every env in
   `RELEASE_ENVS`, then the flash headroom check (fails under 64 KB free).
+- **CardputerZero .deb:** `linux/build.sh --deb` on an arm64 runner (see
+  [M5Stack CardputerZero](#m5stack-cardputerzero-linux)).
 
 ## Releasing
 
@@ -141,3 +143,62 @@ image (`partitions_16mb_fs.csv`) updates over the air.
   `src/lv_conf.h` by path so ours wins.
 - Screen-off light-sleep naps are disabled while the radio runs, so no packet
   is missed; idle current is somewhat higher than camillia-mt's.
+
+### M5Stack CardputerZero (Linux)
+
+The CardputerZero runs Debian on a Raspberry Pi CM0, so it gets a Linux program
+rather than a PlatformIO env, ported from camillia-mt's `linux/`.
+`linux/CMakeLists.txt` builds the shared firmware (`src/main_lvgl.cpp`, the
+sources `[env:tdeck]`'s `build_src_filter` lists, and meshcomod at the commit
+`platformio.ini` pins) for Linux as `DEVICE_CARDPUTER_ZERO`, over stand-ins for
+the Arduino and ESP-IDF APIs in `linux/app/`. meshcomod runs inside the app and
+drives the Cap LoRa-1262's SX1262 through camillia-mt's spidev/GPIO HAL
+(`linux/hal/`), wired in by the Linux arm of `src/mc/mc_target.cpp`. The phone
+companion (BLE/USB) is off on this board.
+
+It makes two programs:
+
+- `camillia-mc`, full-screen on the Zero's LCD, started from its launcher
+  (APPLaunch) and driven from the keypad;
+- `camillia-mc-desktop`, the same 320x170 interface in an SDL window at 2x on
+  the Pi desktop, keyboard-driven, from the desktop menu's Radio submenu.
+
+**Build** (Docker, any host that can run `linux/arm64` containers; native on
+Apple Silicon): `linux/build.sh`. It builds a Debian 13 image, fetches the
+library versions `platformio.ini` pins (configure fails if they drift) and
+writes `linux/build/camillia-mc` and `camillia-mc-desktop`.
+
+**Package:** `linux/build.sh --deb` also writes
+`dist/camillia-mc-cardputer-zero-<VERSION>_arm64.deb` (CPack). It installs
+under `/usr/share/APPLaunch` and `/usr/share/camillia-mc`, and every file
+carries the `camillia-mc` name, so it installs beside camillia-mt's `camillia`
+package. Both use the Cap LoRa-1262, so run only one at a time; the radio's
+GPIO lines are claimed at start, so the second one reports the radio as failed.
+Install it on the Zero with
+`sudo apt install ./camillia-mc-cardputer-zero-<VERSION>_arm64.deb`, or copy
+`linux/install/` and the two binaries over and run `sudo ./install.sh`
+(`--remove` undoes it and keeps the data). The user who starts the app needs
+the `spi`, `gpio`, `i2c`, `dialout`, `video` and `input` groups. The package
+version is `VERSION` without its `v`. `release.yml` builds it on an arm64
+runner and attaches it to each release; `build.yml` builds it on every PR.
+
+**App Store:** the listing is `linux/packaging/app-builder.json` (package
+`camillia-mc`, "Camillia for Meshcore", share code `CMMC`), with its icon and
+320x170 screenshots under `linux/packaging/store/`. Publishing uses M5Stack's
+`czdev` from [AppBuilder](https://github.com/CardputerZero/AppBuilder).
+`release.yml`'s `app-store` job does it after every stable release: it signs in
+with the `store` environment's `CZDEV_CREDENTIALS` secret (the maintainer's
+`~/.czdev/credentials`, restricted to `main`), syncs the maintainer's
+`packages` fork and runs `czdev publish` on the release's .deb. If that token
+is revoked, run `czdev login` and update the secret with
+`gh secret set CZDEV_CREDENTIALS --env store < ~/.czdev/credentials`. To
+publish by hand, as a fallback only, from `linux/packaging/` run `czdev login`
+once, then `czdev publish --deb <path to the release .deb>`. It checks the
+package and the listing against the store's policy, uploads the .deb and opens
+a pull request on `CardputerZero/packages`. The first release of a package also
+needs a video of the app running on the device posted on that pull request.
+
+**Data** lives in `~/.config/camillia-mc` (or `$CAMILLIA_MC_HOME`): `nvs/`
+holds what Preferences keeps in NVS on other boards (namespaces `cmc` and
+`cmc_id`), `fs/cmc/` what they keep under `/cmc/` on LittleFS (identity,
+contacts, channels, history), and `app.log` the last run's log.
