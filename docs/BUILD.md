@@ -66,6 +66,8 @@ its LittleFS partition, with a copy in NVS. Settings export (Settings → Export
 can include the private key if you ask for it, so you can move the identity to
 another device.
 
+For using the firmware once it is installed, see [USE.md](USE.md).
+
 ## Unit tests
 
 Logic that does not need the hardware (message history and ACK states, channel

@@ -1,0 +1,796 @@
+# Using Camillia for MeshCore
+
+This guide covers day-to-day use of Camillia for MeshCore on the LilyGo T-Deck
+Plus: installing it, finding your way around, chatting on channels and in
+direct messages, working with contacts, repeaters and room servers, and every
+setting. For building from source, see [BUILD.md](BUILD.md). For board wiring,
+see [HARDWARE.md](HARDWARE.md).
+
+Camillia for MeshCore speaks stock MeshCore. It talks to other MeshCore
+handhelds, repeaters and room servers, and the MeshCore phone app can use it as
+a companion radio. It does not talk to Meshtastic nodes; that is a different
+firmware, [Camillia for Meshtastic](https://github.com/oumike/camillia-mt).
+
+## Contents
+
+- [Installing](#installing)
+- [First boot and your identity](#first-boot-and-your-identity)
+- [Controls](#controls)
+- [Home](#home)
+- [Chat and channels](#chat-and-channels)
+- [Writing a message](#writing-a-message)
+- [Message marks and repeats heard](#message-marks-and-repeats-heard)
+- [Direct messages](#direct-messages)
+- [Contacts](#contacts)
+- [Maps and location](#maps-and-location)
+- [Repeaters and room servers](#repeaters-and-room-servers)
+- [Tools](#tools)
+- [Settings](#settings)
+- [Web config](#web-config)
+- [Using the MeshCore phone app](#using-the-meshcore-phone-app)
+- [Exporting and importing settings](#exporting-and-importing-settings)
+- [Factory reset](#factory-reset)
+- [Help and system stats](#help-and-system-stats)
+- [Troubleshooting](#troubleshooting)
+
+## Installing
+
+Each release publishes, per board:
+
+| File | What it is for |
+| --- | --- |
+| `camillia-mc-tdeck-v<version>.bin` | Full (merged) image, written at address 0x0. Use it with the web flasher, bmorcelli's Launcher or `flash.sh`. |
+| `camillia-mc-tdeck-v<version>-ota.bin` and `.sig` | Signed app image that the device downloads itself for over-the-air updates. You don't need to handle these. |
+| `flash.sh` | USB flashing helper. |
+
+Installing Camillia for MeshCore replaces whatever firmware was on the device,
+including Camillia for Meshtastic. Going back means reflashing that one.
+
+### Web flasher
+
+Open [camillia.sumat.org/mc/](https://camillia.sumat.org/mc/) in a desktop
+browser that supports Web Serial (Chrome or Edge), connect the T-Deck Plus over
+USB, and follow the page.
+
+### bmorcelli's Launcher
+
+Copy the full image, `camillia-mc-tdeck-v<version>.bin` (not the `-ota.bin`), to
+the SD card and install it from Launcher. A firmware installed by Launcher
+cannot update itself over the air, because the other app slot belongs to
+Launcher. Install new versions through Launcher the same way.
+
+### flash.sh over USB
+
+With `esptool.py` installed and the full image in the same directory:
+
+```
+./flash.sh camillia-mc-tdeck-v<version>.bin [port]
+./flash.sh tdeck [port]          # picks camillia-mc-tdeck-v*.bin from this directory
+```
+
+The default port is `/dev/ttyUSB0`; on macOS use `/dev/cu.usbmodem*`. A plain
+flash keeps your settings and node identity. `--erase` (`-E`) wipes the whole
+chip first, which gives the device a new identity; other nodes then no longer
+recognize it. Use erase only when you mean to start over.
+
+### Over-the-air updates
+
+A device installed from the full image (web flasher or `flash.sh`) can update
+itself from **Settings → Firmware Update**. It needs a Wi-Fi network connection.
+See [Firmware Update](#firmware-update) for the rows. Every downloaded image is
+checked against a signing key built into the firmware before it is installed,
+and the device refuses an image older than the one it runs.
+
+### Building it yourself
+
+See [BUILD.md](BUILD.md).
+
+## First boot and your identity
+
+On first boot the device creates a new MeshCore identity (a public/private key
+pair). It stores it on its own flash file system, with a second copy kept in
+case the first is lost. Flashing a new version keeps it; only an erase flash or
+a [factory reset](#factory-reset) replaces it.
+
+- **Node name:** defaults to the first four bytes of your public key as eight
+  hex characters, for example `3FA8C210`. Change it in **Settings → Node name**.
+- **Channels:** you start with one channel, **Public**, the standard MeshCore
+  public channel.
+- **Radio:** the default is 869.618 MHz, 62.5 kHz bandwidth, spreading factor 8,
+  coding rate 4/5, 22 dBm. No preset matches this exactly, so **Preset** reads
+  **Custom**. Set the radio to match your local mesh before anything else (see
+  [Radio & Identity](#radio--identity)).
+
+Other nodes learn about you from your *adverts*. Send one from Home, from
+Channel Actions (**A**) or from **Settings → Send advert** once your radio is set.
+
+## Controls
+
+You can drive everything from the keyboard and trackball. The touch screen
+works too: tap rows and buttons, and use the nav bar at the bottom.
+
+### Keyboard and trackball
+
+- **Trackball roll:** moves the selection (up, down, left, right).
+- **Trackball click:** same as Enter.
+- **Enter:** opens, picks or confirms.
+- **Backspace** (shown on screen as **Bksp**): goes back or closes. **Esc** also
+  works where your keyboard sends it.
+- **j / k:** move down / up, like the trackball, in lists that use them.
+
+### Global shortcuts
+
+These work from the main screens (not while you are typing in a text box):
+
+| Key | Opens |
+| --- | --- |
+| **H** | Home |
+| **C** | Chat (on the chat screen, opens the channel list) |
+| **D** | Direct messages |
+| **N** | Contacts |
+| **A** | Channel Actions |
+| **L** | Tools |
+| **F** | Settings |
+| **P** | Help |
+| **Space** | Write a message in the current channel (on the chat screen) |
+| **E** | Emoji picker, sending one emoji to the current channel (on the chat screen) |
+
+**Alt** chords do the same from anywhere, including from inside other screens:
+**Alt+H** Home, **Alt+C** Chat, **Alt+D** Direct messages, **Alt+N** Contacts,
+**Alt+L** Tools, **Alt+F** Settings, **Alt+P** Help, and **Alt+Backspace** Back.
+Alt chords need T-Deck keyboard firmware that reports raw key presses; with the
+stock keyboard firmware, use the plain letters.
+
+### Touch and the nav bar
+
+The bar along the bottom has, left to right: **Home**, **Chat**, **Direct
+messages**, **Contacts**, **Tools**, **Settings** and **?** (Help). It also shows
+small status icons for GPS, Wi-Fi and new direct messages.
+
+On the chat screen, swipe in from the left edge to open the channel list, and
+swipe left to close it. Tap a message to select it.
+
+### On the Wio Tracker L2
+
+The Wio Tracker L2 has no keyboard, so everything is done by touch. Support for
+this board is new and has not yet been tested on the hardware.
+
+- **Typing:** an on-screen keyboard opens whenever there is text to enter:
+  writing a message, a channel name or key, or a text setting.
+- **Getting around:** use the nav bar at the bottom. Screens that take letter
+  keys on the T-Deck have buttons for them on the Wio, under the title (for
+  example **Map** and **GPS** on Contacts, and **Command**, **Status**,
+  **Neighbours** and **Log in** on the repeater screen). Menus and the map
+  close with the **X** in their top-right corner.
+- **Wake button:** touch does not wake the screen. Tap the Wake button to turn
+  the screen off, or, when it is dark, to show the lock screen. Hold it to wake
+  the screen or unlock it.
+
+### Screen timeout and the lock screen
+
+After the screen timeout (**Settings → Screen timeout**, default 30 s) the
+backlight dims, then the lock screen appears. It shows the clock, date and
+battery, plus previews of up to six unread messages. After five more minutes
+the panel turns off.
+
+- **Wake the screen** or leave the lock screen with a **trackball click**. Keys,
+  rolling the trackball and touch do not wake it. The waking click does nothing
+  else, so it can't send or open anything by accident.
+- **Turn the screen off now:** hold the trackball click for 2 seconds.
+
+The radio keeps receiving while the screen is off.
+
+## Home
+
+Home is the dashboard. The top shows the clock, date, battery and your node
+name. Below are three cards:
+
+| Card | Shows | Enter or tap |
+| --- | --- | --- |
+| **Messages** | Unread count (**unread**) or **No new messages** | Opens the chat |
+| **Contacts** | How many contacts you know (**known**) | Opens Contacts |
+| **Advert** | When you last advertised (**just now**, **5m ago**, ...) | Sends a zero-hop advert |
+
+On the **Advert** card, **F** or a long press sends a *flood* advert instead
+(the card hints **Hold: flood**). After sending, the card shows **Zero-hop**,
+**Flood** or **Failed**.
+
+- A **zero-hop** advert reaches only nodes in direct radio range.
+- A **flood** advert is passed on by repeaters to the whole mesh.
+
+With no card selected, **Down** or **Right** selects **Messages** and **Left**
+selects **Advert**.
+
+## Chat and channels
+
+The chat screen shows one channel at a time, with the channel name in the
+header. Messages from others read `HH:MM [Name] text`; yours read
+`HH:MM <me> text`. Dividers such as "June 24th 2026" separate days. A channel
+with unread messages pulses in the channel list.
+
+**Switching channels:** press **C** on the chat screen, tap the channel name in
+the header, or swipe in from the left edge. Move with the trackball and press
+Enter.
+
+**Moving through messages:** roll the trackball up or down (or **j**/**k**) to
+put a cursor on a message and move it. **Backspace** removes the cursor.
+
+**Replying:** with someone else's message selected, press **Enter** or
+**Space** (or tap the selected message again). The reply opens with
+`@[name] ` already filled in.
+
+If you have no channels, the chat says **No channels. Press A to add one.**
+
+### Channel Actions
+
+Press **A** for **Channel Actions**:
+
+- **(E)dit channel:** edit the channel you are reading.
+- **(M)anage channels:** the list of all channel slots.
+- **(S)end advert:** **(Z)ero-hop** or **(F)lood**. You see **Zero-hop advert
+  sent.**, **Flood advert sent.** or **Advert could not be sent.**
+
+### Adding and editing channels
+
+**(M)anage channels** shows ten slots, empty ones as `N  (empty)`. Pick a slot
+with the trackball and press Enter to edit it. The same list is in **Settings →
+Channels**.
+
+The channel editor has these rows:
+
+| Row | What it does |
+| --- | --- |
+| **Name** | The channel name. |
+| **Type** | Cycles **Public**, **Hashtag**, **Private**. |
+| **Key** | Shows **default** for Public, **from name** for Hashtag, or **AES-128**/**AES-256** for Private. On a Private channel, Enter lets you type or paste a key. |
+| **Generate key** | Private only: makes a new random 128-bit key. |
+| **Save** | Saves the channel. |
+| **Delete** | Deletes the channel. |
+
+The three types:
+
+- **Public:** the standard MeshCore public channel, with the well-known key that
+  every MeshCore device uses.
+- **Hashtag:** a named channel like `#local`, whose key is made from its name.
+  Anyone who joins the same hashtag name hears it. Picking Hashtag puts `#` in
+  front of the name for you.
+- **Private:** a channel with its own secret key. Everyone on it needs the same
+  name and key. Type the key as base64 of 16 or 32 bytes. The T-Deck keyboard has
+  no `=` key, so the key editor has an on-screen **=** button for base64
+  padding.
+
+To join an existing private channel, create it with the same name and paste
+in its key. To start one, use **Generate key**, then share the key (shown on the
+**Key** row's editor) with the others.
+
+Notes:
+
+- Saving a channel that changed clears that slot's message history.
+- The last channel can't be deleted (**The last channel cannot be deleted.**).
+- Errors you may see: **A hashtag channel needs a name.**, **A private channel
+  needs a name.**, **The key must be 16 or 32 bytes.**, **The name is too
+  long.**
+
+## Writing a message
+
+Press **Space** on the chat screen (or reply to a message) to open the
+compose box. Its title says **New Message**, **Reply**, **Command** or **Room
+post**, followed by where it goes.
+
+| Key | Effect |
+| --- | --- |
+| **Enter** | Sends. |
+| **Backspace** | Deletes a character. On an empty box, cancels. |
+| **Esc** | Closes. |
+| **Alt+Backspace** | Clears the draft and closes. |
+| **Trackball** | Moves the text cursor. |
+
+A counter shows how many bytes are left (**N left**). Channel messages are sent
+as `name: text`, so a longer node name leaves less room. Text beyond the limit
+is cut at a whole character.
+
+If sending fails you see **Send failed. Enter=Retry**. Your text is kept, so
+press Enter to try again.
+
+### Emoji
+
+- In the compose box, tap the **😀** button to open the emoji tray. The emoji
+  you pick is inserted at the cursor. The button isn't shown when you write a
+  repeater command.
+- On the chat screen, **E** opens the tray in send mode: the emoji you pick is
+  sent on its own.
+
+In the tray, move with the trackball and press Enter; Backspace closes it.
+
+## Message marks and repeats heard
+
+Each message you send carries a mark:
+
+| Mark | Meaning |
+| --- | --- |
+| `...` | Waiting for an acknowledgement |
+| `[A]` | Delivered: the other node acknowledged it |
+| `!` | Not acknowledged after every retry |
+
+Channel messages are not acknowledged, so they get no mark.
+
+After the mark, **↻N** counts the repeaters heard passing your message on.
+For channel posts this is the best sign that your message got out. Select one
+of your own messages and press Enter (or tap it again) to open **Repeats
+heard**. It lists them as **Repeaters heard: N** with their names, or says **No
+repeater has been heard passing this on yet.**
+
+## Direct messages
+
+Press **D** for **Direct Messages**. The left pane, **Conversations**, lists
+your threads; the right pane, **Messages**, shows the selected one.
+
+| Key | Effect |
+| --- | --- |
+| **Up/Down** | Pick a conversation |
+| **Enter** or **Right** | Move into the thread; Up/Down then scroll it |
+| **Left** or **Backspace** | Back to the conversation list |
+| **Space** | Write to the selected contact |
+| **N** | Contacts |
+
+To start a new conversation, open **Contacts** (**N**), pick someone and press
+**D**. A thread with a node that is no longer a contact is marked **(not a
+contact)**. To write to it again, wait until its next advert adds it back.
+
+Your own direct messages show the same marks and **↻N** as channel posts.
+Once the thread is focused, select one of your messages to see which
+repeaters were heard.
+
+## Contacts
+
+Press **N** for **Contacts (N)**. Favourites come first, marked `* `, then the
+rest by when they were last heard. Each row shows an icon for the node type
+(chat, repeater, room server or sensor), its route (**flood**, **direct** or
+**N hops**) and when it was last heard (**now**, **5m**, **2h**, **3d**).
+
+New nodes are added automatically when they advert, as set in
+[Settings → Contacts](#contacts-1). The device holds up to 350 contacts.
+
+| Key | Effect |
+| --- | --- |
+| **Enter** | Info screen for the selected contact |
+| **D** or **Space** | Direct message (command line for a repeater, posts for a room) |
+| **P** | Show path |
+| **R** | Reset path |
+| **F** | Favourite / unfavourite |
+| **L** | Locate on the map |
+| **T** | Telemetry sharing |
+| **X** | Delete |
+| **I** | Log in (repeaters and room servers) |
+| **S** | Repeaters & rooms list |
+| **M** | Contact map |
+| **G** | Location menu |
+| **Backspace** | Back |
+
+### Info screen
+
+The info screen shows **Type**, **Key** (the start of the public key),
+**Heard**, **Route**, **Position** and **Favourite**, with **Actions** and
+**Back** buttons. **Enter** opens the actions menu. **D**, **P** and **L** work
+here too.
+
+### Actions menu
+
+| Action | What it does |
+| --- | --- |
+| **Log (i)n** | Repeaters and room servers only: log in with a password. See [Repeaters and room servers](#repeaters-and-room-servers). |
+| **(D)irect message** | Opens your thread with this contact. For a repeater it reads **(D) Command line**; for a room server, **(D) Room posts**. |
+| **Show (p)ath** | Lists the repeaters a direct message takes. Otherwise it says **In direct radio range, no repeaters between.** or **No path known. Messages flood until one is learned.** |
+| **(R)eset path** | Forgets the learned route: **Path reset. The next message floods and learns a new one.** Use it when messages stop getting through after the network changed. |
+| **(F)avourite** / **Un(f)avourite** | Pins the contact to the top of the list. |
+| **(L)ocate** | Shows the contact on the map, if its adverts carry a position. Otherwise: **No position in this contact's adverts.** |
+| **(T)elemetry sharing** | **Telemetry they may request**: tick **Battery** (**b**), **Location** (**l**) and **Environment** (**e**) for this contact. Applies to telemetry types set to **Per contact** in [Settings → Telemetry](#telemetry). |
+| **(X) Delete** | Asks **Delete contact?** with **(N)o, keep** / **(Y)es, delete**. Deleting also removes your direct-message thread with them. |
+
+With no contacts yet, the list explains that nodes appear when they advert, and
+that you can send your own from Channel Actions (**A**).
+
+## Maps and location
+
+### The map
+
+**L** on a contact (**Locate: name**) or **M** in Contacts (**Contact map: N
+located**) opens the map. The contact map shows every contact with a position,
+centered on you.
+
+Map tiles come from the SD card cache at `/camillia/map_tiles/z/x/y.png`, or are
+downloaded through `maps.camillia.sumat.org` when the device is connected to a
+Wi-Fi network. Without either you see **Waiting for Wi-Fi...** or **Map
+unavailable**. Map data © OpenStreetMap.
+
+| Key | Effect |
+| --- | --- |
+| Trackball, arrows, **i**/**j**/**k**/**l**, or drag | Pan |
+| **m**, **+**, **=** | Zoom in |
+| **n**, **-** | Zoom out |
+| **H** or **C** | Recenter |
+| **Space** | Back to the starting view |
+| **G** | Location menu |
+| **Enter** or **Backspace** | Close |
+
+### Location menu
+
+**G** in Contacts or on the map opens **Location**. The title shows the GPS
+state: **GPS off**, your coordinates with the satellite count, **Last fix ...**,
+or **Searching for GPS fix...**. The rows are:
+
+- **(G)PS: on/off:** turns the GPS receiver on or off.
+- **(S)hare in adverts: on/off:** puts your position in your adverts so others
+  can see you on their map. Off by default.
+
+## Repeaters and room servers
+
+Press **S** in Contacts for **Repeaters & rooms**. It lists the repeaters and
+room servers you know. Its first row, **Heard recently**, opens a live list of
+every node by its last advert.
+
+| Key | Effect |
+| --- | --- |
+| **Enter** | Open the server (or, in the live list, message or log in) |
+| **I** | Log in |
+| **Backspace** | Back |
+
+### Logging in
+
+Log in from this list, or with **Log (i)n** on a contact. Type the password in
+**Log in: name** (up to 15 characters); leave it blank to log in as a guest. You
+then see **Logging in...**. If the password is wrong or the server can't be
+reached: **Login failed: wrong password, or the server is out of reach.**
+Logins last until the device restarts.
+
+### Repeater admin
+
+Opening a repeater shows the **Repeater** screen:
+
+- **Status:** the route, whether you are admin or guest, the repeater's status
+  and its **Neighbours** (up to 10, with SNR and how long ago each was heard).
+- **Console:** a command thread. Press **Space** to write a command, for example
+  `ver`, `clock` or `get name`. The repeater's replies appear in the thread.
+  Commands need the admin password; as a guest you see **Commands need the admin
+  password. I to log in again.**
+
+| Key | Effect |
+| --- | --- |
+| **Space** | Write a command |
+| **R** | Refresh status |
+| **N** | Refresh neighbours |
+| **I** | Log in again |
+| **Up/Down** | Scroll the console |
+| **Left/Right** | Scroll the status pane |
+| **Backspace** | Back |
+
+While waiting you see **Asking...**; then the answer, **No reply.**, **Reply not
+understood.** or **None heard.**
+
+### Room servers
+
+A room server opens like a direct-message thread. What you write is a **Room
+post**, which the server shares with everyone logged in to the room.
+
+## Tools
+
+Press **L** for **Tools**. Pick with the arrows and Enter, or press the letter.
+
+| Tool | What it shows |
+| --- | --- |
+| **(U) Chan. Utils** | **Channel utilization (%)** over time: total channel use (ChUtil) and your own transmit time (AirTx), sampled every 10 seconds. |
+| **(S) Signal** | **Signal: SNR (dB) / RSSI (dBm)** of each received packet, with the noise floor and the latest values. |
+| **(D) Discovery** | Asks nearby nodes to answer and lists each with how well you hear each other: `them X dB / us Y dB`. |
+
+In Discovery the status reads **Listening... N heard**, then **N heard. D to
+scan again.** Press **Enter** on a row to open that contact, or **D** to scan
+again.
+
+## Settings
+
+Press **F** for **Settings**. Move with Up/Down. **Enter** changes the selected
+row, and **Left/Right** steps a value in place or flips an on/off. **Backspace**
+goes back. Changes apply at once.
+
+### Radio & Identity
+
+Radio settings must match the mesh you want to talk to. They take effect
+immediately.
+
+| Row | What it does | Default |
+| --- | --- | --- |
+| **Node name** | Your name in adverts and channel posts (1 to 31 bytes). | First 4 key bytes in hex |
+| **Preset** | Sets frequency, bandwidth, SF and CR for a region. Reads **Custom** when the values match no preset. | Custom |
+| **Frequency** | MHz, 150 to 960. | 869.618 |
+| **Bandwidth** | 7.8, 10.4, 15.6, 20.8, 31.25, 41.7, 62.5, 125, 250 or 500 kHz. | 62.5 |
+| **Spreading factor** | 5 to 12. | 8 |
+| **Coding rate** | 4/5 to 4/8. | 4/5 |
+| **TX power** | dBm, -9 to 22. Not part of the preset. | 22 |
+| **Send advert** | **(Z)ero-hop** or **(F)lood**. | |
+| **Channels** | The channel list (same as Channel Actions → Manage channels). | |
+
+Presets:
+
+| Preset | MHz | kHz | SF | CR |
+| --- | --- | --- | --- | --- |
+| Australia | 915.8 | 250 | 10 | 4/5 |
+| Australia (Mid) | 915.075 | 125 | 9 | 4/5 |
+| Australia (Narrow) | 916.575 | 62.5 | 7 | 4/8 |
+| Australia: SA, WA | 923.125 | 62.5 | 8 | 4/8 |
+| Australia: QLD | 923.125 | 62.5 | 8 | 4/5 |
+| Australia: NSW (SF11) | 915.8 | 250 | 11 | 4/5 |
+| New Zealand | 917.375 | 250 | 11 | 4/5 |
+| New Zealand (Narrow) | 917.375 | 62.5 | 7 | 4/5 |
+| EU/UK (Narrow) | 869.618 | 62.5 | 8 | 4/8 |
+| EU/UK (Deprecated) | 869.525 | 250 | 11 | 4/5 |
+| Switzerland (Narrow) | 869.618 | 62.5 | 8 | 4/8 |
+| Czech Republic (Narrow) | 869.432 | 62.5 | 7 | 4/5 |
+| Slovakia (Narrow) | 869.618 | 62.5 | 7 | 4/5 |
+| Portugal (Narrow) | 869.618 | 62.5 | 7 | 4/6 |
+| EU 433MHz (Long Range) | 433.65 | 250 | 11 | 4/5 |
+| US/Canada | 910.525 | 62.5 | 7 | 4/5 |
+| USA: SoCal (Community) | 927.875 | 62.5 | 7 | 4/5 |
+| USA: San Francisco (Community) | 910.525 | 62.5 | 7 | 4/5 |
+| USA: Sacramento (Community) | 909.875 | 62.5 | 9 | 4/5 |
+| USA: Pacific NW (Community) | 910.525 | 62.5 | 7 | 4/5 |
+| Brazil | 923.125 | 62.5 | 8 | 4/8 |
+
+### Connections
+
+| Row | What it does | Default |
+| --- | --- | --- |
+| **Wi-Fi** | Turns Wi-Fi on or off. | On |
+| **Wi-Fi network** | Picks a saved network, **Device hotspot (web config)**, or **Scan for networks...** to join a new one (WPA passwords are 8 to 63 characters). A new network is saved once the device connects. | None |
+| **IP address** | The address on the Wi-Fi network, when connected. | |
+| **Web config** | Starts the web config. Once it runs, Enter offers **(S)how address**, **(F)orget allowed browsers** and **(T)urn off**. See [Web config](#web-config). | Off |
+
+When the battery runs critically low, the device turns Wi-Fi off to save power
+(**Wi-Fi is off to save the battery.**). It comes back after a restart.
+
+### Companion (phone app)
+
+| Row | What it does | Default |
+| --- | --- | --- |
+| **Bluetooth** | Lets the MeshCore phone app connect over Bluetooth. | Off |
+| **Bluetooth PIN** | The pairing PIN. **(C)hange PIN** (six digits, not starting with 0) or **(N)ew random PIN**. | Random, picked on first use |
+| **USB companion** | Lets the phone app connect over USB. While on, the serial console stops taking commands. | Off |
+
+See [Using the MeshCore phone app](#using-the-meshcore-phone-app).
+
+### Location
+
+| Row | What it does | Default |
+| --- | --- | --- |
+| **GPS** | Turns the GPS receiver on or off. | On |
+| **Share location** | Includes your position in adverts. | Off |
+| **Manual position** | A fixed position used when GPS has no fix, typed as `latitude, longitude` (for example `51.5, -0.12`). Clear it to remove. | Not set |
+
+### Contacts
+
+| Row | What it does | Default |
+| --- | --- | --- |
+| **Auto-add** | **All**: every node that adverts becomes a contact. **Selected types**: only the types under **Auto-add types**. | All |
+| **Auto-add types** | Chat, Repeater, Room, Sensor. Used when Auto-add is Selected types. | |
+| **Overwrite oldest** | When contacts are full, replace the oldest one. | On |
+| **Auto-add max hops** | **No limit**, **Direct only**, or **Up to N hops**. | No limit |
+| **Heard nodes** | Nodes heard but not added. Pick one to add it (**Add a heard node**). | |
+
+### Telemetry
+
+Who may request your **Battery**, **Location** and **Environment** telemetry.
+Each one is **Deny**, **Per contact** (only contacts you allow in their
+[telemetry sharing](#actions-menu)) or **Everyone**. All default to **Deny**.
+
+### MeshCore advanced
+
+Leave these alone unless your mesh asks you to change them.
+
+| Row | What it does | Default |
+| --- | --- | --- |
+| **Airtime factor** | 0 to 9. MeshCore's airtime budget factor. | 1.0 |
+| **RX delay base** | 0 to 20 (0 is off). MeshCore's receive delay base. | 0 |
+| **Extra ACKs** | 0 to 2 extra acknowledgements sent for direct messages. | 0 |
+| **RX boosted gain** | The radio's boosted receive gain. | On |
+| **Client repeat** | Lets this handheld repeat packets. Works only on 433.000, 869.495 and 918.000 MHz. | Off |
+| **Path hash size** | 1, 2 or 3 bytes per hop in routes. | 1 byte |
+| **Flood scope** | Limits your flood messages to a named region (up to 30 characters). Empty for none. | Empty |
+
+### Display
+
+| Row | What it does | Default |
+| --- | --- | --- |
+| **Theme** | Pick a color theme. Each comes in Dark and Light: Camillia, Evergreen, Earthy, Solarized, Crimson Blue, Scarlet Pop, Ink Wash, Lavendar Fields, Wild Flowers, Quiet Luxury, Morning Dew, Winter Chill. | Camillia Dark |
+| **Brightness** | 10 to 100%, in steps of 10. | 50% |
+| **Screen timeout** | **Never**, 15 s, 30 s, 1, 2, 5, 10 or 30 min. | 30 s |
+| **Clock** | 24-hour or 12-hour. | 24-hour |
+| **Units** | **Metric** or **Imperial**. | Metric |
+
+### Firmware Update
+
+| Row | What it does | Default |
+| --- | --- | --- |
+| **Check for updates** | Checks for a newer release (needs a Wi-Fi connection). Shows **Checking...**, then **Up to date (version)** or **version available**. Then **Install and restart** or **Not now**. | Shows the version you run |
+| **Release channel** | **Auto** (follows the build you run), **Stable** or **Alpha**. | Auto |
+| **Check on boot** | Checks for updates each time the device starts. | On |
+
+If the device was installed by Launcher, checking for updates tells you to
+**Update with Launcher (installed by Launcher)**. If it was installed without
+the dual-slot layout, it says **OTA needs the factory image (flash layout)**. Reinstall from
+the full image with the web flasher or `flash.sh` to get over-the-air updates.
+
+### Data & Reset
+
+| Row | What it does |
+| --- | --- |
+| **Export private key** | Whether the next export includes your private key. Off each time Settings opens. |
+| **Export settings** | Writes your settings to the SD card. |
+| **Import settings** | Reads settings back from the SD card. |
+| **Factory reset** | Erases this firmware's data and restarts. |
+
+See [Exporting and importing settings](#exporting-and-importing-settings) and
+[Factory reset](#factory-reset).
+
+### Help
+
+**Keys and symbols** opens the [Help](#help-and-system-stats) screen.
+
+### About
+
+**About**, last in Settings, shows the firmware version, who made it, and two QR
+codes with their addresses printed under them: the Camillia for Meshcore page on
+the website and the author's GitHub. Scan one with a phone to open it.
+
+## Web config
+
+The web config lets you change settings, chat and see the mesh from a phone or
+computer browser.
+
+### Starting it
+
+Open **Settings → Web config** and press Enter.
+
+- **If the device is connected to a Wi-Fi network,** it shows **Open
+  http://address**. Open that address from a browser on the same network.
+- **If Wi-Fi is off, no network is saved, or you picked Device hotspot (web
+  config),** the device starts its own open hotspot named `Camillia-XXXX` and
+  shows **Join Wi-Fi "Camillia-XXXX", then open http://address**.
+- If it is still joining a network you see **Waiting for Wi-Fi "name". The
+  address shows here once it joins.**
+
+The web config keeps running until you turn it off (**Web config → (T)urn
+off**) or restart. It keeps Wi-Fi fully awake, so it uses more battery; turn it
+off when you are done.
+
+### Allowing a browser
+
+The first time a browser connects, it shows **Waiting for approval on the
+device...** and the device shows **address wants to connect**:
+
+- **(A)llow:** lets this browser in until the web config stops.
+- **Al(w)ays allow:** remembers this browser, even after a restart.
+- **(D)eny:** refuses it. That address can't ask again for a minute.
+
+Not answering within 30 seconds counts as Deny. To revoke every remembered
+browser, use **Web config → (F)orget allowed browsers**.
+
+### Pages
+
+The header shows your node name, a **KEY** chip (click to copy your public key),
+the battery level and the GPS state.
+
+| Page | What it has |
+| --- | --- |
+| **Config** | The same settings as on the device, in sections: **Radio & identity**, **Location** (including manual latitude and longitude), **Contacts**, **Telemetry**, **Companion**, **MeshCore advanced**, **Wi-Fi**, and **Display** with a theme picker. Press **Save** to apply. The Wi-Fi password field stays empty; leave it empty to keep the saved password. |
+| **Live** | Updates every 2 seconds: stats, charts of channel utilization, SNR and RSSI, and **Recently heard**. |
+| **Chat** | Pick a channel or conversation, read it and send messages. Your messages show the same delivery marks and **↻N** repeats. |
+| **Nodes** | Your contacts and heard nodes on a map and in a list, with search and filters (Chat, Repeater, Room, Sensor, Other, Favourites, With location, Heard, not added). The map needs internet access in the browser. |
+| **Utilities** | **Zero-hop advert** and **Flood advert**; **Discover** (listens for 12 seconds); **Take screenshot** (saves the device screen as a PNG); **Restart** (saves settings first). |
+| **About** | The firmware version, who made it, and links to the website and GitHub, with the same QR codes as the device. They work offline, on the device's hotspot. |
+
+The web config never shows or exports your private key.
+
+## Using the MeshCore phone app
+
+The device can act as a companion radio for the official MeshCore app.
+
+**Over Bluetooth:**
+
+1. Turn on **Settings → Bluetooth**.
+2. Note the **Bluetooth PIN**.
+3. In the MeshCore app, connect to the device. Its Bluetooth name starts with
+   `MeshCore-`. Enter the PIN when asked.
+
+If Bluetooth won't start (**Not enough free memory to start Bluetooth. Turn
+Wi-Fi off and try again.**), turn Wi-Fi off and try again.
+
+**Over USB:** turn on **Settings → USB companion** and connect the app over USB
+serial. While it is on, the serial console stops taking commands.
+
+The app sees the same channel slots as the device.
+
+## Exporting and importing settings
+
+**Settings → Export settings** writes `/camillia/mc-config.yaml` to the SD card,
+a plain-text file of `key: value` lines. It holds the radio, node name,
+location, contacts, telemetry, companion, advanced, Wi-Fi and display settings.
+
+To include your private key (to move your identity to another device), turn on
+**Export private key** first. The device then warns that the file **holds your
+private key: keep the card safe.** Without it, the file holds no key.
+
+**Settings → Import settings** reads the same file and asks **Replace settings
+from the card?**:
+
+- **Import** applies the settings.
+- **Import, with private key (restarts)** appears when the file holds a key.
+  It also replaces your identity, then restarts.
+
+If some values are invalid, you see **Imported; N setting(s) were refused.**
+A file that was cut short is refused whole (**Not a complete Camillia for
+MeshCore settings file.**).
+
+## Factory reset
+
+**Settings → Factory reset** asks **Erase identity, contacts, channels, messages
+and settings?**. **Erase everything and restart** then:
+
+- erases the device's own saved settings (the `cmc` and `cmc_id` storage areas),
+  including remembered web-config browsers;
+- deletes the identity, contacts, channels and message history stored under
+  `/cmc/` on the device's flash;
+- restarts with a new identity.
+
+It does not touch anything else on the device, such as bmorcelli's Launcher and
+its settings, or files on the SD card (including exported settings and map
+tiles).
+
+## Help and system stats
+
+**P** (or **Settings → Keys and symbols**) opens **Help**: the key shortcuts,
+contact keys, message marks and the firmware version. Scroll it with Up/Down;
+any other key closes it.
+
+Pressing **I** five times quickly while Settings or a contact's info screen is
+open shows a hidden system stats screen (CPU, memory and storage).
+
+## Troubleshooting
+
+**I can't hear anyone / no one hears me.**
+Check that **Frequency**, **Bandwidth**, **Spreading factor** and **Coding
+rate** match your local mesh exactly. The default (**Custom**) matches no
+preset; pick your region's preset. Then send a flood advert. Use **Tools →
+Signal** to confirm you receive packets, and check **↻N** on a channel post to
+see whether repeaters pass it on.
+
+**My direct messages show `!`.**
+The other node did not acknowledge after every retry. Try **(R)eset path** on
+the contact so the next message floods and learns a new route.
+
+**A contact disappeared or shows "(not a contact)".**
+Contacts can be replaced when the list is full and **Overwrite oldest** is on,
+or you may have deleted it. It comes back when the node adverts again, if
+auto-add allows it. Otherwise add it from **Settings → Heard nodes**.
+
+**The screen won't wake when I press keys.**
+Only a trackball click wakes the screen.
+
+**Web config doesn't load.**
+Make sure your browser is on the same Wi-Fi network as the device (or joined to
+the `Camillia-XXXX` hotspot) and is using the address shown on the device.
+Answer the approval prompt on the device within 30 seconds. If you were denied,
+wait a minute and reload.
+
+**The map is blank.**
+The device map needs a Wi-Fi network connection or cached tiles on the SD card.
+The web config map needs internet access on the browser's side.
+
+**Firmware Update says to use Launcher, or that OTA needs the factory image.**
+See [Firmware Update](#firmware-update).
+
+**Bluetooth won't turn on.**
+Turn Wi-Fi off and try again; both need memory.
+
+**The device turned itself off.**
+On the next boot it says **Device switched off last time: battery empty**.
+Charge it. When the battery is low it shows **Battery low**, then **Battery
+critical - shedding load**, and turns Wi-Fi off to stretch what remains.

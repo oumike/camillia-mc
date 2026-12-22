@@ -17,6 +17,12 @@ two means reflashing.
   Attaky Mesh Deck, ThinkNode M9, Seeed Wio Tracker L2, Elecrow CrowPanel 3.5
   and 5, LilyGo T-Display P4, Tanmatsu, and the M5 CardputerZero.
 
+## Using it
+
+See [docs/USE.md](docs/USE.md) for installing, controls, chat, contacts,
+settings and the web config. Building from source is in
+[docs/BUILD.md](docs/BUILD.md).
+
 ## Status
 
 Early development. See `docs/superpowers/specs/` for the design and
