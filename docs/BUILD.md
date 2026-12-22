@@ -29,6 +29,18 @@ cd camillia-mc
 pio run -e tdeck
 ```
 
+The ESP32-P4 boards (`p4-amoled-sx1262`, `p4-amoled-lr2021`, `tanmatsu`)
+build on the pioarduino platform, whose Arduino core has the same package name
+as the official espressif32 one, so they use a PlatformIO core dir of their
+own, as camillia-mt does:
+
+```
+PLATFORMIO_CORE_DIR=$HOME/.platformio-p4 pio run -e p4-amoled-sx1262
+```
+
+`scripts/release.sh` and CI do this for you (`CAMILLIA_P4_PIO_CORE_DIR`
+overrides the path).
+
 The image lands in `.pio/build/tdeck/firmware.bin`. Pre-build scripts in
 `tools/` regenerate `src/release_notes.h`, `src/i18n_builtin.h` and the app
 version, and patch LovyanGFX's DMA descriptor allocation, as camillia-mt does.
@@ -141,3 +153,21 @@ image (`partitions_16mb_fs.csv`) updates over the air.
   `src/lv_conf.h` by path so ours wins.
 - Screen-off light-sleep naps are disabled while the radio runs, so no packet
   is missed; idle current is somewhat higher than camillia-mt's.
+
+### LilyGo T-Display P4 (`p4-amoled-sx1262`, `p4-amoled-lr2021`)
+
+- Flash the factory image over USB the first time: its partition table is
+  new.
+- The P4 has no radio of its own for Wi-Fi or Bluetooth. Its ESP32-C6 runs
+  ESP-Hosted, and Wi-Fi (web config, OTA) needs v2.12.13, the version the
+  pioarduino framework pins. A release ships it as
+  `camillia-mc-tdisplay-p4-c6-esp-hosted-v2.12.13-coproc.bin`; write it through
+  the C6's own UART with `scripts/flash-tdisplay-p4-c6.sh <port> [image]`
+  (hold the C6's BOOT, tap its RESET, release BOOT first).
+- No BLE companion on this board (`MC_BLE_COMPANION=0`).
+
+### Nicolai Electronics Tanmatsu (`tanmatsu`)
+
+- The SX1262 belongs to the ESP32-C6, which runs the vendor's firmware; the P4
+  reaches it over ESP-Hosted. Do not flash ESP-Hosted onto this C6.
+- No BLE companion on this board (`MC_BLE_COMPANION=0`).

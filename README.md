@@ -13,9 +13,12 @@ two means reflashing.
 ## Boards
 
 - LilyGo T-Deck / T-Deck Plus (first)
+- LilyGo T-Display P4 AMOLED, with an SX1262 or an LR2021 (builds; not yet
+  tested on hardware)
+- Nicolai Electronics Tanmatsu (builds; not yet tested on hardware)
 - Coming: T-Deck Pro, T-Lora Pager, M5 Cardputer-Adv, Heltec V4, Heltec V4 R8,
   Attaky Mesh Deck, ThinkNode M9, Seeed Wio Tracker L2, Elecrow CrowPanel 3.5
-  and 5, LilyGo T-Display P4, Tanmatsu, and the M5 CardputerZero.
+  and 5, and the M5 CardputerZero.
 
 ## Status
 
