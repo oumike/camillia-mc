@@ -60,6 +60,24 @@ static bool wioTrackerL2AdsEnsureReady() {
     return true;
 }
 
+// One single-shot conversion, bounded: a wedged ADS1115 (or a held bus) must
+// not stall the UI loop. At the default 128 SPS a conversion takes ~8 ms.
+constexpr uint32_t kWioTrackerL2AdsConversionTimeoutMs = 25UL;
+
+static bool wioTrackerL2AdsReadBounded(int16_t &raw) {
+    sWioTrackerL2Ads.startADCReading(MUX_BY_CHANNEL[ADS1115_BATT_CHANNEL],
+                                     /*continuous=*/false);
+    const uint32_t startMs = millis();
+    while (!sWioTrackerL2Ads.conversionComplete()) {
+        if ((uint32_t)(millis() - startMs) >= kWioTrackerL2AdsConversionTimeoutMs) {
+            return false;
+        }
+        delay(1);
+    }
+    raw = sWioTrackerL2Ads.getLastConversionResults();
+    return true;
+}
+
 static float batteryReadWioTrackerL2AdsVolts() {
     const uint32_t nowMs = millis();
     if (sWioTrackerL2AdsReadDone
@@ -74,7 +92,15 @@ static float batteryReadWioTrackerL2AdsVolts() {
     float voltsSum = 0.0f;
     uint8_t validSamples = 0;
     for (uint8_t sample = 0; sample < kWioTrackerL2AdsSampleCount; sample++) {
-        const int16_t raw = sWioTrackerL2Ads.readADC_SingleEnded(ADS1115_BATT_CHANNEL);
+        int16_t raw = 0;
+        if (!wioTrackerL2AdsReadBounded(raw)) {
+            // Re-probe after the backoff; this logs at most once per backoff.
+            sWioTrackerL2AdsReady = false;
+            sWioTrackerL2AdsNextProbeMs = millis() + kWioTrackerL2AdsRetryBackoffMs;
+            (void)wioTrackerL2IoSetBatterySense(false);
+            Serial.println("[batt] ads1115 timeout");
+            return sWioTrackerL2AdsCachedVolts;
+        }
         if (raw <= 0) continue;
         voltsSum += sWioTrackerL2Ads.computeVolts(raw);
         validSamples++;

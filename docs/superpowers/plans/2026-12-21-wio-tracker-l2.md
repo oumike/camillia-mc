@@ -205,7 +205,7 @@ board next to `tdeck`.
   keep their signatures, and return the last good reading (0 before the first
   one) instead of blocking.
 
-- [ ] **Step 1: Bound every ADS1115 read (Review Focus 2).**
+- [x] **Step 1: Bound every ADS1115 read (Review Focus 2).**
   - Replace each `readADC_SingleEnded()` with `startADCReading()`, then poll
     `conversionComplete()` until `millis()` passes a 25 ms deadline.
   - On timeout:
@@ -213,9 +213,13 @@ board next to `tdeck`.
     - schedule a re-probe after `kWioTrackerL2AdsRetryBackoffMs`;
     - return the last good reading;
     - log `[batt] ads1115 timeout` once per backoff.
-- [ ] **Step 2:** `pio run -e wio-tracker-l2`. Expected: SUCCESS.
-- [ ] **Step 3:** Rebuild both envs. Expected: SUCCESS.
-- [ ] **Step 4: Commit:** "Wio Tracker L2: bounded ADS1115 battery reads".
+- [x] **Step 2:** `pio run -e wio-tracker-l2`. Expected: SUCCESS.
+- [x] **Step 3:** Rebuild both envs. Expected: SUCCESS.
+- [x] **Step 4: Commit:** "Wio Tracker L2: bounded ADS1115 battery reads".
+
+  > Executor note: every read is one single-shot conversion polled for up to
+  > 25 ms (`kWioTrackerL2AdsConversionTimeoutMs`); on timeout the reader backs off,
+  > turns the sense line off and returns the last good value.
 
 ### Task 4: Alert sounds through the ES8311
 
