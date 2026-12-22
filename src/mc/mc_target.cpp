@@ -556,6 +556,8 @@ bool mcTargetInit() {
 
 #endif  // DEVICE_CARDPUTER_ZERO
 
+// The T-Display P4 and Tanmatsu arms seed theirs differently, above.
+#if !defined(DEVICE_TDISPLAY_P4) && !defined(DEVICE_TANMATSU)
 mesh::LocalIdentity mcNewIdentity() {
   RadioNoiseListener rng(radio);
   return mesh::LocalIdentity(&rng);
