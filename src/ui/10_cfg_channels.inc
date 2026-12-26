@@ -382,6 +382,32 @@ static void pickMenuSetCheckbox(int row, bool *value) {
     pickMenuShowCheck();
 }
 
+// Three color squares at the right of `row` in the menu just opened, its name at
+// the left: a theme's background, panel and accent (camillia-mt).
+static void pickMenuAddSwatches(int row, const uint16_t (&colors)[3]) {
+    if (!s_pickMenuModal || row < 0 || row >= s_pickMenuCount) return;
+    static constexpr int kSize = 14, kGap = 4;
+    lv_obj_t *btn = s_pickMenuRows[row];
+    lv_obj_t *lbl = lv_obj_get_child(btn, 0);
+    lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_set_style_pad_left(lbl, 6, 0);
+    lv_obj_set_style_pad_right(lbl, 3 * kSize + 2 * kGap + 10, 0);
+    for (int i = 0; i < 3; i++) {
+        lv_obj_t *box = lv_obj_create(btn);
+        lv_obj_remove_style_all(box);
+        lv_obj_set_size(box, kSize, kSize);
+        lv_obj_clear_flag(box, LV_OBJ_FLAG_CLICKABLE);   // the row takes the tap
+        lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_style_radius(box, 3, 0);
+        lv_obj_set_style_bg_color(box, tftColorToLv(colors[i]), 0);
+        lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(box, 1, 0);
+        lv_obj_set_style_border_color(
+            box, (s_cfg.uiMode == UI_MODE_LIGHT) ? lv_color_hex(0x8FA6CC) : lv_color_hex(0x0A1730), 0);
+        lv_obj_align(box, LV_ALIGN_RIGHT_MID, -6 - (2 - i) * (kSize + kGap), 0);
+    }
+}
+
 // Keys while a pick menu is up. True when the key was taken (all of them).
 static bool handlePickMenuKey(int k) {
     if (!s_pickMenuModal) return false;

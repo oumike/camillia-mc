@@ -612,7 +612,7 @@ Leave these alone unless your mesh asks you to change them.
 
 | Row | What it does | Default |
 | --- | --- | --- |
-| **Theme** | Pick a color theme. Each comes in Dark and Light: Camillia, Evergreen, Earthy, Solarized, Crimson Blue, Scarlet Pop, Ink Wash, Lavendar Fields, Wild Flowers, Quiet Luxury, Morning Dew, Winter Chill. | Camillia Dark |
+| **Theme** | Pick a color theme; the squares show its background, panel and accent colors. The device asks first, then restarts to apply it. Each comes in Dark and Light: Camillia, Evergreen, Earthy, Solarized, Crimson Blue, Scarlet Pop, Ink Wash, Lavendar Fields, Wild Flowers, Quiet Luxury, Morning Dew, Winter Chill. | Camillia Dark |
 | **Brightness** | 10 to 100%, in steps of 10. | 50% |
 | **Screen timeout** | **Never**, 15 s, 30 s, 1, 2, 5, 10 or 30 min. | 30 s |
 | **Clock** | 24-hour or 12-hour. | 24-hour |
