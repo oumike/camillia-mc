@@ -181,6 +181,7 @@ Cancel	Odustani
 Cancelled after removing %u file%s. The rest were left alone - run the scan again to see what is still there.	Otkazano nakon uklanjanja %u datoteka%.0s. Ostatak je netaknut - ponovno pokrenite skeniranje da vidite što je ostalo.
 Cannot send: no node id	Ne mogu poslati: nema id čvora
 Card formatted.\n\nWrite your configuration back to it as /camillia/config.yaml?	Kartica formatirana.\n\nZapisati postavke natrag kao /camillia/config.yaml?
+Center	Sredina
 ChUtil  cur %s  avg %.1f%%  max %.1f%%   n=%d\nAirTx   cur %s  avg %.1f%%  max %.1f%%   n=%d	ChUtil  sad %s  pros %.1f%%  maks %.1f%%   n=%d\nAirTx   sad %s  pros %.1f%%  maks %.1f%%   n=%d
 ChUtil  cur --  avg --  max --   n=0\nAirTx   cur --  avg --  max --   n=0	ChUtil  sad --  pros --  maks --   n=0\nAirTx   sad --  pros --  maks --   n=0
 Channel	Kanal
@@ -396,6 +397,7 @@ Large	Veliko
 Last heard	Zadnje čuto
 Last heard\nSNR\nHops\nChannel\nSigned	Zadnje čuto\nSNR\nSkokovi\nKanal\nPotpisano
 Leave blank to clear	Ostavite prazno za brisanje
+Left	Lijevo
 Light reminds for %s	Svjetlo podsjeća %s
 Light reminds until read	Svjetlo podsjeća do čitanja
 Lime	Limeta
@@ -484,11 +486,14 @@ My Message Color: %s - rebooting...	Boja mojih poruka: %s - ponovno pokretanje..
 N=Choose WiFi   Enter=Finish   Bksp=Back	N=Odaberi WiFi   Enter=Završi   Bksp=Natrag
 NO LINE OF SIGHT	NEMA LINIJE VIDLJIVOSTI
 NODEINFO + telemetry queued.	NODEINFO + telemetrija u redu čekanja.
+Nav alignment	Položaj navigacije
+Nav bar	Navigacijska traka
 No GPS fix	Nema GPS fiksa
 No MQTT: %s	Bez MQTT: %s
 Only signed packets accepted (no 2.7 nodes)	Samo potpisani paketi (bez čvorova 2.7)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Otvorite http://%s/ u pregledniku na istoj mreži.\n\nUpišite cijelu adresu, s portom: CardputerZero poslužuje web postavke na vlastitom portu, a ne na uobičajenom 80.
 Reply / New (hold)	Odgovori / Nova (drži)
+Right	Desno
 Send NODEINFO and telemetry to the mesh now?	Poslati sada NODEINFO i telemetriju u mrežu?
 NODES	ČVOROVI
 NODES (%d%s)	ČVOROVI (%d%s)

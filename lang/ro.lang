@@ -179,6 +179,7 @@ Cancel	Anulare
 Cancelled after removing %u file%s. The rest were left alone - run the scan again to see what is still there.	Anulat după ștergerea a %u fișier(e)%.0s. Restul au rămas neatinse - rulează din nou scanarea pentru a vedea ce a rămas.
 Cannot send: no node id	Nu se poate trimite: lipsește id-ul nodului
 Card formatted.\n\nWrite your configuration back to it as /camillia/config.yaml?	Card formatat.\n\nScrii configurația înapoi pe el ca /camillia/config.yaml?
+Center	Centru
 ChUtil  cur %s  avg %.1f%%  max %.1f%%   n=%d\nAirTx   cur %s  avg %.1f%%  max %.1f%%   n=%d	ChUtil  cur %s  med %.1f%%  max %.1f%%   n=%d\nAirTx   cur %s  med %.1f%%  max %.1f%%   n=%d
 ChUtil  cur --  avg --  max --   n=0\nAirTx   cur --  avg --  max --   n=0	ChUtil  cur --  med --  max --   n=0\nAirTx   cur --  med --  max --   n=0
 Channel	Canal
@@ -392,6 +393,7 @@ Large	Mare
 Last heard	Ultima dată
 Last heard\nSNR\nHops\nChannel\nSigned	Ultima dată\nSNR\nSalturi\nCanal\nSemnat
 Leave blank to clear	Lasă gol pentru a șterge
+Left	Stânga
 Light reminds for %s	Lumina amintește timp de %s
 Light reminds until read	Lumina amintește până la citire
 Link	Legătură
@@ -477,11 +479,14 @@ My Message Color: %s - rebooting...	Culoarea mesajelor mele: %s - repornire...
 N=Choose WiFi   Enter=Finish   Bksp=Back	N=Alege WiFi   Enter=Termină   Bksp=Înapoi
 NO LINE OF SIGHT	FĂRĂ LINIE DE VEDERE
 NODEINFO + telemetry queued.	NODEINFO + telemetrie în coadă.
+Nav alignment	Poziția navigării
+Nav bar	Bară de navigare
 No GPS fix	Fără fix GPS
 No MQTT: %s	Fără MQTT: %s
 Only signed packets accepted (no 2.7 nodes)	Doar pachete semnate (fără noduri 2.7)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Deschide http://%s/ într-un browser din aceeași rețea.\n\nScrie adresa completă, cu tot cu port: CardputerZero oferă configurarea web pe propriul port, nu pe obișnuitul 80.
 Reply / New (hold)	Răspunde / Nou (ține)
+Right	Dreapta
 Send NODEINFO and telemetry to the mesh now?	Trimiți acum NODEINFO și telemetria în rețea?
 NODES	NODURI
 NODES (%d%s)	NODURI (%d%s)

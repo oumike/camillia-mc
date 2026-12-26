@@ -181,6 +181,7 @@ Cancel	Zrušit
 Cancelled after removing %u file%s. The rest were left alone - run the scan again to see what is still there.	Zrušeno po odstranění %u soub.%.0s Zbytek zůstal nedotčen - spusťte kontrolu znovu a uvidíte, co ještě zbývá.
 Cannot send: no node id	Nelze odeslat: chybí id uzlu
 Card formatted.\n\nWrite your configuration back to it as /camillia/config.yaml?	Karta naformátována.\n\nZapsat na ni znovu konfiguraci jako /camillia/config.yaml?
+Center	Na střed
 ChUtil  cur %s  avg %.1f%%  max %.1f%%   n=%d\nAirTx   cur %s  avg %.1f%%  max %.1f%%   n=%d	ChUtil  akt %s  prům %.1f%%  max %.1f%%   n=%d\nAirTx   akt %s  prům %.1f%%  max %.1f%%   n=%d
 ChUtil  cur --  avg --  max --   n=0\nAirTx   cur --  avg --  max --   n=0	ChUtil  akt --  prům --  max --   n=0\nAirTx   akt --  prům --  max --   n=0
 Channel	Kanál
@@ -397,6 +398,7 @@ Large	Velké
 Last heard	Naposledy slyšen
 Last heard\nSNR\nHops\nChannel\nSigned	Naposledy slyšen\nSNR\nSkoky\nKanál\nPodepsáno
 Leave blank to clear	Pro vymazání nechte prázdné
+Left	Vlevo
 Light reminds for %s	Světlo připomíná %s
 Light reminds until read	Světlo připomíná do přečtení
 Lime	Limetková
@@ -485,11 +487,14 @@ My Message Color: %s - rebooting...	Barva mých zpráv: %s - restartuji...
 N=Choose WiFi   Enter=Finish   Bksp=Back	N=Vybrat WiFi   Enter=Dokončit   Bksp=Zpět
 NO LINE OF SIGHT	BEZ PŘÍMÉ VIDITELNOSTI
 NODEINFO + telemetry queued.	NODEINFO + telemetrie ve frontě.
+Nav alignment	Umístění navigace
+Nav bar	Navigační lišta
 No GPS fix	Bez fixu GPS
 No MQTT: %s	Bez MQTT: %s
 Only signed packets accepted (no 2.7 nodes)	Jen podepsané pakety (bez uzlů 2.7)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Otevřete http://%s/ v prohlížeči ve stejné síti.\n\nZadejte celou adresu včetně portu: CardputerZero poskytuje webovou konfiguraci na vlastním portu, ne na obvyklém 80.
 Reply / New (hold)	Odpovědět / Nová (podržet)
+Right	Vpravo
 Send NODEINFO and telemetry to the mesh now?	Odeslat nyní NODEINFO a telemetrii do sítě?
 NODES	UZLY
 NODES (%d%s)	UZLY (%d%s)

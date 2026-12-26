@@ -181,6 +181,7 @@ Cancel	İptal
 Cancelled after removing %u file%s. The rest were left alone - run the scan again to see what is still there.	%u dosya%.0s kaldırıldıktan sonra iptal edildi. Geri kalanına dokunulmadı - neyin kaldığını görmek için taramayı yeniden çalıştırın.
 Cannot send: no node id	Gönderilemiyor: düğüm kimliği yok
 Card formatted.\n\nWrite your configuration back to it as /camillia/config.yaml?	Kart biçimlendirildi.\n\nYapılandırmanız /camillia/config.yaml olarak geri yazılsın mı?
+Center	Orta
 ChUtil  cur %s  avg %.1f%%  max %.1f%%   n=%d\nAirTx   cur %s  avg %.1f%%  max %.1f%%   n=%d	ChUtil  şu an %s  ort %.1f%%  maks %.1f%%   n=%d\nAirTx   şu an %s  ort %.1f%%  maks %.1f%%   n=%d
 ChUtil  cur --  avg --  max --   n=0\nAirTx   cur --  avg --  max --   n=0	ChUtil  şu an --  ort --  maks --   n=0\nAirTx   şu an --  ort --  maks --   n=0
 Channel	Kanal
@@ -398,6 +399,7 @@ Large	Büyük
 Last heard	Son duyulma
 Last heard\nSNR\nHops\nChannel\nSigned	Son duyulma\nSNR\nAtlamalar\nKanal\nİmzalı
 Leave blank to clear	Temizlemek için boş bırakın
+Left	Sol
 Light reminds for %s	Işık %s boyunca hatırlatır
 Light reminds until read	Işık okunana kadar hatırlatır
 Lime	Limon yeşili
@@ -484,11 +486,14 @@ My Message Color: %s - rebooting...	Mesajlarımın rengi: %s - yeniden başlatı
 N=Choose WiFi   Enter=Finish   Bksp=Back	N=WiFi seç   Enter=Bitir   Bksp=Geri
 NO LINE OF SIGHT	GÖRÜŞ HATTI YOK
 NODEINFO + telemetry queued.	NODEINFO + telemetri kuyruğa alındı.
+Nav alignment	Gezinme konumu
+Nav bar	Gezinme çubuğu
 No GPS fix	GPS konumu yok
 No MQTT: %s	MQTT yok: %s
 Only signed packets accepted (no 2.7 nodes)	Yalnızca imzalı paketler (2.7 düğümü yok)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Aynı ağdaki bir tarayıcıda http://%s/ adresini açın.\n\nAdresi port dahil eksiksiz yazın: CardputerZero web yapılandırmasını olağan 80 yerine kendi portundan sunar.
 Reply / New (hold)	Yanıtla / Yeni (basılı tut)
+Right	Sağ
 Send NODEINFO and telemetry to the mesh now?	NODEINFO ve telemetri şimdi ağa gönderilsin mi?
 NODES	DÜĞÜMLER
 NODES (%d%s)	DÜĞÜMLER (%d%s)

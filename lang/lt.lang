@@ -180,6 +180,7 @@ Cancel	Atšaukti
 Cancelled after removing %u file%s. The rest were left alone - run the scan again to see what is still there.	Atšaukta pašalinus %u failus%.0s. Likę nepaliesti - paleiskite patikrą iš naujo ir pamatysite, kas liko.
 Cannot send: no node id	Negalima išsiųsti: nėra mazgo id
 Card formatted.\n\nWrite your configuration back to it as /camillia/config.yaml?	Kortelė suformatuota.\n\nĮrašyti nustatymus atgal kaip /camillia/config.yaml?
+Center	Centre
 ChUtil  cur %s  avg %.1f%%  max %.1f%%   n=%d\nAirTx   cur %s  avg %.1f%%  max %.1f%%   n=%d	ChUtil  dab %s  vid %.1f%%  maks %.1f%%   n=%d\nAirTx   dab %s  vid %.1f%%  maks %.1f%%   n=%d
 ChUtil  cur --  avg --  max --   n=0\nAirTx   cur --  avg --  max --   n=0	ChUtil  dab --  vid --  maks --   n=0\nAirTx   dab --  vid --  maks --   n=0
 Channel	Kanalas
@@ -395,6 +396,7 @@ Large	Didelis
 Last heard	Paskutinį kartą girdėtas
 Last heard\nSNR\nHops\nChannel\nSigned	Paskutinį kartą girdėtas\nSNR\nŠuoliai\nKanalas\nPasirašyta
 Leave blank to clear	Palikite tuščią, kad išvalytumėte
+Left	Kairėje
 Light reminds for %s	Lemputė primena %s
 Light reminds until read	Lemputė primena, kol perskaitoma
 Lime	Salotinė
@@ -483,11 +485,14 @@ My Message Color: %s - rebooting...	Mano žinučių spalva: %s - paleidžiama i�
 N=Choose WiFi   Enter=Finish   Bksp=Back	N=Pasirinkti WiFi   Enter=Baigti   Bksp=Atgal
 NO LINE OF SIGHT	NĖRA MATOMUMO LINIJOS
 NODEINFO + telemetry queued.	NODEINFO + telemetrija eilėje.
+Nav alignment	Naršymo vieta
+Nav bar	Naršymo juosta
 No GPS fix	Nėra GPS fiksacijos
 No MQTT: %s	Be MQTT: %s
 Only signed packets accepted (no 2.7 nodes)	Tik pasirašyti paketai (be 2.7 mazgų)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Atidarykite http://%s/ naršyklėje tame pačiame tinkle.\n\nĮveskite visą adresą su prievadu: CardputerZero žiniatinklio nustatymus teikia savo prievade, o ne įprastame 80.
 Reply / New (hold)	Atsakyti / Nauja (laikyti)
+Right	Dešinėje
 Send NODEINFO and telemetry to the mesh now?	Siųsti NODEINFO ir telemetriją į tinklą dabar?
 NODES	MAZGAI
 NODES (%d%s)	MAZGAI (%d%s)

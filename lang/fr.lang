@@ -183,6 +183,7 @@ Cancel	Annuler
 Cancelled after removing %u file%s. The rest were left alone - run the scan again to see what is still there.	Annulé après la suppression de %u fichier(s)%.0s. Le reste n'a pas été touché - relancez l'analyse pour voir ce qui reste.
 Cannot send: no node id	Envoi impossible : pas d'id de nœud
 Card formatted.\n\nWrite your configuration back to it as /camillia/config.yaml?	Carte formatée.\n\nY réécrire votre configuration sous /camillia/config.yaml ?
+Center	Centre
 ChUtil  cur %s  avg %.1f%%  max %.1f%%   n=%d\nAirTx   cur %s  avg %.1f%%  max %.1f%%   n=%d	ChUtil  act %s  moy %.1f%%  max %.1f%%   n=%d\nAirTx   act %s  moy %.1f%%  max %.1f%%   n=%d
 ChUtil  cur --  avg --  max --   n=0\nAirTx   cur --  avg --  max --   n=0	ChUtil  act --  moy --  max --   n=0\nAirTx   act --  moy --  max --   n=0
 Channel	Canal
@@ -403,6 +404,7 @@ Last heard	Dernier contact
 Last heard\nSNR\nHops\nChannel\nSigned	Dernier contact\nSNR\nSauts\nCanal\nSigné
 Lat: %.5f\nLon: %.5f\nAlt: %ld m	Lat : %.5f\nLon : %.5f\nAlt : %ld m
 Leave blank to clear	Laisser vide pour effacer
+Left	Gauche
 Light reminds for %s	Le voyant rappelle pendant %s
 Light reminds until read	Le voyant rappelle jusqu'à lecture
 Lime	Citron vert
@@ -493,12 +495,15 @@ My Message Color: %s - rebooting...	Couleur de mes messages : %s - redémarrage.
 N=Choose WiFi   Enter=Finish   Bksp=Back	N=Choisir WiFi   Enter=Terminer   Bksp=Retour
 NO LINE OF SIGHT	PAS DE LIGNE DE VUE
 NODEINFO + telemetry queued.	NODEINFO + télémétrie en file d'attente.
+Nav alignment	Position de navigation
+Nav bar	Barre de navigation
 No GPS fix	Pas de fix GPS
 No MQTT: %s	Sans MQTT : %s
 No beacons heard yet.\n\nA beacon is only audible while its sender has retuned onto this channel, preset and region, and it repeats on that node's own schedule - minutes to hours apart. This list keeps what it hears until you clear it. Sending your own beacon is a separate setting, under Mesh Beacons in Config.	Aucune balise entendue.\n\nUne balise n'est audible que lorsque son émetteur s'est réglé sur ce canal, ce préréglage et cette région, et elle se répète selon le calendrier du nœud - de quelques minutes à quelques heures. Cette liste garde ce qu'elle entend jusqu'à ce que vous l'effaciez. Envoyer votre propre balise est un réglage à part, sous Balises mesh dans Config.
 Only signed packets accepted (no 2.7 nodes)	Paquets signés uniquement (sans nœuds 2.7)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Ouvrez http://%s/ dans un navigateur sur le même réseau.\n\nSaisissez l'adresse complète, port compris : le CardputerZero sert la config web sur son propre port, pas sur le port 80 habituel.
 Reply / New (hold)	Répondre / Nouveau (maintenir)
+Right	Droite
 Send NODEINFO and telemetry to the mesh now?	Envoyer NODEINFO et la télémétrie au maillage maintenant ?
 NODES	NŒUDS
 NODES (%d%s)	NŒUDS (%d%s)

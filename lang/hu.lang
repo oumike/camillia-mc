@@ -180,6 +180,7 @@ Cancel	Mégse
 Cancelled after removing %u file%s. The rest were left alone - run the scan again to see what is still there.	Megszakítva %u fájl%.0s törlése után. A többihez nem nyúlt - futtasd újra a vizsgálatot, hogy lásd, mi maradt.
 Cannot send: no node id	Nem küldhető: nincs csomópont-azonosító
 Card formatted.\n\nWrite your configuration back to it as /camillia/config.yaml?	Kártya formázva.\n\nVisszaírjam a beállításokat /camillia/config.yaml néven?
+Center	Középen
 ChUtil  cur %s  avg %.1f%%  max %.1f%%   n=%d\nAirTx   cur %s  avg %.1f%%  max %.1f%%   n=%d	ChUtil  most %s  átl %.1f%%  max %.1f%%   n=%d\nAirTx   most %s  átl %.1f%%  max %.1f%%   n=%d
 ChUtil  cur --  avg --  max --   n=0\nAirTx   cur --  avg --  max --   n=0	ChUtil  most --  átl --  max --   n=0\nAirTx   most --  átl --  max --   n=0
 Channel	Csatorna
@@ -397,6 +398,7 @@ Large	Nagy
 Last heard	Utoljára hallva
 Last heard\nSNR\nHops\nChannel\nSigned	Utoljára hallva\nSNR\nUgrások\nCsatorna\nAláírva
 Leave blank to clear	Hagyd üresen a törléshez
+Left	Balra
 Light reminds for %s	A fény %s ideig emlékeztet
 Light reminds until read	A fény olvasásig emlékeztet
 Link	Kapcsolat
@@ -484,11 +486,14 @@ My Message Color: %s - rebooting...	Üzeneteim színe: %s - újraindítás...
 N=Choose WiFi   Enter=Finish   Bksp=Back	N=WiFi kiválasztása   Enter=Befejezés   Bksp=Vissza
 NO LINE OF SIGHT	NINCS RÁLÁTÁS
 NODEINFO + telemetry queued.	NODEINFO + telemetria sorba állítva.
+Nav alignment	Navigáció helye
+Nav bar	Navigációs sáv
 No GPS fix	Nincs GPS-fix
 No MQTT: %s	MQTT nélkül: %s
 Only signed packets accepted (no 2.7 nodes)	Csak aláírt csomagok (2.7-es csomópont nélkül)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Nyisd meg a http://%s/ címet egy böngészőben ugyanazon a hálózaton.\n\nA teljes címet írd be, a porttal együtt: a CardputerZero a webes beállításokat saját porton szolgálja ki, nem a szokásos 80-ason.
 Reply / New (hold)	Válasz / Új (tartsd)
+Right	Jobbra
 Send NODEINFO and telemetry to the mesh now?	Elküldöd most a NODEINFO-t és a telemetriát a hálózatra?
 NODES	CSOMÓPONTOK
 NODES (%d%s)	CSOMÓPONTOK (%d%s)

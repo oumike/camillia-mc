@@ -194,6 +194,7 @@ Cancel	Cancelar
 Cancelled after removing %u file%s. The rest were left alone - run the scan again to see what is still there.	Cancelado tras borrar %u archivo(s)%.0s. El resto no se tocó: vuelve a analizar para ver qué queda.
 Cannot send: no node id	No se puede enviar: sin id de nodo
 Card formatted.\n\nWrite your configuration back to it as /camillia/config.yaml?	Tarjeta formateada.\n\n¿Volver a escribir tu configuración como /camillia/config.yaml?
+Center	Centro
 Ch(U)til	Ch(U)til
 ChUtil	ChUtil
 ChUtil  cur %s  avg %.1f%%  max %.1f%%   n=%d\nAirTx   cur %s  avg %.1f%%  max %.1f%%   n=%d	ChUtil  act %s  med %.1f%%  máx %.1f%%   n=%d\nAirTx   act %s  med %.1f%%  máx %.1f%%   n=%d
@@ -417,6 +418,7 @@ Large	Grande
 Last heard	Último contacto
 Last heard\nSNR\nHops\nChannel\nSigned	Último contacto\nSNR\nSaltos\nCanal\nFirmado
 Leave blank to clear	Déjalo vacío para borrar
+Left	Izquierda
 Light reminds for %s	La luz recuerda durante %s
 Light reminds until read	La luz recuerda hasta leer
 Lime	Lima
@@ -509,12 +511,15 @@ My Message Color: %s - rebooting...	Color de mis mensajes: %s - reiniciando...
 N=Choose WiFi   Enter=Finish   Bksp=Back	N=Elegir WiFi   Enter=Terminar   Bksp=Atrás
 NO LINE OF SIGHT	SIN LÍNEA DE VISIÓN
 NODEINFO + telemetry queued.	NODEINFO + telemetría en cola.
+Nav alignment	Posición de navegación
+Nav bar	Barra de navegación
 No GPS fix	Sin señal GPS
 No MQTT: %s	Sin MQTT: %s
 No beacons heard yet.\n\nA beacon is only audible while its sender has retuned onto this channel, preset and region, and it repeats on that node's own schedule - minutes to hours apart. This list keeps what it hears until you clear it. Sending your own beacon is a separate setting, under Mesh Beacons in Config.	Aún no se ha oído ninguna baliza.\n\nUna baliza solo se oye mientras su emisor está sintonizado en este canal, preajuste y región, y se repite según el calendario de ese nodo, con minutos u horas de separación. Esta lista guarda lo que oye hasta que la borres. Enviar tu propia baliza es un ajuste aparte, en Balizas de malla en Configuración.
 Only signed packets accepted (no 2.7 nodes)	Solo paquetes firmados (sin nodos 2.7)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Abre http://%s/ en un navegador de la misma red.\n\nEscribe la dirección completa, con el puerto: el CardputerZero sirve la configuración web en su propio puerto, no en el 80 habitual.
 Reply / New (hold)	Responder / Nuevo (mantener)
+Right	Derecha
 Send NODEINFO and telemetry to the mesh now?	¿Enviar NODEINFO y telemetría a la malla ahora?
 NODES	NODOS
 NODES (%d%s)	NODOS (%d%s)

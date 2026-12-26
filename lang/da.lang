@@ -178,6 +178,7 @@ Cancel	Annullér
 Cancelled after removing %u file%s. The rest were left alone - run the scan again to see what is still there.	Annulleret efter at %u fil(er)%.0s blev fjernet. Resten blev ikke rørt - kør scanningen igen for at se, hvad der stadig er der.
 Cannot send: no node id	Kan ikke sende: intet node-id
 Card formatted.\n\nWrite your configuration back to it as /camillia/config.yaml?	Kortet formateret.\n\nSkrive konfigurationen tilbage som /camillia/config.yaml?
+Center	Midten
 ChUtil  cur %s  avg %.1f%%  max %.1f%%   n=%d\nAirTx   cur %s  avg %.1f%%  max %.1f%%   n=%d	ChUtil  nu %s  gns %.1f%%  maks %.1f%%   n=%d\nAirTx   nu %s  gns %.1f%%  maks %.1f%%   n=%d
 ChUtil  cur --  avg --  max --   n=0\nAirTx   cur --  avg --  max --   n=0	ChUtil  nu --  gns --  maks --   n=0\nAirTx   nu --  gns --  maks --   n=0
 Channel	Kanal
@@ -389,6 +390,7 @@ Large	Stor
 Last heard	Sidst hørt
 Last heard\nSNR\nHops\nChannel\nSigned	Sidst hørt\nSNR\nHop\nKanal\nSigneret
 Leave blank to clear	Lad stå tomt for at rydde
+Left	Venstre
 Light reminds for %s	Lampen minder i %s
 Light reminds until read	Lampen minder, indtil læst
 Listening   %d sender%s heard	Lytter   %d afsender(e)%.0s hørt
@@ -474,11 +476,14 @@ My Message Color: %s - rebooting...	Farve på mine beskeder: %s - genstarter...
 N=Choose WiFi   Enter=Finish   Bksp=Back	N=Vælg WiFi   Enter=Afslut   Bksp=Tilbage
 NO LINE OF SIGHT	INGEN FRI SIGT
 NODEINFO + telemetry queued.	NODEINFO + telemetri sat i kø.
+Nav alignment	Navigationsplacering
+Nav bar	Navigationslinje
 No GPS fix	Ingen GPS-fix
 No MQTT: %s	Uden MQTT: %s
 Only signed packets accepted (no 2.7 nodes)	Kun signerede pakker (ingen 2.7-noder)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Åbn http://%s/ i en browser på samme netværk.\n\nSkriv hele adressen, inklusive port: CardputerZero kører webkonfigurationen på sin egen port, ikke den sædvanlige 80.
 Reply / New (hold)	Svar / Ny (hold)
+Right	Højre
 Send NODEINFO and telemetry to the mesh now?	Send NODEINFO og telemetri til nettet nu?
 NODES	NODER
 NODES (%d%s)	NODER (%d%s)

@@ -730,7 +730,9 @@
 // navBarEnabled sitting in its stored blob from back when the field was written
 // unconditionally, and cfgMigrateStoredConfig() in core/config_store.cpp is
 // what stops that leaking through as a bar switched on by itself.
-#if HAS_TOUCH
+// On for the Tanmatsu too, touch or not: its cells name the coloured function
+// keys that reach them, on a screen with the height to spare.
+#if HAS_TOUCH || defined(DEVICE_TANMATSU)
 #define MY_NAV_BAR_ENABLED 1
 #else
 #define MY_NAV_BAR_ENABLED 0

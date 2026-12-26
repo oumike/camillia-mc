@@ -147,13 +147,16 @@ The bar along the bottom has, left to right: **Home**, **Chat**, **Direct
 messages**, **Contacts**, **Tools**, **Settings** and **?** (Help). It also shows
 small status icons for GPS, Wi-Fi and new direct messages.
 
+**Settings > Display** can hide the bar on boards with a keyboard, or move it to
+the left or right edge. On the Tanmatsu each button also shows the shape printed
+on the coloured function key that opens it.
+
 On the chat screen, swipe in from the left edge to open the channel list, and
 swipe left to close it. Tap a message to select it.
 
 ### On the Wio Tracker L2
 
-The Wio Tracker L2 has no keyboard, so everything is done by touch. Support for
-this board is new and has not yet been tested on the hardware.
+The Wio Tracker L2 has no keyboard, so everything is done by touch.
 
 - **Typing:** an on-screen keyboard opens whenever there is text to enter:
   writing a message, a channel name or key, or a text setting.
@@ -605,6 +608,8 @@ Leave these alone unless your mesh asks you to change them.
 | **Screen timeout** | **Never**, 15 s, 30 s, 1, 2, 5, 10 or 30 min. | 30 s |
 | **Clock** | 24-hour or 12-hour. | 24-hour |
 | **Units** | **Metric** or **Imperial**. | Metric |
+| **Nav bar** | Shows the bar of screen buttons, or hides it for a line of key hints. Not on touch-only boards, which always have the bar. | On for touch boards and the Tanmatsu |
+| **Nav alignment** | **Center** puts the bar along the bottom; **Left** or **Right** makes it a column down that edge. | Center |
 
 ### Firmware Update
 

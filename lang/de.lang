@@ -175,6 +175,7 @@ Cancel	Abbrechen
 Cancelled after removing %u file%s. The rest were left alone - run the scan again to see what is still there.	Abgebrochen nach %u gelöschten Datei(en)%.0s. Der Rest blieb unberührt - Scan erneut ausführen, um zu sehen, was noch da ist.
 Cannot send: no node id	Senden nicht möglich: keine Knoten-ID
 Card formatted.\n\nWrite your configuration back to it as /camillia/config.yaml?	Karte formatiert.\n\nKonfiguration wieder als /camillia/config.yaml darauf schreiben?
+Center	Mitte
 ChUtil  cur %s  avg %.1f%%  max %.1f%%   n=%d\nAirTx   cur %s  avg %.1f%%  max %.1f%%   n=%d	ChUtil  akt %s  Ø %.1f%%  max %.1f%%   n=%d\nAirTx   akt %s  Ø %.1f%%  max %.1f%%   n=%d
 ChUtil  cur --  avg --  max --   n=0\nAirTx   cur --  avg --  max --   n=0	ChUtil  akt --  Ø --  max --   n=0\nAirTx   akt --  Ø --  max --   n=0
 Channel	Kanal
@@ -378,6 +379,7 @@ Large	Groß
 Last heard	Zuletzt gehört
 Last heard\nSNR\nHops\nChannel\nSigned	Zuletzt gehört\nSNR\nHops\nKanal\nSigniert
 Leave blank to clear	Leer lassen zum Löschen
+Left	Links
 Light reminds for %s	Licht erinnert %s lang
 Light reminds until read	Licht erinnert bis gelesen
 Lime	Limette
@@ -464,11 +466,14 @@ My Message Color: %s - rebooting...	Meine Nachrichtenfarbe: %s - Neustart...
 N=Choose WiFi   Enter=Finish   Bksp=Back	N=WLAN wählen   Enter=Fertig   Bksp=Zurück
 NO LINE OF SIGHT	KEINE SICHTVERBINDUNG
 NODEINFO + telemetry queued.	NODEINFO + Telemetrie eingereiht.
+Nav alignment	Navigationsposition
+Nav bar	Navigationsleiste
 No GPS fix	Kein GPS-Fix
 No MQTT: %s	Ohne MQTT: %s
 Only signed packets accepted (no 2.7 nodes)	Nur signierte Pakete (keine 2.7-Knoten)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Öffne http://%s/ in einem Browser im selben Netzwerk.\n\nGib die Adresse vollständig mit Port ein: Der CardputerZero stellt die Web-Konfiguration auf einem eigenen Port bereit, nicht auf dem üblichen Port 80.
 Reply / New (hold)	Antworten / Neu (halten)
+Right	Rechts
 Send NODEINFO and telemetry to the mesh now?	NODEINFO und Telemetrie jetzt ans Mesh senden?
 NODES	KNOTEN
 NODES (%d%s)	KNOTEN (%d%s)

@@ -177,6 +177,7 @@ Cancel	Avbryt
 Cancelled after removing %u file%s. The rest were left alone - run the scan again to see what is still there.	Avbröts efter att %u fil(er)%.0s tagits bort. Resten lämnades orörda - kör sökningen igen för att se vad som finns kvar.
 Cannot send: no node id	Kan inte skicka: inget nod-id
 Card formatted.\n\nWrite your configuration back to it as /camillia/config.yaml?	Kortet formaterat.\n\nSkriva tillbaka konfigurationen som /camillia/config.yaml?
+Center	Mitten
 ChUtil  cur %s  avg %.1f%%  max %.1f%%   n=%d\nAirTx   cur %s  avg %.1f%%  max %.1f%%   n=%d	ChUtil  nu %s  snitt %.1f%%  max %.1f%%   n=%d\nAirTx   nu %s  snitt %.1f%%  max %.1f%%   n=%d
 ChUtil  cur --  avg --  max --   n=0\nAirTx   cur --  avg --  max --   n=0	ChUtil  nu --  snitt --  max --   n=0\nAirTx   nu --  snitt --  max --   n=0
 Channel	Kanal
@@ -388,6 +389,7 @@ Large	Stor
 Last heard	Senast hörd
 Last heard\nSNR\nHops\nChannel\nSigned	Senast hörd\nSNR\nHopp\nKanal\nSignerad
 Leave blank to clear	Lämna tomt för att rensa
+Left	Vänster
 Light reminds for %s	Lampan påminner i %s
 Light reminds until read	Lampan påminner tills läst
 Link	Länk
@@ -474,11 +476,14 @@ My Message Color: %s - rebooting...	Färg på mina meddelanden: %s - startar om.
 N=Choose WiFi   Enter=Finish   Bksp=Back	N=Välj WiFi   Enter=Slutför   Bksp=Tillbaka
 NO LINE OF SIGHT	INGEN FRI SIKT
 NODEINFO + telemetry queued.	NODEINFO + telemetri köade.
+Nav alignment	Navigeringens placering
+Nav bar	Navigeringsfält
 No GPS fix	Ingen GPS-fix
 No MQTT: %s	Utan MQTT: %s
 Only signed packets accepted (no 2.7 nodes)	Bara signerade paket (inga 2.7-noder)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Öppna http://%s/ i en webbläsare på samma nätverk.\n\nSkriv hela adressen, med port: CardputerZero kör webbkonfigurationen på en egen port, inte den vanliga 80.
 Reply / New (hold)	Svara / Nytt (håll)
+Right	Höger
 Send NODEINFO and telemetry to the mesh now?	Skicka NODEINFO och telemetri till nätet nu?
 NODES	NODER
 NODES (%d%s)	NODER (%d%s)

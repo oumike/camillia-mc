@@ -180,6 +180,7 @@ Cancel	Tühista
 Cancelled after removing %u file%s. The rest were left alone - run the scan again to see what is still there.	Tühistatud pärast %u faili%.0s eemaldamist. Ülejäänut ei puudutatud - käivitage kontroll uuesti, et näha, mis alles on.
 Cannot send: no node id	Ei saa saata: sõlme id puudub
 Card formatted.\n\nWrite your configuration back to it as /camillia/config.yaml?	Kaart vormindatud.\n\nKas kirjutada seaded tagasi nimega /camillia/config.yaml?
+Center	Keskel
 ChUtil  cur %s  avg %.1f%%  max %.1f%%   n=%d\nAirTx   cur %s  avg %.1f%%  max %.1f%%   n=%d	ChUtil  nüüd %s  kesk %.1f%%  max %.1f%%   n=%d\nAirTx   nüüd %s  kesk %.1f%%  max %.1f%%   n=%d
 ChUtil  cur --  avg --  max --   n=0\nAirTx   cur --  avg --  max --   n=0	ChUtil  nüüd --  kesk --  max --   n=0\nAirTx   nüüd --  kesk --  max --   n=0
 Channel	Kanal
@@ -393,6 +394,7 @@ Large	Suur
 Last heard	Viimati kuuldud
 Last heard\nSNR\nHops\nChannel\nSigned	Viimati kuuldud\nSNR\nHüpped\nKanal\nAllkirjastatud
 Leave blank to clear	Tühjendamiseks jätke tühjaks
+Left	Vasakul
 Light reminds for %s	Tuli tuletab meelde %s
 Light reminds until read	Tuli tuletab meelde kuni lugemiseni
 Lime	Laim
@@ -481,11 +483,14 @@ My Message Color: %s - rebooting...	Minu sõnumite värv: %s - taaskäivitan...
 N=Choose WiFi   Enter=Finish   Bksp=Back	N=Vali WiFi   Enter=Lõpeta   Bksp=Tagasi
 NO LINE OF SIGHT	OTSENÄHTAVUST POLE
 NODEINFO + telemetry queued.	NODEINFO + telemeetria järjekorras.
+Nav alignment	Navigeerimise asukoht
+Nav bar	Navigeerimisriba
 No GPS fix	GPS-fiks puudub
 No MQTT: %s	MQTT-ta: %s
 Only signed packets accepted (no 2.7 nodes)	Ainult allkirjastatud paketid (2.7 sõlmedeta)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Avage http://%s/ samas võrgus oleva seadme brauseris.\n\nSisestage aadress täielikult koos pordiga: CardputerZero pakub veebiseadeid oma pordil, mitte tavapärasel pordil 80.
 Reply / New (hold)	Vasta / Uus (hoia)
+Right	Paremal
 Send NODEINFO and telemetry to the mesh now?	Kas saata NODEINFO ja telemeetria kohe võrku?
 NODES	SÕLMED
 NODES (%d%s)	SÕLMED (%d%s)

@@ -180,6 +180,7 @@ Cancel	Anuluj
 Cancelled after removing %u file%s. The rest were left alone - run the scan again to see what is still there.	Anulowano po usunięciu %u plik.%.0s Reszta pozostała nietknięta - uruchom skanowanie ponownie, aby zobaczyć, co zostało.
 Cannot send: no node id	Nie można wysłać: brak id węzła
 Card formatted.\n\nWrite your configuration back to it as /camillia/config.yaml?	Karta sformatowana.\n\nZapisać na niej konfigurację jako /camillia/config.yaml?
+Center	Środek
 ChUtil  cur %s  avg %.1f%%  max %.1f%%   n=%d\nAirTx   cur %s  avg %.1f%%  max %.1f%%   n=%d	ChUtil  akt %s  śr %.1f%%  maks %.1f%%   n=%d\nAirTx   akt %s  śr %.1f%%  maks %.1f%%   n=%d
 ChUtil  cur --  avg --  max --   n=0\nAirTx   cur --  avg --  max --   n=0	ChUtil  akt --  śr --  maks --   n=0\nAirTx   akt --  śr --  maks --   n=0
 Channel	Kanał
@@ -396,6 +397,7 @@ Large	Duży
 Last heard	Ostatnio słyszany
 Last heard\nSNR\nHops\nChannel\nSigned	Ostatnio słyszany\nSNR\nSkoki\nKanał\nPodpisany
 Leave blank to clear	Zostaw puste, aby wyczyścić
+Left	Lewo
 Light reminds for %s	Światło przypomina przez %s
 Light reminds until read	Światło przypomina do odczytu
 Lime	Limonkowy
@@ -484,11 +486,14 @@ My Message Color: %s - rebooting...	Kolor moich wiadomości: %s - ponowne urucha
 N=Choose WiFi   Enter=Finish   Bksp=Back	N=Wybierz WiFi   Enter=Zakończ   Bksp=Wstecz
 NO LINE OF SIGHT	BRAK LINII WZROKU
 NODEINFO + telemetry queued.	NODEINFO + telemetria w kolejce.
+Nav alignment	Położenie nawigacji
+Nav bar	Pasek nawigacji
 No GPS fix	Brak pozycji GPS
 No MQTT: %s	Bez MQTT: %s
 Only signed packets accepted (no 2.7 nodes)	Tylko podpisane pakiety (bez węzłów 2.7)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Otwórz http://%s/ w przeglądarce w tej samej sieci.\n\nWpisz pełny adres razem z portem: CardputerZero udostępnia konfigurację web na własnym porcie, a nie na zwykłym 80.
 Reply / New (hold)	Odpowiedz / Nowa (przytrzymaj)
+Right	Prawo
 Send NODEINFO and telemetry to the mesh now?	Wysłać teraz NODEINFO i telemetrię do sieci?
 NODES	WĘZŁY
 NODES (%d%s)	WĘZŁY (%d%s)

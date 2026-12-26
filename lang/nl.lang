@@ -176,6 +176,7 @@ Cancel	Annuleren
 Cancelled after removing %u file%s. The rest were left alone - run the scan again to see what is still there.	Geannuleerd na verwijderen van %u bestand(en)%.0s. De rest is ongemoeid gelaten - scan opnieuw om te zien wat er nog staat.
 Cannot send: no node id	Kan niet verzenden: geen node-id
 Card formatted.\n\nWrite your configuration back to it as /camillia/config.yaml?	Kaart geformatteerd.\n\nJe configuratie er weer op zetten als /camillia/config.yaml?
+Center	Midden
 ChUtil  cur %s  avg %.1f%%  max %.1f%%   n=%d\nAirTx   cur %s  avg %.1f%%  max %.1f%%   n=%d	ChUtil  nu %s  gem %.1f%%  max %.1f%%   n=%d\nAirTx   nu %s  gem %.1f%%  max %.1f%%   n=%d
 ChUtil  cur --  avg --  max --   n=0\nAirTx   cur --  avg --  max --   n=0	ChUtil  nu --  gem --  max --   n=0\nAirTx   nu --  gem --  max --   n=0
 Channel	Kanaal
@@ -385,6 +386,7 @@ Large	Groot
 Last heard	Laatst gehoord
 Last heard\nSNR\nHops\nChannel\nSigned	Laatst gehoord\nSNR\nHops\nKanaal\nOndertekend
 Leave blank to clear	Leeg laten om te wissen
+Left	Links
 Light reminds for %s	Licht herinnert %s lang
 Light reminds until read	Licht herinnert tot gelezen
 Lime	Limoen
@@ -472,11 +474,14 @@ My Message Color: %s - rebooting...	Kleur van mijn berichten: %s - herstarten...
 N=Choose WiFi   Enter=Finish   Bksp=Back	N=Kies wifi   Enter=Voltooien   Bksp=Terug
 NO LINE OF SIGHT	GEEN ZICHTLIJN
 NODEINFO + telemetry queued.	NODEINFO + telemetrie in de wachtrij.
+Nav alignment	Navigatiepositie
+Nav bar	Navigatiebalk
 No GPS fix	Geen GPS-fix
 No MQTT: %s	Geen MQTT: %s
 Only signed packets accepted (no 2.7 nodes)	Alleen ondertekende pakketten (geen 2.7-nodes)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Open http://%s/ in een browser op hetzelfde netwerk.\n\nTyp het volledige adres, inclusief poort: de CardputerZero biedt de webconfiguratie aan op een eigen poort, niet op de gebruikelijke 80.
 Reply / New (hold)	Antwoorden / Nieuw (vasthouden)
+Right	Rechts
 Send NODEINFO and telemetry to the mesh now?	NODEINFO en telemetrie nu naar de mesh sturen?
 Name	Naam
 Name: %s\nShort: %s\nID: !%08X\nLast heard: %s\nSNR: %.1f dB\nHops: %u\nChannel: %d\n\nPosition:\n%s\n\nTelemetry:\n%s	Naam: %s\nKort: %s\nID: !%08X\nLaatst gehoord: %s\nSNR: %.1f dB\nHops: %u\nKanaal: %d\n\nPositie:\n%s\n\nTelemetrie:\n%s

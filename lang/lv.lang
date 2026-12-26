@@ -180,6 +180,7 @@ Cancel	Atcelt
 Cancelled after removing %u file%s. The rest were left alone - run the scan again to see what is still there.	Atcelts pēc %u failu%.0s noņemšanas. Pārējais netika aizskarts - palaidiet pārbaudi vēlreiz, lai redzētu, kas palicis.
 Cannot send: no node id	Nevar nosūtīt: nav mezgla id
 Card formatted.\n\nWrite your configuration back to it as /camillia/config.yaml?	Karte formatēta.\n\nIerakstīt iestatījumus atpakaļ kā /camillia/config.yaml?
+Center	Centrā
 ChUtil  cur %s  avg %.1f%%  max %.1f%%   n=%d\nAirTx   cur %s  avg %.1f%%  max %.1f%%   n=%d	ChUtil  tag %s  vid %.1f%%  maks %.1f%%   n=%d\nAirTx   tag %s  vid %.1f%%  maks %.1f%%   n=%d
 ChUtil  cur --  avg --  max --   n=0\nAirTx   cur --  avg --  max --   n=0	ChUtil  tag --  vid --  maks --   n=0\nAirTx   tag --  vid --  maks --   n=0
 Channel	Kanāls
@@ -395,6 +396,7 @@ Large	Liels
 Last heard	Pēdējoreiz dzirdēts
 Last heard\nSNR\nHops\nChannel\nSigned	Pēdējoreiz dzirdēts\nSNR\nLēcieni\nKanāls\nParakstīts
 Leave blank to clear	Atstājiet tukšu, lai notīrītu
+Left	Pa kreisi
 Light reminds for %s	Gaisma atgādina %s
 Light reminds until read	Gaisma atgādina līdz izlasīšanai
 Lime	Laima
@@ -483,11 +485,14 @@ My Message Color: %s - rebooting...	Manu ziņu krāsa: %s - restartē...
 N=Choose WiFi   Enter=Finish   Bksp=Back	N=Izvēlēties WiFi   Enter=Pabeigt   Bksp=Atpakaļ
 NO LINE OF SIGHT	NAV REDZAMĪBAS LĪNIJAS
 NODEINFO + telemetry queued.	NODEINFO + telemetrija rindā.
+Nav alignment	Navigācijas novietojums
+Nav bar	Navigācijas josla
 No GPS fix	Nav GPS fiksācijas
 No MQTT: %s	Bez MQTT: %s
 Only signed packets accepted (no 2.7 nodes)	Tikai parakstītas paketes (bez 2.7 mezgliem)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Atveriet http://%s/ pārlūkā tajā pašā tīklā.\n\nIevadiet visu adresi kopā ar portu: CardputerZero tīmekļa iestatījumus nodrošina savā portā, nevis parastajā 80.
 Reply / New (hold)	Atbildēt / Jauna (turēt)
+Right	Pa labi
 Send NODEINFO and telemetry to the mesh now?	Sūtīt NODEINFO un telemetriju uz tīklu tagad?
 NODES	MEZGLI
 NODES (%d%s)	MEZGLI (%d%s)

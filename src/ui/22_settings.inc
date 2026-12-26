@@ -312,6 +312,8 @@ enum SetRowId : int8_t {
     SET_ALERT_SOUND,
     SET_VOLUME,
     SET_ABOUT,
+    SET_NAV_BAR,
+    SET_NAV_ALIGN,
 };
 
 static void openAboutModal();
@@ -370,6 +372,12 @@ static const SetRowSpec kSetRows[] = {
     {SET_CLOCK,       TR_NOOP("Clock")},
     {SET_UNITS,       TR_NOOP("Units")},
     {SET_TEXT_SIZE,   TR_NOOP("Text size")},
+#if HAS_NAV_BAR_TOGGLE
+    {SET_NAV_BAR,     TR_NOOP("Nav bar")},
+#endif
+#if HAS_NAV_ALIGN_SETTING
+    {SET_NAV_ALIGN,   TR_NOOP("Nav alignment")},
+#endif
 #if HAS_AUDIO_ALERTS
     {SET_HEADER,      TR_NOOP("Sound")},
     {SET_ALERT_MUTE,  TR_NOOP("Mute alerts")},
@@ -583,6 +591,12 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             break;
         case SET_TEXT_SIZE:
             snprintf(out, cap, "%s", fontSizeName(s_cfg.fontSize));
+            break;
+        case SET_NAV_BAR:
+            snprintf(out, cap, "%s", onOff(s_cfg.navBarEnabled));
+            break;
+        case SET_NAV_ALIGN:
+            snprintf(out, cap, "%s", navAlignName(cfgNavAlign(s_cfg)));
             break;
         case SET_ALERT_MUTE:
             snprintf(out, cap, "%s", onOff(cfgAlertMuted(s_cfg.msgAlertSound)));
@@ -1339,6 +1353,36 @@ static void openThemeMenu() {
     for (int i = 0; i < n; i++) labels[i] = kUiThemePresets[i].name;
     const int cur = setThemePresetIndex();
     openPickMenu(TR("Theme"), labels, n, "", onThemePicked, cur >= 0 ? cur : 0);
+}
+
+// The nav bar on or off, and which edge it is on. Every screen is laid out
+// around it, so both rebuild the UI and put Settings back.
+static void setToggleNavBar() {
+    s_cfg.navBarEnabled = !s_cfg.navBarEnabled;
+    markConfigDirty();
+    scheduleUiRebuild(true);
+}
+
+static void setNavAlign(NavAlign a) {
+    if (cfgNavAlign(s_cfg) == a) return;
+    s_cfg.navAlign = navAlignCode(a);
+    markConfigDirty();
+    if (bottomNavEnabled()) scheduleUiRebuild(true);
+    else refreshCfgRows();
+}
+
+static void onNavAlignPicked(int idx) {
+    if (idx >= NAV_ALIGN_LEFT && idx <= NAV_ALIGN_RIGHT) setNavAlign((NavAlign)idx);
+}
+
+static void openNavAlignMenu() {
+    static const char *labels[3];
+    for (int i = 0; i < 3; i++) labels[i] = navAlignName((NavAlign)i);
+    openPickMenu(TR("Nav alignment"), labels, 3, "", onNavAlignPicked, (int)cfgNavAlign(s_cfg));
+}
+
+static void setStepNavAlign(int dir) {
+    onNavAlignPicked(((int)cfgNavAlign(s_cfg) + dir + 3) % 3);
 }
 
 static void setStepBrightness(int dir) {
@@ -2431,6 +2475,8 @@ static void setActivateRow(int rowIdx) {
             break;
         case SET_SCREEN_TO: openScreenTimeoutMenu(); break;
         case SET_TEXT_SIZE: openTextSizeMenu(); break;
+        case SET_NAV_BAR:   setToggleNavBar(); break;
+        case SET_NAV_ALIGN: openNavAlignMenu(); break;
         case SET_CLOCK:
             s_cfg.clockFormat = (s_cfg.clockFormat == CLOCK_FORMAT_12H) ? CLOCK_FORMAT_24H
                                                                         : CLOCK_FORMAT_12H;
@@ -2501,6 +2547,8 @@ static void setAdjustRow(int rowIdx, int dir) {
         case SET_BRIGHT:    setStepBrightness(dir); break;
         case SET_SCREEN_TO: setStepScreenTimeout(dir); break;
         case SET_TEXT_SIZE: setStepTextSize(dir); break;
+        case SET_NAV_BAR:   setToggleNavBar(); break;
+        case SET_NAV_ALIGN: setStepNavAlign(dir); break;
         case SET_ALERT_MUTE:  setToggleAlertMute(); break;
         case SET_ALERT_SOUND: setStepAlertSound(dir); break;
         case SET_VOLUME:      setStepVolume(dir, /*wrap=*/false); break;
