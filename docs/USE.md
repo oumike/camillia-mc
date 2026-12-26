@@ -638,8 +638,7 @@ the full image with the web flasher or `flash.sh` to get over-the-air updates.
 
 | Row | What it does |
 | --- | --- |
-| **Export private key** | Whether the next export includes your private key. Off each time Settings opens. |
-| **Export settings** | Writes your settings to the SD card. |
+| **Export settings** | Writes your settings to the SD card, with your private key only if you tick **Export private key**. |
 | **Import settings** | Reads settings back from the SD card. |
 | **Factory reset** | Erases this firmware's data and restarts. |
 
@@ -738,8 +737,9 @@ The file is plain text, one `key: value` per line. It holds the radio, node
 name, location, contacts, telemetry, companion, advanced, Wi-Fi and display
 settings.
 
-To include your private key (to move your identity to another device), turn on
-**Export private key** first. The device then warns that the file **holds your
+To include your private key (to move your identity to another device), tick
+**Export private key** (K) in the same popup before choosing the name. It is off
+every time. The device then warns that the file **holds your
 private key: keep the card safe.** Without it, the file holds no key.
 
 **Settings → Data & Reset → Import settings** looks on the SD card for:

@@ -286,7 +286,6 @@ enum SetRowId : int8_t {
     SET_OTA_CHECK,
     SET_OTA_CHANNEL,
     SET_OTA_BOOT,
-    SET_INCLUDE_KEY,
     SET_EXPORT,
     SET_IMPORT,
     SET_FACTORY,
@@ -398,7 +397,6 @@ static const SetRowSpec kSetRows[] = {
     {SET_OTA_CHANNEL, TR_NOOP("Release channel")},
     {SET_OTA_BOOT,    TR_NOOP("Check on boot")},
     {SET_HEADER,      TR_NOOP("Data & Reset"), LV_SYMBOL_TRASH},
-    {SET_INCLUDE_KEY, TR_NOOP("Export private key")},
     {SET_EXPORT,      TR_NOOP("Export settings")},
     {SET_IMPORT,      TR_NOOP("Import settings")},
     {SET_FACTORY,     TR_NOOP("Factory reset")},
@@ -632,9 +630,6 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
         }
         case SET_OTA_BOOT:
             snprintf(out, cap, "%s", onOff(otaBootCheckEnabled()));
-            break;
-        case SET_INCLUDE_KEY:
-            snprintf(out, cap, "%s", onOff(s_setExportKey));
             break;
         case SET_MAN_POS: case SET_AA_MODE: case SET_AA_TYPES: case SET_AA_OVERWRITE:
         case SET_AA_HOPS: case SET_HEARD: case SET_TM_BASE: case SET_TM_LOC: case SET_TM_ENV:
@@ -1630,6 +1625,7 @@ static void onExportNamePicked(int idx) {
 }
 
 static void exportSettings() {
+    s_setExportKey = false;   // asked for on each export, never remembered
     s_setExportName[0] = '\0';
     if (clockIsSet()) {
         const time_t now = time(nullptr);
@@ -1647,12 +1643,15 @@ static void exportSettings() {
             }
         }
     }
-    static const char *labels[3];
+    static const char *labels[4];
     int count = 0;
     labels[count++] = "mc-config.yaml";
     if (s_setExportName[0]) labels[count++] = s_setExportName;
+    const int keyRow = count;
+    labels[count++] = TR("Export private key");
     labels[count++] = TR("Cancel");
-    openPickMenu(TR("Save settings as"), labels, count, count == 3 ? "pdc" : "pc", onExportNamePicked, 0);
+    openPickMenu(TR("Save settings as"), labels, count, count == 4 ? "pdkc" : "pkc", onExportNamePicked, 0);
+    pickMenuSetCheckbox(keyRow, &s_setExportKey);
 }
 
 // The settings being imported. A JSON backup also brings channels and
@@ -2511,7 +2510,6 @@ static void setActivateRow(int rowIdx) {
         case SET_OTA_CHECK:   otaRequestCheck(); break;
         case SET_OTA_CHANNEL: otaStepChannel(1); break;
         case SET_OTA_BOOT:    otaSetBootCheckEnabled(!otaBootCheckEnabled()); break;
-        case SET_INCLUDE_KEY: s_setExportKey = !s_setExportKey; break;
         case SET_EXPORT:    exportSettings(); break;
         case SET_IMPORT:    importSettings(); break;
         case SET_FACTORY:   openFactoryResetMenu(); break;
@@ -2579,7 +2577,7 @@ static void setAdjustRow(int rowIdx, int dir) {
             break;
         case SET_REPEAT:    setToggleRepeat(); break;
         case SET_WIFI: case SET_GPS: case SET_SHARE: case SET_CLOCK: case SET_UNITS:
-        case SET_INCLUDE_KEY: case SET_BLE: case SET_USB_COMP: case SET_OTA_BOOT:
+        case SET_BLE: case SET_USB_COMP: case SET_OTA_BOOT:
             setActivateRow(rowIdx);
             break;
         default:
