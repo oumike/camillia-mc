@@ -239,6 +239,11 @@ static int s_pickMenuCount = 0;
 static int s_pickMenuSel = 0;
 static char s_pickMenuHotkeys[kPickMenuMaxRows + 1] = "";
 static void (*s_pickMenuOnPick)(int) = nullptr;
+// One row may be a checkbox (pickMenuSetCheckbox()): choosing it flips the
+// value and leaves the menu open.
+static int s_pickMenuCheckRow = -1;
+static bool *s_pickMenuCheckValue = nullptr;
+static lv_obj_t *s_pickMenuCheckMark = nullptr;
 
 static void closePickMenu() {
     lvObjDeleteSafe(s_pickMenuModal);
@@ -246,6 +251,9 @@ static void closePickMenu() {
     memset(s_pickMenuRows, 0, sizeof(s_pickMenuRows));
     s_pickMenuCount = 0;
     s_pickMenuOnPick = nullptr;
+    s_pickMenuCheckRow = -1;
+    s_pickMenuCheckValue = nullptr;
+    s_pickMenuCheckMark = nullptr;
 }
 
 static void refreshPickMenuSelection() {
@@ -255,7 +263,19 @@ static void refreshPickMenuSelection() {
     }
 }
 
+static void pickMenuShowCheck() {
+    if (!s_pickMenuCheckMark || !s_pickMenuCheckValue) return;
+    lv_label_set_text(s_pickMenuCheckMark, *s_pickMenuCheckValue ? LV_SYMBOL_OK : "");
+}
+
 static void pickMenuActivate(int idx) {
+    if (idx >= 0 && idx == s_pickMenuCheckRow && s_pickMenuCheckValue) {
+        *s_pickMenuCheckValue = !*s_pickMenuCheckValue;
+        s_pickMenuSel = idx;
+        pickMenuShowCheck();
+        refreshPickMenuSelection();
+        return;
+    }
     void (*cb)(int) = s_pickMenuOnPick;
     closePickMenu();
     if (cb && idx >= 0) cb(idx);
@@ -331,6 +351,61 @@ static void openPickMenu(const char *title, const char *const *labels, int count
         lv_obj_center(lbl);
     }
     refreshPickMenuSelection();
+}
+
+// Makes `row` of the menu just opened a checkbox for *value, which must outlive
+// the menu. onPick is never called for it.
+static void pickMenuSetCheckbox(int row, bool *value) {
+    if (!s_pickMenuModal || row < 0 || row >= s_pickMenuCount || !value) return;
+    lv_obj_t *btn = s_pickMenuRows[row];
+    s_pickMenuCheckRow = row;
+    s_pickMenuCheckValue = value;
+
+    lv_obj_t *box = lv_obj_create(btn);
+    lv_obj_remove_style_all(box);
+    lv_obj_set_size(box, 16, 16);
+    lv_obj_set_style_border_width(box, 1, 0);
+    lv_obj_set_style_border_color(box, chanModalRowTextColor(), 0);
+    lv_obj_set_style_radius(box, 3, 0);
+    lv_obj_clear_flag(box, LV_OBJ_FLAG_CLICKABLE);   // the row takes the tap
+    lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_align(box, LV_ALIGN_LEFT_MID, 6, 0);
+    s_pickMenuCheckMark = lv_label_create(box);
+    lv_obj_set_style_text_font(s_pickMenuCheckMark, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(s_pickMenuCheckMark, chanModalRowTextColor(), 0);
+    lv_obj_center(s_pickMenuCheckMark);
+
+    // The row's name keeps clear of the box on both sides, so it stays centred.
+    lv_obj_t *lbl = lv_obj_get_child(btn, 0);
+    lv_obj_set_style_pad_left(lbl, 26, 0);
+    lv_obj_set_style_pad_right(lbl, 26, 0);
+    pickMenuShowCheck();
+}
+
+// Three color squares at the right of `row` in the menu just opened, its name at
+// the left: a theme's background, panel and accent (camillia-mt).
+static void pickMenuAddSwatches(int row, const uint16_t (&colors)[3]) {
+    if (!s_pickMenuModal || row < 0 || row >= s_pickMenuCount) return;
+    static constexpr int kSize = 14, kGap = 4;
+    lv_obj_t *btn = s_pickMenuRows[row];
+    lv_obj_t *lbl = lv_obj_get_child(btn, 0);
+    lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_set_style_pad_left(lbl, 6, 0);
+    lv_obj_set_style_pad_right(lbl, 3 * kSize + 2 * kGap + 10, 0);
+    for (int i = 0; i < 3; i++) {
+        lv_obj_t *box = lv_obj_create(btn);
+        lv_obj_remove_style_all(box);
+        lv_obj_set_size(box, kSize, kSize);
+        lv_obj_clear_flag(box, LV_OBJ_FLAG_CLICKABLE);   // the row takes the tap
+        lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_style_radius(box, 3, 0);
+        lv_obj_set_style_bg_color(box, tftColorToLv(colors[i]), 0);
+        lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(box, 1, 0);
+        lv_obj_set_style_border_color(
+            box, (s_cfg.uiMode == UI_MODE_LIGHT) ? lv_color_hex(0x8FA6CC) : lv_color_hex(0x0A1730), 0);
+        lv_obj_align(box, LV_ALIGN_RIGHT_MID, -6 - (2 - i) * (kSize + kGap), 0);
+    }
 }
 
 // Keys while a pick menu is up. True when the key was taken (all of them).

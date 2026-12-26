@@ -612,7 +612,7 @@ Leave these alone unless your mesh asks you to change them.
 
 | Row | What it does | Default |
 | --- | --- | --- |
-| **Theme** | Pick a color theme. Each comes in Dark and Light: Camillia, Evergreen, Earthy, Solarized, Crimson Blue, Scarlet Pop, Ink Wash, Lavendar Fields, Wild Flowers, Quiet Luxury, Morning Dew, Winter Chill. | Camillia Dark |
+| **Theme** | Pick a color theme; the squares show its background, panel and accent colors. The device asks first, then restarts to apply it. Each comes in Dark and Light: Camillia, Evergreen, Earthy, Solarized, Crimson Blue, Scarlet Pop, Ink Wash, Lavendar Fields, Wild Flowers, Quiet Luxury, Morning Dew, Winter Chill. | Camillia Dark |
 | **Brightness** | 10 to 100%, in steps of 10. | 50% |
 | **Screen timeout** | **Never**, 15 s, 30 s, 1, 2, 5, 10 or 30 min. | 30 s |
 | **Clock** | 24-hour or 12-hour. | 24-hour |
@@ -638,8 +638,7 @@ the full image with the web flasher or `flash.sh` to get over-the-air updates.
 
 | Row | What it does |
 | --- | --- |
-| **Export private key** | Whether the next export includes your private key. Off each time Settings opens. |
-| **Export settings** | Writes your settings to the SD card. |
+| **Export settings** | Writes your settings to the SD card, with your private key only if you tick **Export private key**. |
 | **Import settings** | Reads settings back from the SD card. |
 | **Factory reset** | Erases this firmware's data and restarts. |
 
@@ -738,8 +737,9 @@ The file is plain text, one `key: value` per line. It holds the radio, node
 name, location, contacts, telemetry, companion, advanced, Wi-Fi and display
 settings.
 
-To include your private key (to move your identity to another device), turn on
-**Export private key** first. The device then warns that the file **holds your
+To include your private key (to move your identity to another device), tick
+**Export private key** (K) in the same popup before choosing the name. It is off
+every time. The device then warns that the file **holds your
 private key: keep the card safe.** Without it, the file holds no key.
 
 **Settings → Data & Reset → Import settings** looks on the SD card for:

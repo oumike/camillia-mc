@@ -286,7 +286,6 @@ enum SetRowId : int8_t {
     SET_OTA_CHECK,
     SET_OTA_CHANNEL,
     SET_OTA_BOOT,
-    SET_INCLUDE_KEY,
     SET_EXPORT,
     SET_IMPORT,
     SET_FACTORY,
@@ -398,7 +397,6 @@ static const SetRowSpec kSetRows[] = {
     {SET_OTA_CHANNEL, TR_NOOP("Release channel")},
     {SET_OTA_BOOT,    TR_NOOP("Check on boot")},
     {SET_HEADER,      TR_NOOP("Data & Reset"), LV_SYMBOL_TRASH},
-    {SET_INCLUDE_KEY, TR_NOOP("Export private key")},
     {SET_EXPORT,      TR_NOOP("Export settings")},
     {SET_IMPORT,      TR_NOOP("Import settings")},
     {SET_FACTORY,     TR_NOOP("Factory reset")},
@@ -411,7 +409,7 @@ static constexpr int kSetRowCount = (int)(sizeof(kSetRows) / sizeof(kSetRows[0])
 static lv_obj_t *s_setRowObj[kSetRowCount] = {};
 static lv_obj_t *s_setRowValue[kSetRowCount] = {};
 static uint32_t s_setRefreshMs = 0;
-// Runtime only, and off whenever Settings opens: a file with the key in it is
+// Runtime only, and off at each export: a file with the key in it is
 // something to ask for each time, not a standing choice.
 static bool s_setExportKey = false;
 static constexpr const char *kSetExportDir = "/camillia";
@@ -632,9 +630,6 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
         }
         case SET_OTA_BOOT:
             snprintf(out, cap, "%s", onOff(otaBootCheckEnabled()));
-            break;
-        case SET_INCLUDE_KEY:
-            snprintf(out, cap, "%s", onOff(s_setExportKey));
             break;
         case SET_MAN_POS: case SET_AA_MODE: case SET_AA_TYPES: case SET_AA_OVERWRITE:
         case SET_AA_HOPS: case SET_HEARD: case SET_TM_BASE: case SET_TM_LOC: case SET_TM_ENV:
@@ -1345,24 +1340,49 @@ static void activateWebCfgRow() {
 }
 
 // ── Display ──────────────────────────────────────────────────────────────────
+// Changing the theme restarts, as on camillia-mt: every screen is built from the
+// palette, and starting up is the one path that reads all of it.
+static int s_setThemePick = -1;
+
+static void onThemeConfirmed(int idx) {
+    UiThemeChoice c;
+    if (idx != 0 || !uiThemeChoiceAt(s_setThemePick, c)) return;
+    openCfgActionMessageModal(TR("Changing theme - rebooting..."), TR("Theme"));
+    lv_refr_now(NULL);   // before the change: no screen is drawn half in each
+    s_cfg.uiTheme = c.theme;
+    s_cfg.uiMode = c.mode;
+    persistConfigToPrefs();   // not debounced: the restart would beat it
+    flushPersistentState();
+    the_mesh.saveNow();
+    delay(900);
+    ESP.restart();
+}
+
 static void onThemePicked(int idx) {
-    if (idx < 0 || idx >= kUiThemePresetCount) return;
-    if (s_cfg.uiTheme == kUiThemePresets[idx].theme && s_cfg.uiMode == kUiThemePresets[idx].mode) {
-        return;
-    }
-    s_cfg.uiTheme = kUiThemePresets[idx].theme;
-    s_cfg.uiMode = kUiThemePresets[idx].mode;
-    markConfigDirty();
-    // Repaints everything in the new palette, then puts Settings back.
-    scheduleUiRebuild(true);
+    UiThemeChoice c;
+    if (!uiThemeChoiceAt(idx, c)) return;
+    if (c.theme == s_cfg.uiTheme && c.mode == s_cfg.uiMode) return;
+    s_setThemePick = idx;
+    static char title[96];
+    snprintf(title, sizeof title, TR("Switch to theme %s and reboot?"), c.name);
+    static const char *labels[2];
+    labels[0] = TR("Switch and reboot");
+    labels[1] = TR("Cancel");
+    openPickMenu(title, labels, 2, "sc", onThemeConfirmed, 0);
 }
 
 static void openThemeMenu() {
     static const char *labels[kPickMenuMaxRows];
-    const int n = min(kUiThemePresetCount, kPickMenuMaxRows);
-    for (int i = 0; i < n; i++) labels[i] = kUiThemePresets[i].name;
-    const int cur = setThemePresetIndex();
-    openPickMenu(TR("Theme"), labels, n, "", onThemePicked, cur >= 0 ? cur : 0);
+    static_assert(kUiThemePresetCount + UI_CUSTOM_THEME_SLOTS <= kPickMenuMaxRows,
+                  "the theme menu must fit every theme");
+    UiThemeChoice c;
+    int n = 0;
+    while (n < kPickMenuMaxRows && uiThemeChoiceAt(n, c)) labels[n++] = c.name;
+    openPickMenu(TR("Theme"), labels, n, "", onThemePicked, uiThemePresetIndexFromCfg());
+    for (int i = 0; i < n; i++) {
+        if (!uiThemeChoiceAt(i, c)) break;
+        pickMenuAddSwatches(i, {c.bgMain, c.panelAlt, c.accent});
+    }
 }
 
 // The nav bar on or off, and which edge it is on. Every screen is laid out
@@ -1630,6 +1650,7 @@ static void onExportNamePicked(int idx) {
 }
 
 static void exportSettings() {
+    s_setExportKey = false;   // asked for on each export, never remembered
     s_setExportName[0] = '\0';
     if (clockIsSet()) {
         const time_t now = time(nullptr);
@@ -1647,12 +1668,15 @@ static void exportSettings() {
             }
         }
     }
-    static const char *labels[3];
+    static const char *labels[4];
     int count = 0;
     labels[count++] = "mc-config.yaml";
     if (s_setExportName[0]) labels[count++] = s_setExportName;
+    const int keyRow = count;
+    labels[count++] = TR("Export private key");
     labels[count++] = TR("Cancel");
-    openPickMenu(TR("Save settings as"), labels, count, count == 3 ? "pdc" : "pc", onExportNamePicked, 0);
+    openPickMenu(TR("Save settings as"), labels, count, count == 4 ? "pdkc" : "pkc", onExportNamePicked, 0);
+    pickMenuSetCheckbox(keyRow, &s_setExportKey);
 }
 
 // The settings being imported. A JSON backup also brings channels and
@@ -1815,7 +1839,18 @@ static void applyImport() {
         snprintf(msg + used + 1, sizeof msg - used - 1, TR("Added %d channel(s) and %d contact(s)."),
                  chAdded, ctAdded);
     }
-    if (themeChanged) scheduleUiRebuild(true);
+    if (themeChanged) {
+        const size_t used = strlen(msg);
+        snprintf(msg + used, sizeof msg - used, "\n%s", TR("Changing theme - rebooting..."));
+        openCfgActionMessageModal(msg, TR("Import settings"));
+        lv_refr_now(NULL);
+        persistConfigToPrefs();
+        flushPersistentState();
+        the_mesh.saveNow();
+        delay(2500);
+        ESP.restart();
+        return;
+    }
     refreshCfgRows();
     openCfgActionMessageModal(msg, TR("Import settings"));
 }
@@ -2511,7 +2546,6 @@ static void setActivateRow(int rowIdx) {
         case SET_OTA_CHECK:   otaRequestCheck(); break;
         case SET_OTA_CHANNEL: otaStepChannel(1); break;
         case SET_OTA_BOOT:    otaSetBootCheckEnabled(!otaBootCheckEnabled()); break;
-        case SET_INCLUDE_KEY: s_setExportKey = !s_setExportKey; break;
         case SET_EXPORT:    exportSettings(); break;
         case SET_IMPORT:    importSettings(); break;
         case SET_FACTORY:   openFactoryResetMenu(); break;
@@ -2579,7 +2613,7 @@ static void setAdjustRow(int rowIdx, int dir) {
             break;
         case SET_REPEAT:    setToggleRepeat(); break;
         case SET_WIFI: case SET_GPS: case SET_SHARE: case SET_CLOCK: case SET_UNITS:
-        case SET_INCLUDE_KEY: case SET_BLE: case SET_USB_COMP: case SET_OTA_BOOT:
+        case SET_BLE: case SET_USB_COMP: case SET_OTA_BOOT:
             setActivateRow(rowIdx);
             break;
         default:
@@ -2892,7 +2926,6 @@ static void openCfgFrame() {
     appendHeltecBottomNav(s_cfgModal, HELTEC_NAV_CFG);
 #endif
 
-    s_setExportKey = false;
     buildCfgBody();
     s_setRefreshMs = millis();
 }
