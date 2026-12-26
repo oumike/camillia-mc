@@ -598,8 +598,8 @@ static void openNodesModal() {
 
     const int modalW = lv_disp_get_hor_res(NULL);
     const int modalH = lv_disp_get_ver_res(NULL);
-    s_contactsWide = modalW >= kContactsWideMin;
-    const int contentW = modalW - 8;
+    s_contactsWide = navContentW() >= kContactsWideMin;
+    const int contentW = navContentW() - 8;
     const int leftW = s_contactsWide ? (contentW * 52) / 100 : contentW;
     const int rightW = contentW - leftW - 7;
 

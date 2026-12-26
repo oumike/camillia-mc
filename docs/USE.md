@@ -93,7 +93,7 @@ case the first is lost. Flashing a new version keeps it; only an erase flash or
 a [factory reset](#factory-reset) replaces it.
 
 - **Node name:** defaults to the first four bytes of your public key as eight
-  hex characters, for example `3FA8C210`. Change it in **Settings → Node name**.
+  hex characters, for example `3FA8C210`. Change it in **Settings → Radio & Identity → Node name**.
 - **Channels:** you start with one channel, **Public**, the standard MeshCore
   public channel.
 - **Radio:** the default is 869.618 MHz, 62.5 kHz bandwidth, spreading factor 8,
@@ -102,7 +102,7 @@ a [factory reset](#factory-reset) replaces it.
   [Radio & Identity](#radio--identity)).
 
 Other nodes learn about you from your *adverts*. Send one from Home, from
-Channel Actions (**A**) or from **Settings → Send advert** once your radio is set.
+Channel Actions (**A**) or from **Settings → Radio & Identity → Send advert** once your radio is set.
 
 ## Controls
 
@@ -147,7 +147,7 @@ The bar along the bottom has, left to right: **Home**, **Chat**, **Direct
 messages**, **Contacts**, **Tools**, **Settings** and **?** (Help). It also shows
 small status icons for GPS, Wi-Fi and new direct messages.
 
-**Settings > Display** can hide the bar on boards with a keyboard, or move it to
+**Settings → Display** can hide the bar on boards with a keyboard, or move it to
 the left or right edge. On the Tanmatsu each button also shows the shape printed
 on the coloured function key that opens it.
 
@@ -171,7 +171,7 @@ The Wio Tracker L2 has no keyboard, so everything is done by touch.
 
 ### Screen timeout and the lock screen
 
-After the screen timeout (**Settings → Screen timeout**, default 30 s) the
+After the screen timeout (**Settings → Display → Screen timeout**, default 30 s) the
 backlight dims, then the lock screen appears. It shows the clock, date and
 battery, plus previews of up to six unread messages. After five more minutes
 the panel turns off.
@@ -238,7 +238,7 @@ Press **A** for **Channel Actions**:
 **(M)anage channels** shows 40 slots (eight on the Cardputer), empty ones as
 `N  (empty)`. Pick a slot
 with the trackball and press Enter to edit it. The same list is in **Settings →
-Channels**.
+Radio & Identity → Channels**.
 
 The channel editor has these rows:
 
@@ -492,9 +492,12 @@ again.
 
 ## Settings
 
-Press **F** for **Settings**. Move with Up/Down. **Enter** changes the selected
-row, and **Left/Right** steps a value in place or flips an on/off. **Backspace**
-goes back. Changes apply at once.
+Press **F** for **Settings**. It opens on a button for each group of settings
+below: move with the arrows and press **Enter**, or tap one, to list its rows.
+
+In a group, move with Up/Down. **Enter** changes the selected row, and
+**Left/Right** steps a value in place or flips an on/off. **Backspace**, or
+**Back** on a touch screen, returns to the buttons. Changes apply at once.
 
 ### Radio & Identity
 
@@ -642,7 +645,7 @@ See [Exporting and importing settings](#exporting-and-importing-settings) and
 
 ### About
 
-**About**, last in Settings, shows the firmware version, who made it, and two QR
+**Settings → Help → About** shows the firmware version, who made it, and two QR
 codes with their addresses printed under them: the Camillia for Meshcore page on
 the website and the author's GitHub. Scan one with a phone to open it.
 
@@ -653,7 +656,7 @@ computer browser.
 
 ### Starting it
 
-Open **Settings → Web config** and press Enter.
+Open **Settings → Connections → Web config** and press Enter.
 
 - **If the device is connected to a Wi-Fi network,** it shows **Open
   http://address**. Open that address from a browser on the same network.
@@ -701,7 +704,7 @@ The device can act as a companion radio for the official MeshCore app.
 
 **Over Bluetooth:**
 
-1. Turn on **Settings → Bluetooth**.
+1. Turn on **Settings → Companion (phone app) → Bluetooth**.
 2. Note the **Bluetooth PIN**.
 3. In the MeshCore app, connect to the device. Its Bluetooth name starts with
    `MeshCore-`. Enter the PIN when asked.
@@ -709,14 +712,14 @@ The device can act as a companion radio for the official MeshCore app.
 If Bluetooth won't start (**Not enough free memory to start Bluetooth. Turn
 Wi-Fi off and try again.**), turn Wi-Fi off and try again.
 
-**Over USB:** turn on **Settings → USB companion** and connect the app over USB
+**Over USB:** turn on **Settings → Companion (phone app) → USB companion** and connect the app over USB
 serial. While it is on, the serial console stops taking commands.
 
 The app sees the same channel slots as the device.
 
 ## Exporting and importing settings
 
-**Settings → Export settings** asks for a file name in `/camillia/` on the SD
+**Settings → Data & Reset → Export settings** asks for a file name in `/camillia/` on the SD
 card:
 
 - **mc-config.yaml**, the plain name, replaced on each export.
@@ -732,7 +735,7 @@ To include your private key (to move your identity to another device), turn on
 **Export private key** first. The device then warns that the file **holds your
 private key: keep the card safe.** Without it, the file holds no key.
 
-**Settings → Import settings** looks on the SD card for:
+**Settings → Data & Reset → Import settings** looks on the SD card for:
 
 - Camillia settings files (`.yaml`) in `/camillia/`;
 - wadamesh backups and MeshCore app backups (`.json`, such as
@@ -760,7 +763,7 @@ MeshCore settings file.**, or **Not a MeshCore backup file.**).
 
 ## Factory reset
 
-**Settings → Factory reset** asks **Erase identity, contacts, channels, messages
+**Settings → Data & Reset → Factory reset** asks **Erase identity, contacts, channels, messages
 and settings?**. **Erase everything and restart** then:
 
 - erases the device's own saved settings (the `cmc` and `cmc_id` storage areas),
@@ -775,7 +778,7 @@ tiles).
 
 ## Help and system stats
 
-**P** (or **Settings → Keys and symbols**) opens **Help**: the key shortcuts,
+**P** (or **Settings → Help → Keys and symbols**) opens **Help**: the key shortcuts,
 contact keys, message marks and the firmware version. Scroll it with Up/Down;
 any other key closes it.
 
@@ -798,7 +801,7 @@ the contact so the next message floods and learns a new route.
 **A contact disappeared or shows "(not a contact)".**
 Contacts can be replaced when the list is full and **Overwrite oldest** is on,
 or you may have deleted it. It comes back when the node adverts again, if
-auto-add allows it. Otherwise add it from **Settings → Heard nodes**.
+auto-add allows it. Otherwise add it from **Settings → Contacts → Heard nodes**.
 
 **The screen won't wake when I press keys.**
 Only a trackball click wakes the screen.

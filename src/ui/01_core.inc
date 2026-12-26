@@ -2315,153 +2315,19 @@ static void cfgGenPerform(int genId);
 // property the old number could not have.
 static int s_cfgActions[CFG_ACTION__COUNT] = {};
 
-// ── Config sections ─────────────────────────────────────────────────────────
-// Config opens on a grid of these, two or three to a row, and a tap or Enter
-// lists one section's rows. The sections follow the runs initCfgActions() already lays the list out
-// in, so the order inside each is the order the full list has. A section with
-// no rows on this board is left off the grid.
-enum CfgSectionId : int8_t {
-    CFG_SEC_RADIO = 0,
-    CFG_SEC_CONNECT,
-    CFG_SEC_LOCATION,
-    CFG_SEC_CHANNELS,
-    CFG_SEC_DISPLAY,
-    CFG_SEC_CHAT,
-    CFG_SEC_SOUND,
-    CFG_SEC_MESH,
-    CFG_SEC_DEVICE,
-    CFG_SEC_DATA,
-    CFG_SEC__COUNT,
-};
-
-struct CfgSectionInfo {
-    const char *icon;
-    const char *name;   // English key; translated where it is drawn
-};
-
-static const CfgSectionInfo kCfgSections[CFG_SEC__COUNT] = {
-    { LV_SYMBOL_HOME,      TR_NOOP("Radio & Identity") },
-    { LV_SYMBOL_WIFI,      TR_NOOP("Connections") },
-    { LV_SYMBOL_GPS,       TR_NOOP("Location") },
-    { LV_SYMBOL_EYE_CLOSE, TR_NOOP("Channels & Security") },
-    { LV_SYMBOL_IMAGE,     TR_NOOP("Display") },
-    { LV_SYMBOL_ENVELOPE,  TR_NOOP("Chat") },
-    { LV_SYMBOL_BELL,      TR_NOOP("Sound & Alerts") },
-    { LV_SYMBOL_LOOP,      TR_NOOP("Mesh Services") },
-    { LV_SYMBOL_SETTINGS,  TR_NOOP("Device & Firmware") },
-    { LV_SYMBOL_TRASH,     TR_NOOP("Data & Reset") },
-};
-
-// The open section, or -1 for the grid. Kept while Config is up, so a picker
-// that closes lands back in the section it was opened from; openCfgModal()
-// starts at the grid again.
+// ── Settings sections ───────────────────────────────────────────────────────
+// Settings opens on a grid of buttons, one per SET_HEADER in kSetRows
+// (22_settings.inc), and a tap or Enter lists that section's rows.
+//
+// The open section, or -1 for the grid. Outlives the screen, so a rebuild or
+// About can put it back (reopenCfgModal()); openCfgModal() starts at the grid.
 static int s_cfgSection = -1;
-// The grid's sections present on this board, in order, and the one the
-// keyboard highlight is on.
-static int8_t s_cfgGridSections[CFG_SEC__COUNT] = {};
-static int s_cfgGridCount = 0;
+// The button the keyboard highlight is on, and buttons per row as
+// buildCfgGrid() last laid them out.
 static int s_cfgGridSelection = 0;
-// Buttons per row, as buildCfgGrid() last laid them out.
 static int s_cfgGridCols = 2;
-// "‹ Back" in the secondary header: shown inside a section, hidden on the grid.
-static lv_obj_t *s_cfgBackBtn = nullptr;
-// "Info" beside it on touch-only builds: the other way round, on the grid only.
-// It is about the device as a whole, not about the section's rows.
-static lv_obj_t *s_cfgInfoBtn = nullptr;
-
-// Which section a row is listed under. The cases carry the same #if guards as
-// CfgActionId, since an action a build leaves out has no enumerator to name.
-static int cfgActionSection(int actionId) {
-    if (cfgGenIsAction(actionId)) return cfgGenSection(actionId - CFG_ACTION_GEN_FIRST);
-    switch (actionId) {
-        case CFG_ACTION_NODE_NAME:
-        case CFG_ACTION_PRESET:
-        case CFG_ACTION_COMMUNITY_PRESET:
-            return CFG_SEC_RADIO;
-
-        case CFG_ACTION_WIFI_TOGGLE:
-        case CFG_ACTION_CHOOSE_WIFI:
-        case CFG_ACTION_WEBCFG:
-#if HAS_WEB_FILES
-        case CFG_ACTION_WEB_FILES:
-#endif
-        case CFG_ACTION_MQTT_TOGGLE:
-            return CFG_SEC_CONNECT;
-
-        case CFG_ACTION_GPS_TOGGLE:
-#if HAS_FILE_STORAGE
-        case CFG_ACTION_WARDRIVE:
-#endif
-        case CFG_ACTION_SHARE_LOCATION:
-        case CFG_ACTION_POSITION_PRECISION:
-            return CFG_SEC_LOCATION;
-
-        case CFG_ACTION_CHANNEL_CFG:
-        case CFG_ACTION_SIG_POLICY:
-            return CFG_SEC_CHANNELS;
-
-        case CFG_ACTION_THEME:
-        case CFG_ACTION_FONT_SIZE:
-        case CFG_ACTION_BRIGHTNESS:
-        case CFG_ACTION_KB_BACKLIGHT_LEVEL:
-        case CFG_ACTION_KB_LIGHT_TIMEOUT:
-        case CFG_ACTION_NAV_BAR:
-        case CFG_ACTION_ON_SCREEN_BUTTONS:
-        case CFG_ACTION_NAV_ALIGN:
-        case CFG_ACTION_SCREEN_TIMEOUT:
-        case CFG_ACTION_LOCK_SCREEN:
-        case CFG_ACTION_LOCK_SCREEN_OFF:
-        case CFG_ACTION_ORIENTATION:
-        case CFG_ACTION_LANGUAGE:
-        case CFG_ACTION_INVERT_SCROLL:
-            return CFG_SEC_DISPLAY;
-
-        case CFG_ACTION_CHAT_STYLE:
-        case CFG_ACTION_CHAT_NAMES:
-        case CFG_ACTION_CHAT_COLORS:
-        case CFG_ACTION_OWNER_COLOR:
-        case CFG_ACTION_RESET_CHAT_COLORS:
-            return CFG_SEC_CHAT;
-
-        case CFG_ACTION_VOLUME:
-        case CFG_ACTION_SPLASH_MELODY:
-        case CFG_ACTION_MSG_ALERT:
-        case CFG_ACTION_KB_BLINK:
-        case CFG_ACTION_KB_BLINK_CHAN_FLASHES:
-        case CFG_ACTION_KB_BLINK_DM_FLASHES:
-        case CFG_ACTION_NOTIFY_LIGHT_TIMEOUT:
-            return CFG_SEC_SOUND;
-
-        case CFG_ACTION_NEIGHBOR_INFO:
-        case CFG_ACTION_MESH_BEACON:
-        case CFG_ACTION_CS_MODE:
-        case CFG_ACTION_CS_SERVER:
-            return CFG_SEC_MESH;
-
-        case CFG_ACTION_ARCHIVE_NODES:
-        case CFG_ACTION_SHOW_ARCHIVED:
-        case CFG_ACTION_CLEAR_NODES:
-        case CFG_ACTION_EXPORT:
-        case CFG_ACTION_IMPORT:
-        case CFG_ACTION_FACTORY_RESET:
-            return CFG_SEC_DATA;
-
-        // Time and date, clock format, units, battery display and calibration,
-        // and the firmware rows. Also where an action added without a case
-        // lands, so it shows up somewhere rather than nowhere.
-        default:
-            return CFG_SEC_DEVICE;
-    }
-}
-
-// The grid is up: no section open, and no filter armed (a filter searches every
-// row, so it shows them as one list whatever section is open).
-static inline bool cfgGridShown() {
-    return s_cfgSection < 0 && !s_cfgFilterOpen;
-}
-static void refreshCfgGridSelection();
-static void cfgOpenSection(int sec);
-static void cfgShowGrid();
+static inline bool cfgGridShown() { return s_cfgSection < 0; }
+static void reopenCfgModal();
 
 #include "../ui_theme_presets.h"   // UiThemePresetLite, kUiThemePresets, rgb565()
 

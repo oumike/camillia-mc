@@ -633,7 +633,7 @@ static void rebuildUiForThemeChange(bool reopenCfg) {
         lv_indev_reset(indev, nullptr);
     }
 
-    if (reopenCfg) openCfgModal();
+    if (reopenCfg) reopenCfgModal();
 }
 
 

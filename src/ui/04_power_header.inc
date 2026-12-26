@@ -497,6 +497,11 @@ static inline int navSideInsetRight() {
     return (navIsSideColumn() && !navSideLeft()) ? kSideNavW : 0;
 }
 
+// The width a full-screen page has beside the column: all of it otherwise.
+static inline int navContentW() {
+    return (int)lv_disp_get_hor_res(NULL) - navSideInsetLeft() - navSideInsetRight();
+}
+
 // Whether channels live in the overlay dropdown (true) or a list anchored
 // beside the chat, as on the Pager (false). A fixed property of every board
 // (UI_CHANNEL_LIST_DROPDOWN) except the T-Display P4, where it follows the

@@ -720,7 +720,7 @@ static void openToolsModal() {
         {LV_SYMBOL_EYE_OPEN, TR("(D) Discovery")},
         {LV_SYMBOL_LIST, TR("(L) Live")},
     };
-    const int btnW = (lv_disp_get_hor_res(NULL) - 8 - 8 - 8) / 2;
+    const int btnW = (navContentW() - 8 - 8 - 8) / 2;
     for (int i = 0; i < TOOL_COUNT; i++) {
         lv_obj_t *b = lv_btn_create(grid);
         s_toolsBtns[i] = b;

@@ -520,7 +520,7 @@ static void pumpKeyboardInput() {
                                || (s_chanEditModal && !s_chanTextModal)
                                || s_cfgSliderModal
                                || s_cfgBrightModal
-                               || (s_cfgModal && cfgGridShown())
+                               || s_cfgModal
                                || (s_composeModal && !s_emojiPickerModal)
                                || s_nodeLocateModal;
         if (!m9FourWay) {

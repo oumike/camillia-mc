@@ -314,7 +314,7 @@ static void openDmModal() {
 
     const int modalW = lv_disp_get_hor_res(NULL);
     const int modalH = lv_disp_get_ver_res(NULL);
-    const int contentW = modalW - 8;
+    const int contentW = navContentW() - 8;
     const int leftW = max(96, (contentW * 38) / 100);
     const int rightW = contentW - leftW - 7;
 

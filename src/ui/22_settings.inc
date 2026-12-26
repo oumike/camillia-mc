@@ -317,14 +317,17 @@ enum SetRowId : int8_t {
 };
 
 static void openAboutModal();
+static void cfgOpenSection(int sec);
+static void cfgShowGrid();
 
 struct SetRowSpec {
     SetRowId id;
     const char *label;   // English key; translated where it is drawn
+    const char *icon;    // headers only: the section's button on the grid
 };
 
 static const SetRowSpec kSetRows[] = {
-    {SET_HEADER,      TR_NOOP("Radio & Identity")},
+    {SET_HEADER,      TR_NOOP("Radio & Identity"), LV_SYMBOL_HOME},
     {SET_NAME,        TR_NOOP("Node name")},
     {SET_PRESET,      TR_NOOP("Preset")},
     {SET_FREQ,        TR_NOOP("Frequency")},
@@ -334,30 +337,30 @@ static const SetRowSpec kSetRows[] = {
     {SET_TX,          TR_NOOP("TX power")},
     {SET_ADVERT,      TR_NOOP("Send advert")},
     {SET_CHANNELS,    TR_NOOP("Channels")},
-    {SET_HEADER,      TR_NOOP("Connections")},
+    {SET_HEADER,      TR_NOOP("Connections"), LV_SYMBOL_WIFI},
     {SET_WIFI,        TR_NOOP("Wi-Fi")},
     {SET_WIFI_NET,    TR_NOOP("Wi-Fi network")},
     {SET_WIFI_IP,     TR_NOOP("IP address")},
     {SET_WEBCFG,      TR_NOOP("Web config")},
-    {SET_HEADER,      TR_NOOP("Companion (phone app)")},
+    {SET_HEADER,      TR_NOOP("Companion (phone app)"), LV_SYMBOL_BLUETOOTH},
     {SET_BLE,         TR_NOOP("Bluetooth")},
     {SET_BLE_PIN,     TR_NOOP("Bluetooth PIN")},
     {SET_USB_COMP,    TR_NOOP("USB companion")},
-    {SET_HEADER,      TR_NOOP("Location")},
+    {SET_HEADER,      TR_NOOP("Location"), LV_SYMBOL_GPS},
     {SET_GPS,         TR_NOOP("GPS")},
     {SET_SHARE,       TR_NOOP("Share location")},
     {SET_MAN_POS,     TR_NOOP("Manual position")},
-    {SET_HEADER,      TR_NOOP("Contacts")},
+    {SET_HEADER,      TR_NOOP("Contacts"), LV_SYMBOL_LIST},
     {SET_AA_MODE,     TR_NOOP("Auto-add")},
     {SET_AA_TYPES,    TR_NOOP("Auto-add types")},
     {SET_AA_OVERWRITE,TR_NOOP("Overwrite oldest")},
     {SET_AA_HOPS,     TR_NOOP("Auto-add max hops")},
     {SET_HEARD,       TR_NOOP("Heard nodes")},
-    {SET_HEADER,      TR_NOOP("Telemetry")},
+    {SET_HEADER,      TR_NOOP("Telemetry"), LV_SYMBOL_BATTERY_FULL},
     {SET_TM_BASE,     TR_NOOP("Battery")},
     {SET_TM_LOC,      TR_NOOP("Location")},
     {SET_TM_ENV,      TR_NOOP("Environment")},
-    {SET_HEADER,      TR_NOOP("MeshCore advanced")},
+    {SET_HEADER,      TR_NOOP("MeshCore advanced"), LV_SYMBOL_LOOP},
     {SET_AIRTIME,     TR_NOOP("Airtime factor")},
     {SET_RX_DELAY,    TR_NOOP("RX delay base")},
     {SET_ACKS,        TR_NOOP("Extra ACKs")},
@@ -365,7 +368,7 @@ static const SetRowSpec kSetRows[] = {
     {SET_REPEAT,      TR_NOOP("Client repeat")},
     {SET_PATH_HASH,   TR_NOOP("Path hash size")},
     {SET_SCOPE,       TR_NOOP("Flood scope")},
-    {SET_HEADER,      TR_NOOP("Display")},
+    {SET_HEADER,      TR_NOOP("Display"), LV_SYMBOL_IMAGE},
     {SET_THEME,       TR_NOOP("Theme")},
     {SET_BRIGHT,      TR_NOOP("Brightness")},
     {SET_SCREEN_TO,   TR_NOOP("Screen timeout")},
@@ -379,23 +382,23 @@ static const SetRowSpec kSetRows[] = {
     {SET_NAV_ALIGN,   TR_NOOP("Nav alignment")},
 #endif
 #if HAS_AUDIO_ALERTS
-    {SET_HEADER,      TR_NOOP("Sound")},
+    {SET_HEADER,      TR_NOOP("Sound"), LV_SYMBOL_BELL},
     {SET_ALERT_MUTE,  TR_NOOP("Mute alerts")},
     {SET_ALERT_SOUND, TR_NOOP("Alert sound")},
 #if HAS_VOLUME_CONTROL
     {SET_VOLUME,      TR_NOOP("Volume")},
 #endif
 #endif
-    {SET_HEADER,      TR_NOOP("Firmware Update")},
+    {SET_HEADER,      TR_NOOP("Firmware Update"), LV_SYMBOL_DOWNLOAD},
     {SET_OTA_CHECK,   TR_NOOP("Check for updates")},
     {SET_OTA_CHANNEL, TR_NOOP("Release channel")},
     {SET_OTA_BOOT,    TR_NOOP("Check on boot")},
-    {SET_HEADER,      TR_NOOP("Data & Reset")},
+    {SET_HEADER,      TR_NOOP("Data & Reset"), LV_SYMBOL_TRASH},
     {SET_INCLUDE_KEY, TR_NOOP("Export private key")},
     {SET_EXPORT,      TR_NOOP("Export settings")},
     {SET_IMPORT,      TR_NOOP("Import settings")},
     {SET_FACTORY,     TR_NOOP("Factory reset")},
-    {SET_HEADER,      TR_NOOP("Help")},
+    {SET_HEADER,      TR_NOOP("Help"), "?"},
     {SET_HELP,        TR_NOOP("Keys and symbols")},
     {SET_ABOUT,       TR_NOOP("About")},
 };
@@ -665,21 +668,21 @@ static void refreshCfgSelection() {
     }
 }
 
-// The next selectable row from `from` in direction dir (+1/-1), or from when
-// there is none.
+// The next row of the open section from `from` in direction dir (+1/-1), or
+// from at either end.
 static int setStepSelection(int from, int dir) {
     for (int i = from + dir; i >= 0 && i < kSetRowCount; i += dir) {
-        if (kSetRows[i].id != SET_HEADER) return i;
+        return kSetRows[i].id != SET_HEADER ? i : from;
     }
     return from;
 }
 
-// The row the trackball is on lost its selection when Settings opened on a
-// header, or the table changed.
+static int setSectionHeader(int sec);
+
+// Puts a selection that is not a row of the open section on its first one.
 static void setNormaliseSelection() {
-    if (s_cfgSelection < 0 || s_cfgSelection >= kSetRowCount
-        || kSetRows[s_cfgSelection].id == SET_HEADER) {
-        s_cfgSelection = setStepSelection(-1, 1);
+    if (s_cfgSelection < 0 || s_cfgSelection >= kSetRowCount || !s_setRowObj[s_cfgSelection]) {
+        s_cfgSelection = setSectionHeader(s_cfgSection) + 1;
     }
 }
 
@@ -2583,7 +2586,8 @@ static void activateCfgSelection() {
         closeCfgActionMessageModal();
         return;
     }
-    setActivateRow(s_cfgSelection);
+    if (cfgGridShown()) cfgOpenSection(s_cfgGridSelection);
+    else setActivateRow(s_cfgSelection);
 }
 
 static void onSetRowPressed(lv_event_t *e) {
@@ -2604,6 +2608,10 @@ static void onSetRowPressed(lv_event_t *e) {
 }
 
 // ── Screen ───────────────────────────────────────────────────────────────────
+static lv_obj_t *s_cfgTitle = nullptr;
+static lv_obj_t *s_cfgBackRow = nullptr;   // touch boards: "Back", in a section
+static lv_obj_t *s_cfgHint = nullptr;      // boards with keys
+
 static void closeCfgModal() {
     closeSetTextModal();
     if (s_pickMenuModal) closePickMenu();
@@ -2611,71 +2619,93 @@ static void closeCfgModal() {
     lvObjDeleteSafe(s_cfgModal);
     s_cfgModal = nullptr;
     s_cfgActionList = nullptr;
+    s_cfgTitle = nullptr;
+    s_cfgBackRow = nullptr;
+    s_cfgHint = nullptr;
     memset(s_setRowObj, 0, sizeof(s_setRowObj));
     memset(s_setRowValue, 0, sizeof(s_setRowValue));
 }
 
-static void openCfgModal() {
-    if (s_cfgModal && !lvObjAlive(s_cfgModal)) closeCfgModal();
-    if (!s_rootScreen) return;
-    if (s_cfgModal) {
-        lv_obj_move_foreground(s_cfgModal);
-        return;
+// The kSetRows index of section `sec`'s header, or -1 past the last one.
+static int setSectionHeader(int sec) {
+    for (int i = 0; i < kSetRowCount; i++) {
+        if (kSetRows[i].id == SET_HEADER && sec-- == 0) return i;
     }
-    if (s_composeModal) closeComposePrompt();
-    if (s_pickMenuModal) closePickMenu();
-    if (s_legendModal) closeLegendModal();
-    closeChannelActionsModal();
-    closeDmModal();
-    if (s_nodesModal) closeNodesModal();
-    closeHomeDashboard();
+    return -1;
+}
 
+static int setSectionCount() {
+    int n = 0;
+    while (setSectionHeader(n) >= 0) n++;
+    return n;
+}
+
+static void refreshCfgGridSelection() {
+    if (!s_cfgActionList || !cfgGridShown()) return;
+    const int n = (int)lv_obj_get_child_count(s_cfgActionList);
+    for (int i = 0; i < n; i++) {
+        lv_obj_t *btn = lv_obj_get_child(s_cfgActionList, i);
+        paintPickerRow(btn, i == s_cfgGridSelection);
+        if (i == s_cfgGridSelection) lv_obj_scroll_to_view(btn, LV_ANIM_OFF);
+    }
+}
+
+// One button per section, two to a row, or three where there is the width.
+static void buildCfgGrid() {
+#if defined(DEVICE_TDISPLAY_P4) || defined(DEVICE_CROWPANEL)
+    const lv_font_t *font = &lv_font_montserrat_16;
+    const int btnH = 72;
+#else
+    // Room for an icon over a name that wraps to two lines.
+    const lv_font_t *font = &lv_font_montserrat_12;
+    const int btnH = 50;
+#endif
+    const int gap = 4;
+    const int listW = navContentW() - 8 - 6;   // the screen's padding, the scrollbar's gutter
+    const int cols = listW >= 350 ? 3 : 2;
+    s_cfgGridCols = cols;
+
+    lv_obj_set_flex_flow(s_cfgActionList, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_row(s_cfgActionList, gap, 0);
+    lv_obj_set_style_pad_column(s_cfgActionList, gap, 0);
+
+    const int n = setSectionCount();
+    if (s_cfgGridSelection < 0 || s_cfgGridSelection >= n) s_cfgGridSelection = 0;
+    for (int i = 0; i < n; i++) {
+        const SetRowSpec &head = kSetRows[setSectionHeader(i)];
+        lv_obj_t *btn = lv_btn_create(s_cfgActionList);
+        lv_obj_set_size(btn, (listW - (cols - 1) * gap) / cols, btnH);
+        lv_obj_set_style_radius(btn, 6, 0);
+        lv_obj_set_style_pad_all(btn, 2, 0);
+        lv_obj_set_style_shadow_width(btn, 0, 0);
+        // Deferred: opening the section deletes the button this runs on.
+        lv_obj_add_event_cb(btn, [](lv_event_t *e) {
+            lv_async_call([](void *sec) { if (s_cfgModal) cfgOpenSection((int)(intptr_t)sec); },
+                          lv_event_get_user_data(e));
+        }, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+
+        lv_obj_t *label = lv_label_create(btn);
+        lv_obj_set_width(label, lv_pct(100));
+        lv_obj_set_style_text_font(label, font, 0);
+        lv_obj_set_style_text_color(label, chanModalRowTextColor(), 0);
+        lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+        lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
+        lv_label_set_text_fmt(label, "%s\n%s", head.icon, TR(head.label));
+        lv_obj_center(label);
+    }
+}
+
+// The open section's rows.
+static void buildCfgRows() {
     const lv_color_t textColor = chanModalRowTextColor();
     const bool lightUi = (s_cfg.uiMode == UI_MODE_LIGHT);
     const lv_color_t valueColor = lightUi ? lv_color_hex(0x35567E) : lv_color_hex(0xA7C7FF);
-    const lv_color_t headColor = lightUi ? lv_color_hex(0xB02F62) : lv_color_hex(0xFF9DB8);
 
-    s_cfgModal = lv_obj_create(s_rootScreen);
-    lv_obj_set_size(s_cfgModal, lv_disp_get_hor_res(NULL), lv_disp_get_ver_res(NULL));
-    lv_obj_align(s_cfgModal, LV_ALIGN_CENTER, 0, 0);
-    lv_obj_clear_flag(s_cfgModal, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(s_cfgModal, lv_color_hex(0x0E285B), 0);
-    lv_obj_set_style_bg_opa(s_cfgModal, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(s_cfgModal, 0, 0);
-    lv_obj_set_style_radius(s_cfgModal, 0, 0);
-    lv_obj_set_style_pad_all(s_cfgModal, 4, 0);
-    lv_obj_set_style_pad_row(s_cfgModal, 4, 0);
-    lv_obj_set_flex_flow(s_cfgModal, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(s_cfgModal, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START,
-                          LV_FLEX_ALIGN_START);
-
-    buildScreenHeader(s_cfgModal, TR("Settings"));
-
-    s_cfgActionList = lv_obj_create(s_cfgModal);
-    lv_obj_set_width(s_cfgActionList, lv_pct(100));
-    lv_obj_set_flex_grow(s_cfgActionList, 1);
-    setupVScroll(s_cfgActionList);
-    lv_obj_set_scrollbar_mode(s_cfgActionList, LV_SCROLLBAR_MODE_AUTO);
-    lv_obj_set_style_bg_opa(s_cfgActionList, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(s_cfgActionList, 0, 0);
-    lv_obj_set_style_pad_all(s_cfgActionList, 0, 0);
-    lv_obj_set_style_pad_right(s_cfgActionList, 6, 0);
-    lv_obj_set_style_pad_row(s_cfgActionList, 3, 0);
-    lv_obj_set_style_width(s_cfgActionList, 2, LV_PART_SCROLLBAR);
-    lv_obj_set_style_bg_color(s_cfgActionList, lv_color_hex(0x8FB5E6), LV_PART_SCROLLBAR);
-    lv_obj_set_style_bg_opa(s_cfgActionList, LV_OPA_70, LV_PART_SCROLLBAR);
     lv_obj_set_flex_flow(s_cfgActionList, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(s_cfgActionList, 3, 0);
 
-    for (int i = 0; i < kSetRowCount; i++) {
-        if (kSetRows[i].id == SET_HEADER) {
-            lv_obj_t *head = lv_label_create(s_cfgActionList);
-            lv_obj_set_width(head, lv_pct(100));
-            lv_obj_set_style_text_font(head, &lv_font_montserrat_12, 0);
-            lv_obj_set_style_text_color(head, headColor, 0);
-            lv_obj_set_style_pad_top(head, i ? 4 : 0, 0);
-            lv_label_set_text(head, TR(kSetRows[i].label));
-            continue;
-        }
+    for (int i = setSectionHeader(s_cfgSection) + 1;
+         i < kSetRowCount && kSetRows[i].id != SET_HEADER; i++) {
         lv_obj_t *row = lv_btn_create(s_cfgActionList);
         s_setRowObj[i] = row;
         lv_obj_set_width(row, lv_pct(100));
@@ -2703,26 +2733,156 @@ static void openCfgModal() {
         lv_label_set_text(value, "");
         lv_obj_align(value, LV_ALIGN_RIGHT_MID, 0, 0);
     }
+}
+
+// The grid or the open section, in the frame openCfgFrame() built.
+static void buildCfgBody() {
+    if (!s_cfgActionList) return;
+    lv_obj_clean(s_cfgActionList);
+    memset(s_setRowObj, 0, sizeof(s_setRowObj));
+    memset(s_setRowValue, 0, sizeof(s_setRowValue));
+    lv_obj_scroll_to_y(s_cfgActionList, 0, LV_ANIM_OFF);
+
+    const bool grid = cfgGridShown();
+    screenHeaderSetTitle(s_cfgTitle, grid ? TR("Settings")
+                                          : TR(kSetRows[setSectionHeader(s_cfgSection)].label));
+    if (s_cfgBackRow) {
+        if (grid) lv_obj_add_flag(s_cfgBackRow, LV_OBJ_FLAG_HIDDEN);
+        else      lv_obj_clear_flag(s_cfgBackRow, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (s_cfgHint) {
+        lv_label_set_text_fmt(s_cfgHint, grid ? TR("Enter=Open  %s=Back")
+                                              : TR("Enter=Change  Left/Right=Adjust  %s=Back"),
+                              modalCloseKeyLabel());
+    }
+    if (grid) {
+        buildCfgGrid();
+        lv_obj_update_layout(s_cfgModal);
+        refreshCfgGridSelection();
+    } else {
+        buildCfgRows();
+        setNormaliseSelection();
+        refreshCfgRows();
+        lv_obj_update_layout(s_cfgModal);
+        refreshCfgSelection();
+    }
+}
+
+static void cfgOpenSection(int sec) {
+    if (setSectionHeader(sec) < 0) return;
+    s_cfgSection = sec;
+    s_cfgGridSelection = sec;   // where the close key goes back to
+    s_cfgSelection = -1;        // the first row
+    buildCfgBody();
+}
+
+static void cfgShowGrid() {
+    s_cfgSection = -1;
+    buildCfgBody();
+}
+
+// Left/Right walk the buttons in reading order. Up/Down move a row where the
+// board has all four arrows, and otherwise walk them the same way.
+static void cfgGridStep(int dRow, int dCol) {
+    const int n = setSectionCount();
+    int next = s_cfgGridSelection + dCol;
+#if CFG_GRID_FOUR_WAY
+    next += dRow * s_cfgGridCols;
+    // Down onto a short last row takes its last button.
+    if (dRow > 0 && next >= n && s_cfgGridSelection / s_cfgGridCols < (n - 1) / s_cfgGridCols) {
+        next = n - 1;
+    }
+#else
+    next += dRow;
+#endif
+    if (next < 0 || next >= n) return;
+    s_cfgGridSelection = next;
+    refreshCfgGridSelection();
+}
+
+static void openCfgFrame() {
+    if (s_cfgModal && !lvObjAlive(s_cfgModal)) closeCfgModal();
+    if (!s_rootScreen) return;
+    if (s_cfgModal) {
+        lv_obj_move_foreground(s_cfgModal);
+        return;
+    }
+    if (s_composeModal) closeComposePrompt();
+    if (s_pickMenuModal) closePickMenu();
+    if (s_legendModal) closeLegendModal();
+    closeChannelActionsModal();
+    closeDmModal();
+    if (s_nodesModal) closeNodesModal();
+    closeHomeDashboard();
+
+    s_cfgModal = lv_obj_create(s_rootScreen);
+    lv_obj_set_size(s_cfgModal, lv_disp_get_hor_res(NULL), lv_disp_get_ver_res(NULL));
+    lv_obj_align(s_cfgModal, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_clear_flag(s_cfgModal, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(s_cfgModal, lv_color_hex(0x0E285B), 0);
+    lv_obj_set_style_bg_opa(s_cfgModal, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(s_cfgModal, 0, 0);
+    lv_obj_set_style_radius(s_cfgModal, 0, 0);
+    lv_obj_set_style_pad_all(s_cfgModal, 4, 0);
+    lv_obj_set_style_pad_row(s_cfgModal, 4, 0);
+    lv_obj_set_flex_flow(s_cfgModal, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_cfgModal, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START,
+                          LV_FLEX_ALIGN_START);
+
+    s_cfgTitle = buildScreenHeader(s_cfgModal, TR("Settings"));
+
+#if HAS_TOUCH
+    // The way back to the grid for a finger; keys have the close key.
+    {
+        s_cfgBackRow = buildSecondaryHeader(s_cfgModal);
+        char backText[32];
+        snprintf(backText, sizeof backText, LV_SYMBOL_LEFT " %s", TR("Back"));
+        secondaryHeaderBtn(s_cfgBackRow, backText, [](lv_event_t *) {
+            lv_async_call([](void *) { if (s_cfgModal) cfgShowGrid(); }, nullptr);
+        });
+    }
+#endif
+
+    s_cfgActionList = lv_obj_create(s_cfgModal);
+    lv_obj_set_width(s_cfgActionList, lv_pct(100));
+    lv_obj_set_flex_grow(s_cfgActionList, 1);
+    setupVScroll(s_cfgActionList);
+    lv_obj_set_scrollbar_mode(s_cfgActionList, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_bg_opa(s_cfgActionList, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(s_cfgActionList, 0, 0);
+    lv_obj_set_style_pad_all(s_cfgActionList, 0, 0);
+    lv_obj_set_style_pad_right(s_cfgActionList, 6, 0);
+    lv_obj_set_style_width(s_cfgActionList, 2, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(s_cfgActionList, lv_color_hex(0x8FB5E6), LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(s_cfgActionList, LV_OPA_70, LV_PART_SCROLLBAR);
 
 #if !UI_TOUCH_ONLY_PROFILE
-    lv_obj_t *hint = lv_label_create(s_cfgModal);
-    lv_obj_set_width(hint, lv_pct(100));
-    lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
-    lv_obj_set_style_text_color(hint, lv_color_hex(0xA7C7FF), 0);
-    lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
-    lv_label_set_text_fmt(hint, TR("Enter=Change  Left/Right=Adjust  %s=Back"),
-                          modalCloseKeyLabel());
+    s_cfgHint = lv_label_create(s_cfgModal);
+    lv_obj_set_width(s_cfgHint, lv_pct(100));
+    lv_obj_set_style_text_font(s_cfgHint, &lv_font_montserrat_10, 0);
+    lv_obj_set_style_text_color(s_cfgHint, lv_color_hex(0xA7C7FF), 0);
+    lv_obj_set_style_text_align(s_cfgHint, LV_TEXT_ALIGN_CENTER, 0);
 #endif
 #if UI_TOUCH_NAV_BAR
     appendHeltecBottomNav(s_cfgModal, HELTEC_NAV_CFG);
 #endif
 
     s_setExportKey = false;
-    setNormaliseSelection();
-    refreshCfgRows();
-    refreshCfgSelection();
+    buildCfgBody();
     s_setRefreshMs = millis();
 }
+
+// Settings from its first screen, the grid.
+static void openCfgModal() {
+    if (!s_cfgModal || !lvObjAlive(s_cfgModal)) {
+        s_cfgSection = -1;
+        s_cfgGridSelection = 0;
+    }
+    openCfgFrame();
+}
+
+// Settings where it was left: after a UI rebuild, or closing About.
+static void reopenCfgModal() { openCfgFrame(); }
 
 // Keys while Settings is up. Its text box comes first; the pick menu, the
 // channel editor and the notice are dispatched above this in the key pump.
@@ -2730,10 +2890,17 @@ static bool handleCfgKey(int k) {
     if (handleSetTextKey(k)) return true;
     if (!s_cfgModal) return false;
     if (isModalCloseKey(k)) {
-        closeCfgModal();
+        if (cfgGridShown()) closeCfgModal();
+        else cfgShowGrid();
     } else if (k == 'h' || k == 'H') {
         closeCfgModal();
         openHomeDashboard();
+    } else if (cfgGridShown()) {
+        if (k == KEY_SCROLL_UP || k == KEY_PAGE_UP) cfgGridStep(-1, 0);
+        else if (k == KEY_SCROLL_DN || k == KEY_PAGE_DN) cfgGridStep(1, 0);
+        else if (k == KEY_PREV_CHAN) cfgGridStep(0, -1);
+        else if (k == KEY_NEXT_CHAN || k == KEY_TAB) cfgGridStep(0, 1);
+        else if (k == KEY_ENTER || k == KEY_ROLLER) cfgOpenSection(s_cfgGridSelection);
     } else if (k == KEY_SCROLL_UP) {
         s_cfgSelection = setStepSelection(s_cfgSelection, -1);
         refreshCfgSelection();
@@ -2792,7 +2959,7 @@ static void onLegendPressed(lv_event_t *e) {
     LV_UNUSED(e);
     const bool about = s_legendIsAbout;
     closeLegendModal();
-    if (about) openCfgModal();
+    if (about) reopenCfgModal();
 }
 
 // Help's full-screen frame: header, then a body that scrolls. About uses it too.
@@ -2953,7 +3120,7 @@ static void openAboutModal() {
 
     // The scroll body's width: the screen less the frame's padding and the
     // scrollbar gutter (openLegendFrame()).
-    const int bodyW = (int)lv_disp_get_hor_res(NULL) - 2 * 4 - 6;
+    const int bodyW = navContentW() - 2 * 4 - 6;
     const int mods = (kAboutQrSite.size > kAboutQrGithub.size ? kAboutQrSite.size
                                                               : kAboutQrGithub.size) +
                      2 * kAboutQrQuietDev;
@@ -2995,6 +3162,6 @@ static bool handleLegendKey(int k) {
     const bool about = s_legendIsAbout;
     closeLegendModal();
     if (k == 'h' || k == 'H') openHomeDashboard();
-    else if (about) openCfgModal();   // back to Settings, About still selected
+    else if (about) reopenCfgModal();   // back to Settings, About still selected
     return true;
 }

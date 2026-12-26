@@ -257,7 +257,7 @@ static void openSrvAdmin(const uint8_t prefix[6]) {
 
     const int modalW = lv_disp_get_hor_res(NULL);
     const int modalH = lv_disp_get_ver_res(NULL);
-    const int contentW = modalW - 8;
+    const int contentW = navContentW() - 8;
     const int leftW = (contentW * 42) / 100;
     const int rightW = contentW - leftW - 7;
 
