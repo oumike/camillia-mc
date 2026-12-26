@@ -1,7 +1,6 @@
-# Camillia for MeshCore v0.1.0-alpha.1
+# Camillia for MeshCore v0.1.0
 
-The first release: the Camillia interface on the MeshCore network. This is an
-alpha, so expect rough edges.
+The first release: the Camillia interface on the MeshCore network.
 
 ### Boards
 - LilyGo T-Deck Plus, Seeed Wio Tracker L2, Elecrow ThinkNode M9 and Nicolai
