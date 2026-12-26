@@ -180,6 +180,58 @@ static void handleEmojiPickerKey(char k, bool navFromJk) {
     }
 }
 
+#if HAS_CHANNEL_PANEL_LOCK
+// The channel panel from the arrow keys, as on camillia-mt. True when the key
+// was taken; `k` may be changed for the drawer's own handler below.
+//
+// Docked: Left (or C) steps into the column, where Up/Down move, Enter switches
+// to the row, and Right or Back return to the chat. Right from the chat undocks
+// it. Undocked: Left opens the drawer, Left again docks it with the cursor on
+// its row, and Enter or Right picks the row. Any other key drops the column's
+// cursor and carries on, so shortcuts still work.
+static bool handleChannelPanelKey(char &k) {
+    if (!chatScreenIsForeground()) return false;
+    if (channelColumnFocused()) {
+        if (k == KEY_SCROLL_UP || k == KEY_SCROLL_DN) {
+            int next = s_cardputerDropdownSelection;
+            if (!isChatTab(next)) next = s_activeChannel;
+            next = stepChatTab(next, (k == KEY_SCROLL_UP) ? -1 : 1);
+            s_cardputerDropdownSelection = next;
+            if (s_channelBtns[next]) lv_obj_scroll_to_view(s_channelBtns[next], LV_ANIM_OFF);
+            refreshChannelGlow(true);
+            return true;
+        }
+        if (k == KEY_PREV_CHAN) return true;   // already at the left edge
+        const int chosen = s_cardputerDropdownSelection;
+        setChannelColumnFocus(false);
+        if (k == KEY_ENTER) {
+            if (isChatTab(chosen)) setActiveChannel(chosen);
+            s_cardputerDropdownSelection = -1;
+            return true;
+        }
+        return k == KEY_NEXT_CHAN || isModalCloseKey(k) || isBackspaceKey(k);
+    }
+    if (channelColumnDocked()) {
+        if (k == KEY_PREV_CHAN) setChannelColumnFocus(true);
+        else if (k == KEY_NEXT_CHAN) setChannelPanelDockedFromKeys(false);
+        else return false;
+        return true;
+    }
+    if (isChannelDropdownVisible()) {
+        if (k == KEY_PREV_CHAN) {
+            setChannelPanelDockedFromKeys(true, s_cardputerDropdownSelection);
+            return true;
+        }
+        if (k == KEY_NEXT_CHAN) k = KEY_ENTER;   // picks the row
+        return false;
+    }
+    if (k != KEY_PREV_CHAN) return false;
+    setChannelDropdownVisible(true);
+    refreshChannelGlow(true);
+    return true;
+}
+#endif
+
 // The open channel list: step the highlight, Enter switches. True when the
 // key was taken.
 static bool handleChannelDropdownKey(char k, bool navFromJk) {
@@ -642,6 +694,9 @@ static void pumpKeyboardInput() {
         if (handleServerScreensKey(k)) continue;
         if (handleToolsKey(k)) continue;
 
+#if HAS_CHANNEL_PANEL_LOCK
+        if (handleChannelPanelKey(k)) continue;
+#endif
         if (handleChannelDropdownKey(k, navFromJk)) continue;
 
         // The chat screen proper. j/k and the trackball's vertical put a cursor

@@ -42,6 +42,9 @@ static void refreshChannelGlow(bool force) {
         // The Pager has no dropdown, so there is no cursor to show there.
         bool dropdownCursor = UI_CHANNEL_LIST_DROPDOWN
                               && (isChannelDropdownVisible()
+#if HAS_CHANNEL_PANEL_LOCK
+                                  || channelColumnFocused()
+#endif
                                   )
                               && s_cardputerDropdownSelection == i;
         anyUnread = anyUnread || animate;

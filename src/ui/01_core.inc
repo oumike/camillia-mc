@@ -1294,6 +1294,10 @@ static int s_pagerChatCursorDisplayIndex = -1;
 // One-shot: after leaving chat cursor mode, reopen plain chat at latest.
 static bool s_chatScrollToLatestOnce = false;
 static int s_cardputerDropdownSelection = -1;
+#if HAS_CHANNEL_PANEL_LOCK
+// The docked channel column has the keyboard cursor (channelColumnFocused()).
+static bool s_channelColumnFocus = false;
+#endif
 
 #if LV_USE_LOG
 // LVGL's warnings, on the same wire as everything else. Without this they are

@@ -514,8 +514,62 @@ static inline int navContentW() {
 // dropdown's open/close/measure paths are what have to stand down there, and
 // they ask this.
 static inline bool channelListIsDropdown() {
+#if HAS_CHANNEL_PANEL_LOCK
+    // Settings > Display > Channel panel: locked docks it beside the chat
+    // (buildUi()). Changing it rebuilds the screen.
+    return !cfgChannelPanelLocked(s_cfg);
+#else
     return UI_CHANNEL_LIST_DROPDOWN != 0;
+#endif
 }
+
+#if HAS_CHANNEL_PANEL_LOCK
+// The locked panel's keyboard cursor (s_channelColumnFocus).
+static inline bool channelColumnDocked() {
+    return !channelListIsDropdown() && s_channelList != nullptr;
+}
+
+static inline bool channelColumnFocused() {
+    return s_channelColumnFocus && channelColumnDocked();
+}
+
+static void setChannelColumnFocus(bool on) {
+    if (on && !channelColumnDocked()) on = false;
+    s_channelColumnFocus = on;
+    if (on) {
+        if (!isChatTab(s_cardputerDropdownSelection)) {
+            s_cardputerDropdownSelection = s_activeChannel;
+        }
+        int sel = s_cardputerDropdownSelection;
+        if (isChatTab(sel) && s_channelBtns[sel]) {
+            lv_obj_scroll_to_view(s_channelBtns[sel], LV_ANIM_OFF);
+        }
+    } else {
+        s_cardputerDropdownSelection = -1;
+    }
+    refreshChannelGlow(true);
+}
+
+// Arrow keys: Left in the open drawer docks the panel, cursor on the row it
+// had; Right from the chat undocks it, drawer closed. This is the Channel
+// Panel setting itself, so Settings agrees with it and it survives a reboot. A rebuild, as from Config: the chat's width changes.
+static bool s_channelColumnFocusAfterRebuild = false;
+static int  s_channelColumnFocusSel = -1;
+
+static void setChannelPanelDockedFromKeys(bool docked, int focusSel = -1) {
+    if (cfgChannelPanelLocked(s_cfg) == docked) return;
+    if (s_pagerChatCursorMode) pagerExitChatCursorMode(true);
+    if (isChannelDropdownVisible()) setChannelDropdownVisible(false);
+    s_channelColumnFocus = false;
+    cfgSetChannelPanelLocked(s_cfg, docked);
+    markConfigDirty();
+    // Picked up by processPendingUiRebuild() once the new column exists.
+    s_channelColumnFocusAfterRebuild = docked;
+    s_channelColumnFocusSel = focusSel;
+    scheduleUiRebuild(false);
+}
+#endif
+
 
 
 // The drawers' slide (the channel list's, and the DM screen's conversation

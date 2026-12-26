@@ -314,6 +314,7 @@ enum SetRowId : int8_t {
     SET_ABOUT,
     SET_NAV_BAR,
     SET_NAV_ALIGN,
+    SET_CHAN_PANEL,
 };
 
 static void openAboutModal();
@@ -380,6 +381,9 @@ static const SetRowSpec kSetRows[] = {
 #endif
 #if HAS_NAV_ALIGN_SETTING
     {SET_NAV_ALIGN,   TR_NOOP("Nav alignment")},
+#endif
+#if HAS_CHANNEL_PANEL_LOCK
+    {SET_CHAN_PANEL,  TR_NOOP("Channel panel")},
 #endif
 #if HAS_AUDIO_ALERTS
     {SET_HEADER,      TR_NOOP("Sound"), LV_SYMBOL_BELL},
@@ -597,6 +601,9 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             break;
         case SET_NAV_BAR:
             snprintf(out, cap, "%s", onOff(s_cfg.navBarEnabled));
+            break;
+        case SET_CHAN_PANEL:
+            snprintf(out, cap, "%s", cfgChannelPanelLocked(s_cfg) ? TR("Locked") : TR("Unlocked"));
             break;
         case SET_NAV_ALIGN:
             snprintf(out, cap, "%s", navAlignName(cfgNavAlign(s_cfg)));
@@ -1362,6 +1369,13 @@ static void openThemeMenu() {
 // around it, so both rebuild the UI and put Settings back.
 static void setToggleNavBar() {
     s_cfg.navBarEnabled = !s_cfg.navBarEnabled;
+    markConfigDirty();
+    scheduleUiRebuild(true);
+}
+
+// Channels beside the chat, or in the drawer.
+static void setToggleChannelPanel() {
+    cfgSetChannelPanelLocked(s_cfg, !cfgChannelPanelLocked(s_cfg));
     markConfigDirty();
     scheduleUiRebuild(true);
 }
@@ -2480,6 +2494,7 @@ static void setActivateRow(int rowIdx) {
         case SET_TEXT_SIZE: openTextSizeMenu(); break;
         case SET_NAV_BAR:   setToggleNavBar(); break;
         case SET_NAV_ALIGN: openNavAlignMenu(); break;
+        case SET_CHAN_PANEL: setToggleChannelPanel(); break;
         case SET_CLOCK:
             s_cfg.clockFormat = (s_cfg.clockFormat == CLOCK_FORMAT_12H) ? CLOCK_FORMAT_24H
                                                                         : CLOCK_FORMAT_12H;
@@ -2552,6 +2567,7 @@ static void setAdjustRow(int rowIdx, int dir) {
         case SET_TEXT_SIZE: setStepTextSize(dir); break;
         case SET_NAV_BAR:   setToggleNavBar(); break;
         case SET_NAV_ALIGN: setStepNavAlign(dir); break;
+        case SET_CHAN_PANEL: setToggleChannelPanel(); break;
         case SET_ALERT_MUTE:  setToggleAlertMute(); break;
         case SET_ALERT_SOUND: setStepAlertSound(dir); break;
         case SET_VOLUME:      setStepVolume(dir, /*wrap=*/false); break;
@@ -2650,31 +2666,40 @@ static void refreshCfgGridSelection() {
     }
 }
 
-// One button per section, two to a row, or three where there is the width.
+// One button per section, as many to a row as the screen has the width for:
+// two on a 240 or 320 px screen, three on the Tanmatsu's 400, four at most.
+// A nav column at the side comes out of that width.
 static void buildCfgGrid() {
 #if defined(DEVICE_TDISPLAY_P4) || defined(DEVICE_CROWPANEL)
     const lv_font_t *font = &lv_font_montserrat_16;
     const int btnH = 72;
+    const int btnMinW = 128;
 #else
     // Room for an icon over a name that wraps to two lines.
     const lv_font_t *font = &lv_font_montserrat_12;
     const int btnH = 50;
+    const int btnMinW = 108;   // the longest word a name has to fit, and padding
 #endif
     const int gap = 4;
-    const int listW = navContentW() - 8 - 6;   // the screen's padding, the scrollbar's gutter
-    const int cols = listW >= 350 ? 3 : 2;
+    lv_obj_update_layout(s_cfgModal);
+    const int listW = (int)lv_obj_get_content_width(s_cfgActionList);
+    const int cols = constrain((listW + gap) / (btnMinW + gap), 2, 4);
     s_cfgGridCols = cols;
 
-    lv_obj_set_flex_flow(s_cfgActionList, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_style_pad_row(s_cfgActionList, gap, 0);
-    lv_obj_set_style_pad_column(s_cfgActionList, gap, 0);
+    const int btnW = (listW - (cols - 1) * gap) / cols;
+
+    // Placed by hand: a wrapping flex row drops its last button when rounding
+    // makes it a pixel too long, and cfgGridStep() counts on `cols` being what
+    // is drawn.
+    lv_obj_set_layout(s_cfgActionList, LV_LAYOUT_NONE);
 
     const int n = setSectionCount();
     if (s_cfgGridSelection < 0 || s_cfgGridSelection >= n) s_cfgGridSelection = 0;
     for (int i = 0; i < n; i++) {
         const SetRowSpec &head = kSetRows[setSectionHeader(i)];
         lv_obj_t *btn = lv_btn_create(s_cfgActionList);
-        lv_obj_set_size(btn, (listW - (cols - 1) * gap) / cols, btnH);
+        lv_obj_set_size(btn, btnW, btnH);
+        lv_obj_set_pos(btn, (i % cols) * (btnW + gap), (i / cols) * (btnH + gap));
         lv_obj_set_style_radius(btn, 6, 0);
         lv_obj_set_style_pad_all(btn, 2, 0);
         lv_obj_set_style_shadow_width(btn, 0, 0);

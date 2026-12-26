@@ -106,7 +106,14 @@ static void buildUi() {
     const int chatHeaderH = 25;
     const int screenW = lv_disp_get_hor_res(NULL);
     const int screenH = lv_disp_get_ver_res(NULL);
-    const int chatX = panelMargin + navPadL;
+#if HAS_CHANNEL_PANEL_LOCK
+    // Channel panel locked: a column for it beside the chat. Unlocked, the list
+    // is the drawer and this is 0.
+    const int channelColW = channelListIsDropdown() ? 0 : 96;
+#else
+    const int channelColW = 0;
+#endif
+    const int chatX = panelMargin + navPadL + (channelColW > 0 ? channelColW + 4 : 0);
     const int chatW = screenW - chatX - panelMargin - navPadR;
     const int chatY = headerTop + chatHeaderH + chatGap;
     // The bar runs the full width of the display and sits flush with the bottom
@@ -307,7 +314,11 @@ static void buildUi() {
 
     const lv_font_t *channelNavFont = kMainScreenFont;
     channelNavFont = &lv_font_montserrat_14; // nearest built-in to requested size 13
-    const int channelNavBtnH = kMainScreenChannelBtnHeight;
+    int channelNavBtnH = kMainScreenChannelBtnHeight;
+    if (channelColW > 0) {   // docked: a list to read down, so smaller
+        channelNavFont = &lv_font_montserrat_10;
+        channelNavBtnH = 20;
+    }
 
     {
         const int dropdownW = min(max(chatW / 2, 120), 260);
@@ -438,7 +449,13 @@ static void buildUi() {
             lv_obj_align(s_chatShortcutBar, LV_ALIGN_BOTTOM_LEFT, 0, 0);
         }
     } else {
-        {
+        if (channelColW > 0) {
+            // Under the docked column as well as the chat, or the key hints
+            // run out of room.
+            legendBarW = lv_disp_get_hor_res(NULL) - 2 * panelMargin;
+            lv_obj_set_size(s_chatShortcutBar, legendBarW, chatLegendH);
+            lv_obj_align(s_chatShortcutBar, LV_ALIGN_TOP_LEFT, panelMargin, chatY + chatH + 3);
+        } else {
         lv_obj_set_size(s_chatShortcutBar, chatW, chatLegendH);
         lv_obj_align(s_chatShortcutBar, LV_ALIGN_TOP_LEFT, chatX, chatY + chatH + 3);
         }
@@ -553,6 +570,24 @@ static void buildUi() {
         if (!isChatTab(i)) lv_obj_add_flag(btn, LV_OBJ_FLAG_HIDDEN);
     }
 
+#if HAS_CHANNEL_PANEL_LOCK
+    s_channelColumnFocus = false;
+    if (channelColW > 0) {
+        // Docked: the drawer's list, with every channel button in it, becomes a
+        // column of the screen. The drawer's own paths stand down
+        // (channelListIsDropdown()), so a tap only switches channel.
+        lv_obj_set_size(s_channelList, channelColW, (chatY + chatH) - headerTop);
+        lv_obj_align(s_channelList, LV_ALIGN_TOP_LEFT, panelMargin + navPadL, headerTop);
+        lv_obj_clear_flag(s_channelList, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_style_bg_color(s_channelList, lv_color_hex(0x0E285B), 0);
+        lv_obj_set_style_bg_opa(s_channelList, LV_OPA_70, 0);
+        lv_obj_set_style_border_side(s_channelList, LV_BORDER_SIDE_FULL, 0);
+        lv_obj_set_style_radius(s_channelList, 6, 0);
+        // The lit row names the channel, so the header need not.
+        if (s_channelSelectorBtn) lv_obj_add_flag(s_channelSelectorBtn, LV_OBJ_FLAG_HIDDEN);
+    }
+#endif
+
 
     refreshChatComposeButtonState();
 
@@ -627,6 +662,8 @@ static void rebuildUiForThemeChange(bool reopenCfg) {
 
     s_activeChannel = preservedChannel;
     buildUi();
+    // Built lit for Home, which the rebuild closed: this is the chat.
+    if (s_chatShortcutText == nullptr) navBarSetActive(s_chatShortcutBar, HELTEC_NAV_CHAT);
 
     for (lv_indev_t *indev = lv_indev_get_next(nullptr); indev;
          indev = lv_indev_get_next(indev)) {
@@ -653,6 +690,15 @@ static void processPendingUiRebuild() {
     s_uiRebuildReopenCfg = false;
 
     rebuildUiForThemeChange(reopenCfg);
+#if HAS_CHANNEL_PANEL_LOCK
+    if (s_channelColumnFocusAfterRebuild) {
+        s_channelColumnFocusAfterRebuild = false;
+        const int sel = s_channelColumnFocusSel;
+        s_channelColumnFocusSel = -1;
+        s_cardputerDropdownSelection = isChatTab(sel) ? sel : s_activeChannel;
+        setChannelColumnFocus(true);
+    }
+#endif
 }
 
 // In-place normalise a serial CLI line: trim whitespace, collapse runs of

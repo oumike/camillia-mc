@@ -151,6 +151,12 @@ small status icons for GPS, Wi-Fi and new direct messages.
 the left or right edge. On the Tanmatsu each button also shows the shape printed
 on the coloured function key that opens it.
 
+On the Tanmatsu, the channel list can stay beside the chat. From the chat,
+**Left** moves into the list: Up/Down choose, **Enter** switches and **Right**
+goes back. **Right** from the chat hides the list. While it is hidden, **Left**
+opens it over the chat, and **Left** again locks it in place. **Settings →
+Display → Channel panel** does the same.
+
 On the chat screen, swipe in from the left edge to open the channel list, and
 swipe left to close it. Tap a message to select it.
 
@@ -613,6 +619,7 @@ Leave these alone unless your mesh asks you to change them.
 | **Units** | **Metric** or **Imperial**. | Metric |
 | **Nav bar** | Shows the bar of screen buttons, or hides it for a line of key hints. Not on touch-only boards, which always have the bar. | On for touch boards and the Tanmatsu |
 | **Nav alignment** | **Center** puts the bar along the bottom; **Left** or **Right** makes it a column down that edge. | Center |
+| **Channel panel** | Tanmatsu only. **Locked** keeps the channel list beside the chat; **Unlocked** opens it over the chat. | Locked |
 
 ### Firmware Update
 

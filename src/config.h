@@ -832,11 +832,11 @@
 
 // Display > Channel Panel: the channel list docked beside the chat (locked,
 // the default) or slid in as a drawer (unlocked). The boards whose landscape
-// layout has room for both: the Tanmatsu, and the large-panel T-Display P4
-// (landscape only; portrait always uses the drawer). With arrow keys, Left on
-// the chat screen undocks and Right docks again (pumpKeyboardInput()). The
+// layout has room for both, and which have the arrow keys to work it: Left on
+// the chat screen opens the drawer and Left again docks it; Right undocks it
+// (handleChannelPanelKey()). The
 // Pager stays docked: its drawer code is compiled out (UI_CHANNEL_LIST_DROPDOWN).
-#if UI_TANMATSU_LAYOUT || (defined(DEVICE_TDISPLAY_P4) && UI_LARGE_PANEL_PROFILE)
+#if UI_TANMATSU_LAYOUT
 #define HAS_CHANNEL_PANEL_LOCK 1
 #else
 #define HAS_CHANNEL_PANEL_LOCK 0

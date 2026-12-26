@@ -15,6 +15,9 @@ static bool prepareGlobalNavigation() {
     // somewhere else, and a dashboard left behind would sit under the screen
     // they opened and reappear when it closed.
     closeHomeDashboard();
+#if HAS_CHANNEL_PANEL_LOCK
+    if (s_channelColumnFocus) setChannelColumnFocus(false);
+#endif
     closeSysStatsModal();
     mcScreensCloseAll();
     setChannelDropdownVisible(false);
@@ -83,7 +86,11 @@ static void openNavHelpShortcut() {
 static bool homeShouldOpenChannelList() {
     // Anchored beside the chat already: nothing to open -- except on a locked
     // keyboard-only panel, where this asks for the column's cursor instead.
+#if HAS_CHANNEL_PANEL_LOCK
+    if (!channelListIsDropdown() && !channelColumnDocked()) return false;
+#else
     if (!channelListIsDropdown()) return false;
+#endif
     if (!chatScreenIsForeground()) return false;
     if (isChannelDropdownVisible()) return false;
     return true;
@@ -108,6 +115,12 @@ static void openNavChatShortcut(bool allowChannelList, bool resetChannel) {
     if (!prepareGlobalNavigation()) return;
     closeDmModal();
     if (pickChannel) {
+#if HAS_CHANNEL_PANEL_LOCK
+        if (channelColumnDocked()) {
+            setChannelColumnFocus(true);
+            return;
+        }
+#endif
         setChannelDropdownVisible(true);
         refreshChannelGlow(true);
         return;
