@@ -145,6 +145,61 @@ run_pio_target() {
 	run_pio_for_env "$ENV_NAME" run -e "$ENV_NAME" -t "$1"
 }
 
+# The Tanmatsu enumerates two USB serial ports: the ESP32-P4 and its ESP32-C6
+# radio coprocessor. PlatformIO's auto-detect can pick the C6. That's harmless,
+# because esptool aborts on the chip mismatch before writing anything. So try
+# each port in turn and keep the first one that works for later steps.
+DEVICE_PORT=""
+
+serial_port_candidates() {
+	local p
+	for p in /dev/cu.usbmodem* /dev/ttyACM*; do
+		[ -e "$p" ] && echo "$p"
+	done
+}
+
+needs_port_fallback() {
+	[ "$ENV_NAME" = "tanmatsu" ]
+}
+
+run_pio_flash_target() {
+	local target="$1"
+	local label="$2"
+
+	if ! needs_port_fallback; then
+		run_pio_target "$target" "$label"
+		return
+	fi
+
+	local ports=()
+	if [ -n "$DEVICE_PORT" ]; then
+		ports=("$DEVICE_PORT")
+	else
+		local p
+		while IFS= read -r p; do
+			ports+=("$p")
+		done < <(serial_port_candidates)
+	fi
+
+	if [ "${#ports[@]}" -eq 0 ]; then
+		echo "[PIO] No USB serial ports found for $ENV_NAME. Is the device connected?"
+		return 1
+	fi
+
+	local port
+	for port in "${ports[@]}"; do
+		echo "[PIO] $label ($ENV_NAME) on $port..."
+		if run_pio_for_env "$ENV_NAME" run -e "$ENV_NAME" -t "$target" --upload-port "$port"; then
+			DEVICE_PORT="$port"
+			return 0
+		fi
+		echo "[PIO] $label failed on $port."
+	done
+
+	echo "[PIO] $label failed on every port: ${ports[*]}"
+	return 1
+}
+
 format_duration() {
 	local total="$1"
 	local h=$((total / 3600)) m=$(((total % 3600) / 60)) s=$((total % 60))
@@ -372,7 +427,7 @@ if [ "$ERASE_FIRST" = true ]; then
 		UPLOAD_TARGET="upload_erase"
 		UPLOAD_LABEL="Erase flash and upload"
 	else
-		run_pio_target "erase" "Erasing device flash"
+		run_pio_flash_target "erase" "Erasing device flash"
 	fi
 fi
 
@@ -380,7 +435,12 @@ BUILD_START_TS="$(date +%s)"
 if [ "$FULLCLEAN" = true ]; then
 	run_pio_target "fullclean" "Full clean"
 fi
-run_pio_target "$UPLOAD_TARGET" "$UPLOAD_LABEL"
+if needs_port_fallback; then
+	# Build once up front so a compile error fails once, not once per port.
+	echo "[PIO] Build ($ENV_NAME)..."
+	run_pio_for_env "$ENV_NAME" run -e "$ENV_NAME"
+fi
+run_pio_flash_target "$UPLOAD_TARGET" "$UPLOAD_LABEL"
 echo "[PIO] Build completed in $(format_duration $(($(date +%s) - BUILD_START_TS)))."
 
 ELF_PATH=".pio/build/${ENV_NAME}/firmware.elf"
@@ -394,4 +454,9 @@ if [ -f "$BIN_PATH" ]; then
 	echo "[PIO] BIN SHA256: $(shasum -a 256 "$BIN_PATH" | awk '{print $1}')"
 fi
 
-run_pio_target "monitor" "Monitor"
+if [ -n "$DEVICE_PORT" ]; then
+	echo "[PIO] Monitor ($ENV_NAME) on $DEVICE_PORT..."
+	run_pio_for_env "$ENV_NAME" run -e "$ENV_NAME" -t monitor --monitor-port "$DEVICE_PORT"
+else
+	run_pio_target "monitor" "Monitor"
+fi
