@@ -90,7 +90,9 @@ jobs:
     name: PlatformIO build
     needs: host-tests
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Thirteen boards one after another take about an hour from a cold cache. A
+    # job that times out saves no cache, so the next run would start cold too.
+    timeout-minutes: 120
     steps:
       - name: Checkout
         uses: actions/checkout@v4

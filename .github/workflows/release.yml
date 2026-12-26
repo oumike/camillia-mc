@@ -49,6 +49,10 @@ on:
         description: 'Replace an existing release of this version (re-cut)'
         type: boolean
         default: false
+      app_store:
+        description: 'Submit the .deb to the CardputerZero App Store'
+        type: boolean
+        default: false
 
 # One release at a time. Two concurrent runs would race on the tag, the release
 # commit, and dist/ — and never cancel a run mid-publish.
@@ -64,7 +68,7 @@ jobs:
     name: Build, sign and publish
     runs-on: ubuntu-latest
     environment: release
-    timeout-minutes: 120
+    timeout-minutes: 180
     outputs:
       tag: ${{ steps.cut.outputs.tag }}
     if: >-
@@ -264,13 +268,14 @@ jobs:
   app-store:
     # Publish the .deb above to the CardputerZero App Store: czdev uploads it to
     # the maintainer's fork of CardputerZero/packages and opens a pull request
-    # there. Stable releases only. czdev has no CI login, so the `store`
+    # there. Stable releases only, and only when asked for with the app_store
+    # input: the app has not been tested on a CardputerZero yet. czdev has no CI login, so the `store`
     # environment's CZDEV_CREDENTIALS secret is the maintainer's
     # ~/.czdev/credentials (a public_repo OAuth token from `czdev login`).
     # Only this job may reference it, and the environment admits only main.
     name: CardputerZero App Store
     needs: [release, cardputer-zero]
-    if: inputs.channel == 'stable'
+    if: inputs.channel == 'stable' && inputs.app_store
     runs-on: ubuntu-latest
     environment: store
     timeout-minutes: 15
