@@ -90,9 +90,9 @@ jobs:
     name: PlatformIO build
     needs: host-tests
     runs-on: ubuntu-latest
-    # Thirteen boards one after another take about an hour from a cold cache. A
-    # job that times out saves no cache, so the next run would start cold too.
-    timeout-minutes: 120
+    # Generous: a job that times out saves no cache, so the next run would start
+    # cold too.
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -124,14 +124,14 @@ jobs:
       # One board per line in RELEASE_ENVS. --disable-auto-clean: the first
       # build generates headers under src/, which changes PlatformIO's source
       # hash, and without it the next `pio run` would wipe every env's output
-      # before the headroom check below. The ESP32-P4 boards build on the
-      # pioarduino platform in a core dir of their own (docs/BUILD.md).
+      # before the headroom check below. The Tanmatsu builds on the
+      # pioarduino platform in a core dir of its own (docs/BUILD.md).
       - name: Build firmware
         run: |
           for env in $(grep -v '^\s*\(#\|$\)' RELEASE_ENVS); do
             echo "::group::pio run -e $env"
             case "$env" in
-              p4-amoled-*|tanmatsu)
+              tanmatsu)
                 PLATFORMIO_CORE_DIR="$HOME/.platformio-p4" pio run -e "$env" --disable-auto-clean ;;
               *)
                 pio run -e "$env" --disable-auto-clean ;;
@@ -142,18 +142,3 @@ jobs:
       # Tightest board first; fails below 64 KB free in the app slot.
       - name: Flash headroom
         run: python3 tools/flash_headroom.py --min-free 65536 --require-all
-
-  cardputer-zero:
-    # The CardputerZero builds the shared firmware sources as a Linux app
-    # (linux/), so a change under src/ can break it without touching any
-    # PlatformIO env. Same command the release uses, natively on arm64.
-    name: CardputerZero .deb
-    needs: host-tests
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 45
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Build the .deb
-        run: linux/build.sh --deb

@@ -12,19 +12,10 @@ two means reflashing.
 
 ## Boards
 
-- LilyGo T-Deck / T-Deck Plus (first)
-- LilyGo T-Deck Pro V1.1 (e-paper)
-- LilyGo T-LoRa Pager (SX1262 model)
-- Heltec WiFi LoRa 32 V4 with the TFT expansion
-- Heltec V4-R8 with the Expansion Kit V2
+- LilyGo T-Deck / T-Deck Plus
 - Seeed Wio Tracker L2
 - Elecrow ThinkNode M9
-- Attaky Mesh Deck 1.0
-- Elecrow CrowPanel Advance 3.5" and 5.0"
-- LilyGo T-Display P4 AMOLED, with an SX1262 or an LR2021
 - Nicolai Electronics Tanmatsu
-- M5Stack CardputerZero with the Cap LoRa-1262 (Linux app)
-- Coming: M5 Cardputer-Adv.
 
 ## Using it
 

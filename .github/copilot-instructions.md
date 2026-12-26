@@ -63,15 +63,9 @@ before writing code.
 Every shipping environment is listed, one per line, in `RELEASE_ENVS`:
 
 - `tdeck` (LilyGo T-Deck Plus)
-- `tdeck-pro` (LilyGo T-Deck Pro V1.1)
-- `tlora-pager-tft` (LilyGo T-LoRa Pager)
-- `heltec-v4` (Heltec WiFi LoRa 32 V4 + TFT expansion)
-- `heltec-r8` (Heltec V4-R8 + Expansion Kit V2)
 - `m9` (Elecrow ThinkNode M9)
+- `tanmatsu` (Nicolai Electronics Tanmatsu)
 - `wio-tracker-l2` (Seeed Wio Tracker L2)
-- `mesh-deck` (Attaky Mesh Deck 1.0)
-- `crowpanel-35` (Elecrow CrowPanel Advance 3.5")
-- `crowpanel-50` (Elecrow CrowPanel Advance 5.0")
 
 `native` is the host-test environment.
 

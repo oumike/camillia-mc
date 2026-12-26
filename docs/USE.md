@@ -241,7 +241,7 @@ Press **A** for **Channel Actions**:
 
 ### Adding and editing channels
 
-**(M)anage channels** shows 40 slots (eight on the Cardputer), empty ones as
+**(M)anage channels** shows 40 slots, empty ones as
 `N  (empty)`. Pick a slot
 with the trackball and press Enter to edit it. The same list is in **Settings →
 Radio & Identity → Channels**.
