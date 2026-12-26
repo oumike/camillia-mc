@@ -2859,6 +2859,8 @@ static void aboutAddQr(lv_obj_t *parent, int slot, const AboutQrCode &q, int sca
     lv_obj_set_style_pad_row(col, 3, 0);
     lv_obj_clear_flag(col, LV_OBJ_FLAG_CLICKABLE);
 
+    // The canvas buffer is in LVGL's pixels, which the shim cannot scale.
+    scale *= UI_COORD_SCALE;
     const int px = (q.size + 2 * kAboutQrQuietDev) * scale;
     uint16_t *buf = (uint16_t *)setAlloc((size_t)px * px * sizeof(uint16_t));
     if (buf) {

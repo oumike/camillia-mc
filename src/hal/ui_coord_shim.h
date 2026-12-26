@@ -84,6 +84,7 @@ static inline void uiTextGetSize(lv_point_t *res, const char *txt, const lv_font
 #define lv_obj_align(o, a, x, y)          (lv_obj_align)((o), (a), uiS(x), uiS(y))
 #define lv_obj_align_to(o, b, a, x, y)    (lv_obj_align_to)((o), (b), (a), uiS(x), uiS(y))
 #define lv_obj_scroll_by(o, x, y, an)     (lv_obj_scroll_by)((o), uiS(x), uiS(y), (an))
+#define lv_obj_scroll_by_bounded(o, x, y, an) (lv_obj_scroll_by_bounded)((o), uiS(x), uiS(y), (an))
 #define lv_obj_scroll_to_y(o, y, an)      (lv_obj_scroll_to_y)((o), uiS(y), (an))
 #define lv_obj_set_ext_click_area(o, v)   (lv_obj_set_ext_click_area)((o), uiS(v))
 

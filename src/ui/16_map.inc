@@ -961,6 +961,12 @@ static bool nodeLocateBuildModal(const char *titleText, bool allNodes) {
     if (s_nodeLocateCanvasBuf) {
         s_nodeLocateCanvas = lv_canvas_create(s_nodeLocateTileLayer);
         lv_canvas_set_draw_buf(s_nodeLocateCanvas, s_nodeLocateCanvasBuf);
+#if UI_COORD_SCALE > 1
+        // The buffer and the tile math are in layout pixels; stretch the canvas
+        // over the box, which is in LVGL's (hal/ui_coord_shim.h).
+        lv_image_set_inner_align(s_nodeLocateCanvas, LV_IMAGE_ALIGN_STRETCH);
+        lv_obj_set_size(s_nodeLocateCanvas, mapW, mapH);
+#endif
         lv_obj_set_pos(s_nodeLocateCanvas, 0, 0);
         lv_obj_clear_flag(s_nodeLocateCanvas, LV_OBJ_FLAG_CLICKABLE);
         lv_canvas_fill_bg(s_nodeLocateCanvas, nodeLocateCanvasBgColor(),
