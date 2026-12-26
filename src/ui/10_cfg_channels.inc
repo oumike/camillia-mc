@@ -74,7 +74,9 @@ static lv_obj_t *chanModalCreate(lv_obj_t *&backdrop, lv_event_cb_t onBackdrop, 
     lv_obj_set_style_pad_all(modal, kChanModalPad, 0);
     lv_obj_set_style_pad_row(modal, kChanModalGap, 0);
     lv_obj_set_flex_flow(modal, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(modal, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+    // From the top, not centred: a list taller than the screen would start
+    // above the scrollable area.
+    lv_obj_set_flex_align(modal, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_move_foreground(backdrop);
     return modal;
@@ -549,7 +551,7 @@ static void refreshChanCfgSelection() {
 
 static void openChanCfgModal() {
     if (!s_rootScreen || s_chanCfgModal || s_chanCfgBackdrop) return;
-    if (s_chanCfgSelection < 0 || s_chanCfgSelection >= MESH_CHANNELS) s_chanCfgSelection = 0;
+    s_chanCfgSelection = 0;   // always open at the top, not where it was left
 
     s_chanCfgModal = chanModalCreate(s_chanCfgBackdrop, onChanCfgBackdropPressed,
                                      kChanModalMaxW, LV_OPA_40);
@@ -577,6 +579,7 @@ static void openChanCfgModal() {
     refreshChanCfgLabels();
     lv_obj_update_layout(s_chanCfgModal);
     refreshChanCfgSelection();
+    lv_obj_scroll_to_y(s_chanCfgModal, 0, LV_ANIM_OFF);   // the title too, not just row 1
 }
 
 // ── Channel editor ───────────────────────────────────────────────────────────
