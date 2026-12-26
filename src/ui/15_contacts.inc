@@ -518,6 +518,7 @@ static void openContactInfo() {
     lv_obj_set_flex_grow(act, 1);
     contactsButton(btns, TR("Back"), onContactInfoBackPressed);
 
+#if !UI_TOUCH_ONLY_PROFILE
     lv_obj_t *hint = lv_label_create(m);
     lv_obj_set_width(hint, lv_pct(100));
     lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
@@ -525,6 +526,7 @@ static void openContactInfo() {
     lv_label_set_long_mode(hint, LV_LABEL_LONG_DOT);
     lv_label_set_text_fmt(hint, TR("Enter=Actions  D=DM  P=Path  L=Locate  %s=Back"),
                           modalCloseKeyLabel());
+#endif
 #if UI_TOUCH_NAV_BAR
     appendHeltecBottomNav(m, HELTEC_NAV_NODES);
 #endif

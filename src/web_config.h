@@ -21,7 +21,7 @@
 
 // What the page changes outside McMesh and s_cfg, supplied by the UI.
 struct WebCfgHooks {
-    // s_cfg's display fields changed (brightness, screen timeout): apply them.
+    // s_cfg's display fields changed (brightness, screen timeout, text size): apply them.
     void (*displayChanged)() = nullptr;
     // A new station network from the form; empty pass keeps the old one when
     // the SSID is unchanged.

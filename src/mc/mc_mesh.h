@@ -57,6 +57,18 @@ struct McRadioStats {
 };
 
 // What sendDirectText() sent, for a caller that has to report it (the phone).
+// One packet heard on air, for the Live screen.
+struct McLivePkt {
+  uint32_t ms;        // millis() when heard
+  uint8_t type;       // PAYLOAD_TYPE_*
+  bool flood;
+  uint8_t hops;       // path hash count so far
+  int8_t snrX4;
+  int16_t rssi;
+  uint16_t len;       // raw packet length
+  char who[24];       // sender / channel name, or hex hash; empty if unknown
+};
+
 struct McSendInfo {
   uint32_t seq;          // McMsg::seq in the store
   uint32_t expected_ack;
@@ -188,6 +200,12 @@ class McMesh : public BaseChatMesh {
   bool discoveredAt(int idx, McDiscovered& out);
   // Bumps on every startDiscovery() and every reply taken.
   uint32_t discoverySeq();
+  // Live: every packet the radio heard, newest first (idx 0), whether or
+  // not it was for us. liveSeq() bumps on each one and on liveClear().
+  int liveCount();
+  bool liveAt(int idx, McLivePkt& out);
+  uint32_t liveSeq();
+  void liveClear();
 
   // --- Companion link (mc_companion) ---
   // One sink at a time; null detaches it.
@@ -318,6 +336,13 @@ class McMesh : public BaseChatMesh {
   uint32_t blob_stamp_ = 0;
   static constexpr int kDiscoverMax = 16;
   McDiscovered discovered_[kDiscoverMax] = {};
+  static constexpr int kLiveMax = 48;
+  McLivePkt live_[kLiveMax] = {};
+  int live_head_ = 0;   // next write
+  int live_count_ = 0;
+  uint32_t live_seq_ = 0;
+  int16_t last_rssi_ = 0;
+  void liveRecord(const mesh::Packet* pkt);
   int discovered_count_ = 0;
   uint32_t discover_tag_ = 0;
   uint32_t discover_seq_ = 0;

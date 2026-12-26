@@ -601,11 +601,47 @@ static void onChatListScroll(lv_event_t *e) {
 }
 
 // The compose button only exists on touch layouts; T-Deck composes with Space.
+// It reads Reply while someone else's message is highlighted.
 static void refreshChatComposeButtonState() {
     if (!lvObjValid(s_chatNewMsgBtn)) return;
     if (isChatTab(s_activeChannel)) lv_obj_clear_flag(s_chatNewMsgBtn, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(s_chatNewMsgBtn, LV_OBJ_FLAG_HIDDEN);
+    if (!lvObjValid(s_chatNewMsgLabel)) return;
+    const bool reply = s_selectedMsgReplyPacketId != 0 && s_selectedMsgSenderNodeId != 0;
+    char text[64];
+    snprintf(text, sizeof text, "%s  %s", reply ? LV_SYMBOL_NEW_LINE : LV_SYMBOL_EDIT,
+             reply ? TR("Reply / New (hold)") : TR("New Message"));
+    const char *cur = lv_label_get_text(s_chatNewMsgLabel);
+    if (!cur || strcmp(cur, text) != 0) lv_label_set_text(s_chatNewMsgLabel, text);
 }
+
+#if UI_TOUCH_ONLY_PROFILE
+// Set by a long press: LVGL still sends CLICKED on the release, which would
+// otherwise turn the new message back into a reply.
+static bool s_chatNewMsgLongPressed = false;
+
+static void onChatNewMessagePressed(lv_event_t *e) {
+    LV_UNUSED(e);
+    if (s_chatNewMsgLongPressed) {
+        s_chatNewMsgLongPressed = false;
+        return;
+    }
+    if (s_legendModal) return;
+    if (s_selectedMsgReplyPacketId != 0 && s_selectedMsgSenderNodeId != 0) {
+        openComposePrompt(s_selectedMsgReplyPacketId, s_selectedMsgText);
+    } else {
+        openComposePrompt(0, nullptr, false);
+    }
+}
+
+// A long press writes a new message even with a reply target highlighted.
+static void onChatNewMessageLongPressed(lv_event_t *e) {
+    LV_UNUSED(e);
+    if (s_legendModal) return;
+    s_chatNewMsgLongPressed = true;
+    openComposePrompt(0, nullptr, false);
+}
+#endif
 
 // Builds messages [startN, endN) of a thread into list, with the date
 // markers between days, in the style the settings pick. Shared by the channel

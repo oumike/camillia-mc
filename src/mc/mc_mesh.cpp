@@ -5,6 +5,7 @@
 
 #include <esp_heap_caps.h>
 #include <CayenneLPP.h>
+#include <helpers/AdvertDataHelpers.h>
 #include <helpers/SensorManager.h>
 #include <math.h>
 #include <new>
@@ -106,6 +107,7 @@ void McMesh::trackCapture(const McThreadKey& key, uint32_t seq) {
 }
 
 void McMesh::logRx(mesh::Packet* pkt, int, float) {
+  liveRecord(pkt);
   if (!isTextPayload(pkt->getPayloadType())) return;
   McEchoHit hit;
   if (!echo_.match(packetFingerprint(pkt), pkt->isRouteFlood(), pkt->path, pkt->getPathHashCount(),
@@ -116,6 +118,7 @@ void McMesh::logRx(mesh::Packet* pkt, int, float) {
 }
 
 void McMesh::logRxRaw(float snr, float rssi, const uint8_t raw[], int len) {
+  last_rssi_ = (int16_t)rssi;
   if (sink_ && len > 0) sink_->onRxRaw(snr, rssi, raw, len);
 }
 
@@ -140,7 +143,8 @@ void McMesh::hopName(const uint8_t* hop, uint8_t sz, char* out, size_t cap) {
   if (named) return;
   for (int i = 0; heard_ && i < heard_count_; i++) {
     if (memcmp(heard_[i].id.pub_key, hop, sz) == 0) {
-      snprintf(out, cap, "%s", heard_[i].name);
+      ContactInfo h = heard_[i];
+      snprintf(out, cap, "%s", h.name);
       return;
     }
   }
@@ -211,6 +215,7 @@ void McMesh::loop() {
   }
   if (now - history_saved_at_ >= kHistorySaveEveryMs) saveHistory(false);
 }
+
 
 void McMesh::saveHistory(bool force) {
   history_saved_at_ = nowMs();
@@ -647,7 +652,8 @@ int McMesh::contactCount() {
 
 bool McMesh::contactAt(int idx, ContactInfo& out) {
   Lock lock(mu_);
-  return idx >= 0 && getContactByIdx((uint32_t)idx, out);
+  if (!(idx >= 0 && getContactByIdx((uint32_t)idx, out))) return false;
+  return true;
 }
 
 bool McMesh::contactByPrefix(const uint8_t pub_prefix[6], ContactInfo& out) {
@@ -763,7 +769,8 @@ uint32_t McMesh::rtcNow() {
 bool McMesh::channelAt(int idx, ChannelDetails& out) {
   Lock lock(mu_);
   if (idx < 0 || idx >= MAX_GROUP_CHANNELS || !getChannel(idx, out)) return false;
-  return mcIsConfiguredSlot(out.channel.secret, out.name);
+  if (!mcIsConfiguredSlot(out.channel.secret, out.name)) return false;
+  return true;
 }
 
 bool McMesh::setChannel(int idx, const char* name, const char* psk_base64) {
@@ -1271,6 +1278,86 @@ bool McMesh::discoveredAt(int idx, McDiscovered& out) {
   if (idx < 0 || idx >= discovered_count_) return false;
   out = discovered_[idx];
   return true;
+}
+
+// Called from the mesh loop with the lock held. Payload bytes are untrusted:
+// every offset is checked against payload_len first.
+void McMesh::liveRecord(const mesh::Packet* pkt) {
+  McLivePkt& e = live_[live_head_];
+  memset(&e, 0, sizeof e);
+  e.ms = nowMs();
+  e.type = pkt->getPayloadType();
+  e.flood = pkt->isRouteFlood();
+  e.hops = pkt->getPathHashCount();
+  e.snrX4 = pkt->_snr;
+  e.rssi = last_rssi_;
+  e.len = (uint16_t)pkt->getRawLength();
+  const uint8_t* p = pkt->payload;
+  const int n = pkt->payload_len;
+  switch (e.type) {
+    case PAYLOAD_TYPE_ADVERT: {
+      const int app = PUB_KEY_SIZE + 4 + SIGNATURE_SIZE;
+      if (n > app) {
+        AdvertDataParser parser(&p[app], (uint8_t)(n - app));
+        if (parser.isValid() && parser.hasName()) {
+          snprintf(e.who, sizeof e.who, "%s", parser.getName());
+          break;
+        }
+      }
+      if (n >= 3) hopName(p, 3, e.who, sizeof e.who);
+      break;
+    }
+    case PAYLOAD_TYPE_REQ:
+    case PAYLOAD_TYPE_RESPONSE:
+    case PAYLOAD_TYPE_TXT_MSG:
+    case PAYLOAD_TYPE_PATH:
+      if (n >= 2) hopName(&p[1], 1, e.who, sizeof e.who);
+      break;
+    case PAYLOAD_TYPE_ANON_REQ:
+      if (n >= 4) hopName(&p[1], 3, e.who, sizeof e.who);
+      break;
+    case PAYLOAD_TYPE_GRP_TXT:
+    case PAYLOAD_TYPE_GRP_DATA:
+      if (n >= 1) {
+        ChannelDetails cd;
+        for (int i = 0; i < MAX_GROUP_CHANNELS; i++) {
+          if (getChannel(i, cd) && cd.name[0] && cd.channel.hash[0] == p[0]) {
+            snprintf(e.who, sizeof e.who, "%s", cd.name);
+            break;
+          }
+        }
+        if (!e.who[0]) snprintf(e.who, sizeof e.who, "#%02X", p[0]);
+      }
+      break;
+    default:
+      break;
+  }
+  live_head_ = (live_head_ + 1) % kLiveMax;
+  if (live_count_ < kLiveMax) live_count_++;
+  live_seq_++;
+}
+
+int McMesh::liveCount() {
+  Lock lock(mu_);
+  return live_count_;
+}
+
+bool McMesh::liveAt(int idx, McLivePkt& out) {
+  Lock lock(mu_);
+  if (idx < 0 || idx >= live_count_) return false;
+  out = live_[(live_head_ - 1 - idx + kLiveMax) % kLiveMax];
+  return true;
+}
+
+uint32_t McMesh::liveSeq() {
+  Lock lock(mu_);
+  return live_seq_;
+}
+
+void McMesh::liveClear() {
+  Lock lock(mu_);
+  live_count_ = 0;
+  live_seq_++;
 }
 
 uint32_t McMesh::discoverySeq() {

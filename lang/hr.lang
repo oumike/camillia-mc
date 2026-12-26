@@ -488,6 +488,7 @@ No GPS fix	Nema GPS fiksa
 No MQTT: %s	Bez MQTT: %s
 Only signed packets accepted (no 2.7 nodes)	Samo potpisani paketi (bez čvorova 2.7)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Otvorite http://%s/ u pregledniku na istoj mreži.\n\nUpišite cijelu adresu, s portom: CardputerZero poslužuje web postavke na vlastitom portu, a ne na uobičajenom 80.
+Reply / New (hold)	Odgovori / Nova (drži)
 Send NODEINFO and telemetry to the mesh now?	Poslati sada NODEINFO i telemetriju u mrežu?
 NODES	ČVOROVI
 NODES (%d%s)	ČVOROVI (%d%s)
@@ -925,3 +926,9 @@ Repeats heard	Čuta ponavljanja
 No repeater has been heard passing this on yet.	Još nije čut nijedan repetitor koji ovo prosljeđuje.
 Repeaters heard: %u	Čuti repetitori: %u
 and %u more	i još %u
+Save settings as	Spremi postavke kao
+Import which file?	Uvesti koju datoteku?
+Not a MeshCore backup file.	Nije MeshCore sigurnosna kopija.
+Import (%d channels, %d contacts)	Uvezi (%d kanala, %d kontakata)
+Added %d channel(s) and %d contact(s).	Dodano kanala: %d, kontakata: %d.
+Text size	Veličina teksta

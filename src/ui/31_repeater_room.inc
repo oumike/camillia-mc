@@ -585,15 +585,14 @@ static void openSrvList(SrvList &L, const char *title, const char *hint) {
     lv_obj_set_style_bg_opa(L.list, LV_OPA_70, LV_PART_SCROLLBAR);
     lv_obj_set_flex_flow(L.list, LV_FLEX_FLOW_COLUMN);
 
+#if UI_TOUCH_ONLY_PROFILE
+    (void)hint;
+#else
     lv_obj_t *h = lv_label_create(m);
     lv_obj_set_width(h, lv_pct(100));
     lv_obj_set_style_text_font(h, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(h, lv_color_hex(0xA7C7FF), 0);
     lv_label_set_long_mode(h, LV_LABEL_LONG_DOT);
-#if UI_TOUCH_ONLY_PROFILE
-    (void)hint;
-    lv_label_set_text(h, TR("Tap to select, tap again to open"));
-#else
     lv_label_set_text_fmt(h, hint, modalCloseKeyLabel());
 #endif
 #if UI_TOUCH_NAV_BAR

@@ -476,6 +476,7 @@ No GPS fix	Geen GPS-fix
 No MQTT: %s	Geen MQTT: %s
 Only signed packets accepted (no 2.7 nodes)	Alleen ondertekende pakketten (geen 2.7-nodes)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Open http://%s/ in een browser op hetzelfde netwerk.\n\nTyp het volledige adres, inclusief poort: de CardputerZero biedt de webconfiguratie aan op een eigen poort, niet op de gebruikelijke 80.
+Reply / New (hold)	Antwoorden / Nieuw (vasthouden)
 Send NODEINFO and telemetry to the mesh now?	NODEINFO en telemetrie nu naar de mesh sturen?
 Name	Naam
 Name: %s\nShort: %s\nID: !%08X\nLast heard: %s\nSNR: %.1f dB\nHops: %u\nChannel: %d\n\nPosition:\n%s\n\nTelemetry:\n%s	Naam: %s\nKort: %s\nID: !%08X\nLaatst gehoord: %s\nSNR: %.1f dB\nHops: %u\nKanaal: %d\n\nPositie:\n%s\n\nTelemetrie:\n%s
@@ -899,3 +900,9 @@ Repeats heard	Gehoorde herhalingen
 No repeater has been heard passing this on yet.	Nog geen repeater gehoord die dit doorstuurt.
 Repeaters heard: %u	Gehoorde repeaters: %u
 and %u more	en nog %u
+Save settings as	Instellingen opslaan als
+Import which file?	Welk bestand importeren?
+Not a MeshCore backup file.	Geen MeshCore-back-up.
+Import (%d channels, %d contacts)	Importeren (%d kanalen, %d contacten)
+Added %d channel(s) and %d contact(s).	%d kanaal/kanalen en %d contact(en) toegevoegd.
+Text size	Tekstgrootte

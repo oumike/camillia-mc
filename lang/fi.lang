@@ -487,6 +487,7 @@ No GPS fix	Ei GPS-paikannusta
 No MQTT: %s	Ei MQTT: %s
 Only signed packets accepted (no 2.7 nodes)	Vain allekirjoitetut paketit (ei 2.7-solmuja)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Avaa http://%s/ selaimessa samassa verkossa.\n\nKirjoita osoite kokonaan porttinumeroineen: CardputerZero tarjoaa web-asetukset omassa portissaan, ei tavallisessa portissa 80.
+Reply / New (hold)	Vastaa / Uusi (pidä)
 Send NODEINFO and telemetry to the mesh now?	Lähetetäänkö NODEINFO ja telemetria verkkoon nyt?
 NODES	SOLMUT
 NODES (%d%s)	SOLMUT (%d%s)
@@ -925,3 +926,9 @@ Repeats heard	Kuullut toistot
 No repeater has been heard passing this on yet.	Yhtään toistinta ei ole vielä kuultu välittävän tätä.
 Repeaters heard: %u	Kuullut toistimet: %u
 and %u more	ja %u muuta
+Save settings as	Tallenna asetukset nimellä
+Import which file?	Mikä tiedosto tuodaan?
+Not a MeshCore backup file.	Ei MeshCore-varmuuskopio.
+Import (%d channels, %d contacts)	Tuo (%d kanavaa, %d yhteystietoa)
+Added %d channel(s) and %d contact(s).	Lisätty %d kanava(a) ja %d yhteystieto(a).
+Text size	Tekstin koko

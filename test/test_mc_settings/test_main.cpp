@@ -254,6 +254,24 @@ static void test_sound_roundtrip_and_bounds() {
   TEST_ASSERT_EQUAL_HEX32(0, r.has);
 }
 
+static void test_text_size_roundtrip_and_bounds() {
+  McCfgSnapshot s;
+  memset(&s, 0, sizeof s);
+  s.has = MC_CFG_TEXT_SIZE;
+  s.text_size = 3;
+  char buf[256];
+  size_t n = mcCfgWrite(s, false, buf, sizeof buf);
+  TEST_ASSERT_TRUE(n > 0);
+  McCfgSnapshot r;
+  TEST_ASSERT_TRUE(mcCfgParse(buf, n, r));
+  TEST_ASSERT_EQUAL_HEX32(MC_CFG_TEXT_SIZE, r.has);
+  TEST_ASSERT_EQUAL(3, r.text_size);
+
+  const char* bad = "format: \"camillia-mc 1\"\ntext_size: 4\n# end of Camillia settings\n";
+  TEST_ASSERT_TRUE(mcCfgParse(bad, strlen(bad), r));
+  TEST_ASSERT_EQUAL_HEX32(0, r.has);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_radio_ranges);
@@ -268,5 +286,6 @@ int main(int, char**) {
   RUN_TEST(test_partial_opts_keep_has_bits);
   RUN_TEST(test_opts_out_of_range_dropped);
   RUN_TEST(test_sound_roundtrip_and_bounds);
+  RUN_TEST(test_text_size_roundtrip_and_bounds);
   return UNITY_END();
 }

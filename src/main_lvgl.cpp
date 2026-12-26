@@ -2,6 +2,7 @@
 // Adapted from camillia-mt src/main_lvgl.cpp (same author, GPL-3.0): the
 // Camillia LVGL shell, now running the MeshCore network through src/mc/.
 #include <Arduino.h>
+#include <algorithm>
 #include <esp_system.h>   // esp_reset_reason() for the boot marker below
 #include <stdarg.h>
 #include <stddef.h>
@@ -14,6 +15,7 @@
 #include "web_config.h"
 #include "ota_update.h"
 #include "about_qr.h"
+#include "mc/mc_backup_json.h"
 #include "mc/mc_cfg_text.h"
 #include "mc/mc_radio.h"
 #include "hal/display.h"

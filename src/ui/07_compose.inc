@@ -86,7 +86,11 @@ static size_t composeTextCap() {
 static void composeShowSendError() {
     if (!lvObjValid(s_composeHint)) return;
     lv_obj_set_style_text_color(s_composeHint, lvColorFrom565(s_ui.battBad), 0);
+#if UI_TOUCH_ONLY_PROFILE
+    lv_label_set_text(s_composeHint, TR("Send failed"));
+#else
     lv_label_set_text(s_composeHint, TR("Send failed. Enter=Retry"));
+#endif
 }
 
 // ── On-device emoji picker ───────────────────────────────────────────────────
@@ -311,6 +315,14 @@ static void openEmojiPicker(bool sendMode, bool symbolTray) {
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_move_foreground(s_emojiPickerBackdrop);
 
+#if UI_TOUCH_ONLY_PROFILE
+    // A tap picks; the X (or the backdrop) closes. The X floats, so the grid
+    // starts below a gap its own height.
+    lv_obj_t *xGap = lv_obj_create(s_emojiPickerModal);
+    lv_obj_remove_style_all(xGap);
+    lv_obj_set_size(xGap, lv_pct(100), kHeltecCloseXSize);
+    appendHeltecCloseX(s_emojiPickerModal, [](lv_event_t *) { closeEmojiPicker(); });
+#else
     lv_obj_t *hint = lv_label_create(s_emojiPickerModal);
     lv_obj_set_width(hint, lv_pct(100));
     lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
@@ -320,6 +332,7 @@ static void openEmojiPicker(bool sendMode, bool symbolTray) {
                                 : sendMode ? TR("Move • Enter=Send • %s=Close")
                                            : TR("Move • Enter=Add • %s=Close"),
                           modalCloseKeyLabel());
+#endif
 
     lv_obj_t *grid = lv_obj_create(s_emojiPickerModal);
     lv_obj_remove_style_all(grid);

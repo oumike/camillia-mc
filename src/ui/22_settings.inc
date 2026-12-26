@@ -109,12 +109,21 @@ static void openCfgActionMessageModal(const char *msg, const char *titleText) {
     lv_label_set_long_mode(body, LV_LABEL_LONG_WRAP);
     lv_label_set_text(body, displayMsg);
 
+#if UI_TOUCH_ONLY_PROFILE
+    // No key to name: an X instead of the hint, the title kept clear of it.
+    LV_UNUSED(hintColor);
+    lv_obj_set_style_pad_left(title, kHeltecCloseXSize + 4, 0);
+    lv_obj_set_style_pad_right(title, kHeltecCloseXSize + 4, 0);
+    lv_obj_set_style_min_height(title, kHeltecCloseXSize, 0);
+    appendHeltecCloseX(s_cfgActionMsgModal, [](lv_event_t *) { closeCfgActionMessageModal(); });
+#else
     lv_obj_t *hint = lv_label_create(s_cfgActionMsgModal);
     lv_obj_set_width(hint, contentW);
     lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(hint, hintColor, 0);
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text_fmt(hint, TR("%s = Close"), modalCloseKeyLabel());
+#endif
 
     lv_obj_move_foreground(s_cfgActionMsgBackdrop);
     s_cfgActionMsgOpenedMs = millis();
@@ -202,7 +211,8 @@ static void openSetTextModal(const char *title, const char *initial, uint32_t ma
     lv_obj_set_style_text_color(s_setTextStatus, lv_color_hex(0xA7C7FF), 0);
     lv_label_set_long_mode(s_setTextStatus, LV_LABEL_LONG_WRAP);
 #if UI_TOUCH_ONLY_PROFILE
-    lv_label_set_text(s_setTextStatus, TR("Type, then tap OK"));
+    // Left empty for a refusal reason; the keyboard's OK and Cancel speak for themselves.
+    lv_label_set_text(s_setTextStatus, "");
     // Full screen, keyboard below: the box is a fixed size, not its content's.
     const int w = lv_disp_get_hor_res(NULL);
     const int h = lv_disp_get_ver_res(NULL);
@@ -272,6 +282,7 @@ enum SetRowId : int8_t {
     SET_SCREEN_TO,
     SET_CLOCK,
     SET_UNITS,
+    SET_TEXT_SIZE,
     SET_OTA_CHECK,
     SET_OTA_CHANNEL,
     SET_OTA_BOOT,
@@ -358,6 +369,7 @@ static const SetRowSpec kSetRows[] = {
     {SET_SCREEN_TO,   TR_NOOP("Screen timeout")},
     {SET_CLOCK,       TR_NOOP("Clock")},
     {SET_UNITS,       TR_NOOP("Units")},
+    {SET_TEXT_SIZE,   TR_NOOP("Text size")},
 #if HAS_AUDIO_ALERTS
     {SET_HEADER,      TR_NOOP("Sound")},
     {SET_ALERT_MUTE,  TR_NOOP("Mute alerts")},
@@ -568,6 +580,9 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             break;
         case SET_UNITS:
             snprintf(out, cap, "%s", s_cfg.displayUnits ? TR("Imperial") : TR("Metric"));
+            break;
+        case SET_TEXT_SIZE:
+            snprintf(out, cap, "%s", fontSizeName(s_cfg.fontSize));
             break;
         case SET_ALERT_MUTE:
             snprintf(out, cap, "%s", onOff(cfgAlertMuted(s_cfg.msgAlertSound)));
@@ -1117,8 +1132,10 @@ static void openWifiNetMenu() {
 static void refreshCfgWifiPickerModal() { refreshCfgRows(); }
 
 // ── Web config ───────────────────────────────────────────────────────────────
+static void applyTextSize(int size);
 static void webHookDisplayChanged() {
     applyBrightness();
+    applyTextSize(s_cfg.fontSize);
     refreshCfgRows();
 }
 
@@ -1407,6 +1424,39 @@ static void setStepScreenTimeout(int dir) {
     onScreenTimeoutPicked(i);
 }
 
+// Chat, DM and room text (scaledChatFont()). The views cache what they drew, so
+// a change clears that cache and redraws them now rather than on the next message.
+static void applyTextSize(int size) {
+    if (size < 0 || size > FONT_SIZE_MAX) return;
+    s_cfg.fontSize = (uint8_t)size;
+    if (s_cfg.fontSize == s_appliedFontSize) return;
+    s_appliedFontSize = s_cfg.fontSize;
+    markConfigDirty();
+    s_lastRenderedChannel = -1;
+    s_lastRenderedCount = -1;
+    refreshChatView(true);
+    refreshDmModal(true);
+    refreshLiveView(true);
+}
+
+static void onTextSizePicked(int idx) {
+    applyTextSize(idx);
+    refreshCfgRows();
+}
+
+static void openTextSizeMenu() {
+    static const char *labels[FONT_SIZE_MAX + 1];
+    for (int i = 0; i <= FONT_SIZE_MAX; i++) labels[i] = fontSizeName((uint8_t)i);
+    openPickMenu(TR("Text size"), labels, FONT_SIZE_MAX + 1, "", onTextSizePicked,
+                 s_cfg.fontSize <= FONT_SIZE_MAX ? s_cfg.fontSize : FONT_SIZE_MEDIUM);
+}
+
+static void setStepTextSize(int dir) {
+    const int i = (int)s_cfg.fontSize + dir;
+    if (i < 0 || i > FONT_SIZE_MAX) return;
+    onTextSizePicked(i);
+}
+
 // ── Export / import ──────────────────────────────────────────────────────────
 static constexpr size_t kSetCfgTextCap = 4096;
 
@@ -1430,11 +1480,13 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
     s.ui_mode = s_cfg.uiMode;
     s.clock_format = s_cfg.clockFormat;
     s.display_units = s_cfg.displayUnits;
+    s.text_size = s_cfg.fontSize;
     utf8util::copyTruncate(s.tz, sizeof s.tz, s_cfg.tzDef);
     utf8util::copyTruncate(s.ntp, sizeof s.ntp, s_cfg.ntpServer);
     s.has = MC_CFG_NAME | MC_CFG_RADIO | MC_CFG_SHARE_LOC | MC_CFG_GPS | MC_CFG_WIFI_ON
           | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS | MC_CFG_BRIGHTNESS | MC_CFG_SCREEN_ON
-          | MC_CFG_THEME | MC_CFG_UI_MODE | MC_CFG_CLOCK | MC_CFG_UNITS | MC_CFG_TZ | MC_CFG_NTP;
+          | MC_CFG_THEME | MC_CFG_UI_MODE | MC_CFG_CLOCK | MC_CFG_UNITS | MC_CFG_TZ | MC_CFG_NTP
+          | MC_CFG_TEXT_SIZE;
 #if HAS_AUDIO_ALERTS
     s.alert_sound = cfgAlertStyle(s_cfg.msgAlertSound);
     s.alert_muted = cfgAlertMuted(s_cfg.msgAlertSound);
@@ -1465,7 +1517,11 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
     }
 }
 
-static void exportSettings() {
+// The export name: plain, stamped with the local date and time, or, with no
+// clock, the first free numbered name.
+static char s_setExportName[48] = "";
+
+static void exportSettingsTo(const char *path) {
     McCfgSnapshot *s = (McCfgSnapshot *)setAlloc(sizeof(McCfgSnapshot));
     char *text = (char *)setAlloc(kSetCfgTextCap);
     const char *result = nullptr;
@@ -1482,7 +1538,7 @@ static void exportSettings() {
         } else {
             fs::FS &fs = storageFs();
             if (!fs.exists(kSetExportDir)) fs.mkdir(kSetExportDir);
-            File f = fs.open(kSetExportPath, FILE_WRITE);
+            File f = fs.open(path, FILE_WRITE);
             const bool ok = f && f.write((const uint8_t *)text, n) == n;
             if (f) f.close();
             result = ok ? nullptr : TR("Could not write the file.");
@@ -1498,19 +1554,110 @@ static void exportSettings() {
         openCfgActionMessageModal(result, TR("Export settings"));
         return;
     }
-    char msg[160];
-    snprintf(msg, sizeof msg, "%s %s%s", TR("Saved to"), kSetExportPath,
+    char msg[192];
+    snprintf(msg, sizeof msg, "%s %s%s", TR("Saved to"), path,
              s_setExportKey ? TR("\nIt holds your private key: keep the card safe.") : "");
     openCfgActionMessageModal(msg, TR("Export settings"));
 }
 
+static void onExportNamePicked(int idx) {
+    char path[64];
+    if (idx == 0) snprintf(path, sizeof path, "%s", kSetExportPath);
+    else if (idx == 1 && s_setExportName[0]) snprintf(path, sizeof path, "%s/%s", kSetExportDir, s_setExportName);
+    else return;
+    exportSettingsTo(path);
+}
+
+static void exportSettings() {
+    s_setExportName[0] = '\0';
+    if (clockIsSet()) {
+        const time_t now = time(nullptr);
+        struct tm lt;
+        localtime_r(&now, &lt);
+        strftime(s_setExportName, sizeof s_setExportName, "mc-config-%Y%m%d-%H%M%S.yaml", &lt);
+    } else {
+        NodesMapFsGuard fsGuard;
+        if (fsGuard.locked() && sdBegin(/*force=*/true)) {
+            fs::FS &fs = storageFs();
+            for (int i = 1; i < 1000 && !s_setExportName[0]; i++) {
+                char path[64];
+                snprintf(path, sizeof path, "%s/mc-config-%d.yaml", kSetExportDir, i);
+                if (!fs.exists(path)) snprintf(s_setExportName, sizeof s_setExportName, "mc-config-%d.yaml", i);
+            }
+        }
+    }
+    static const char *labels[3];
+    int count = 0;
+    labels[count++] = "mc-config.yaml";
+    if (s_setExportName[0]) labels[count++] = s_setExportName;
+    labels[count++] = TR("Cancel");
+    openPickMenu(TR("Save settings as"), labels, count, count == 3 ? "pdc" : "pc", onExportNamePicked, 0);
+}
+
+// The settings being imported. A JSON backup also brings channels and
+// contacts; s_setImport then points at s_setBackup->cfg.
 static McCfgSnapshot *s_setImport = nullptr;
+static McBackup *s_setBackup = nullptr;
 
 static void setDropImport() {
+    if (s_setBackup) {
+        memset(s_setBackup, 0, sizeof *s_setBackup);
+        heap_caps_free(s_setBackup);
+        s_setBackup = nullptr;
+        s_setImport = nullptr;
+        return;
+    }
     if (!s_setImport) return;
     memset(s_setImport, 0, sizeof *s_setImport);
     heap_caps_free(s_setImport);
     s_setImport = nullptr;
+}
+
+// Adds the backup's channels to free slots and its contacts to the table,
+// leaving any already here (same key) alone.
+static void applyBackupLists(const McBackup &b, int &chAdded, int &ctAdded) {
+    chAdded = ctAdded = 0;
+    for (int i = 0; i < b.channel_count; i++) {
+        const McBackupChannel &bc = b.channels[i];
+        int freeSlot = -1;
+        bool known = false;
+        for (int slot = 0; slot < MESH_CHANNELS && !known; slot++) {
+            ChannelDetails cur;
+            if (!the_mesh.channelAt(slot, cur) || !cur.name[0]) {
+                if (freeSlot < 0) freeSlot = slot;
+                continue;
+            }
+            bool same = memcmp(cur.channel.secret, bc.secret, bc.secret_len) == 0;
+            for (size_t k = bc.secret_len; same && k < sizeof cur.channel.secret; k++) {
+                same = cur.channel.secret[k] == 0;
+            }
+            known = same;
+        }
+        if (known || freeSlot < 0) continue;
+        char b64[48];
+        if (mcBase64Encode(bc.secret, bc.secret_len, b64, sizeof b64) < 0) continue;
+        if (the_mesh.setChannel(freeSlot, bc.name, b64)) chAdded++;
+    }
+    const uint32_t now = the_mesh.rtcNow();
+    for (int i = 0; i < b.contact_count; i++) {
+        const McBackupContact &bk = b.contacts[i];
+        ContactInfo c;
+        if (the_mesh.contactByKey(bk.pub_key, c)) continue;
+        memset(&c, 0, sizeof c);
+        c.id = mesh::Identity(bk.pub_key);
+        memcpy(c.name, bk.name, sizeof c.name);
+        c.type = bk.type;
+        c.flags = bk.flags;
+        c.out_path_len = MC_OUT_PATH_UNKNOWN;
+        c.shared_secret_valid = false;
+        c.last_advert_timestamp = bk.last_advert;
+        c.lastmod = bk.lastmod ? bk.lastmod : now;
+        c.gps_lat = bk.lat;
+        c.gps_lon = bk.lon;
+        c.sync_since = 0;
+        if (!the_mesh.addOrUpdateContact(c)) break;  // table full
+        ctAdded++;
+    }
 }
 
 static void applyImport() {
@@ -1565,6 +1712,7 @@ static void applyImport() {
     }
     if (s.has & MC_CFG_CLOCK) s_cfg.clockFormat = cfgCoerceClockFormat(s.clock_format);
     if (s.has & MC_CFG_UNITS) s_cfg.displayUnits = s.display_units ? 1 : 0;
+    if (s.has & MC_CFG_TEXT_SIZE) applyTextSize(s.text_size);
     if (s.has & MC_CFG_TZ) {
         utf8util::copyTruncate(s_cfg.tzDef, sizeof s_cfg.tzDef, s.tz);
         applyTimezoneFromConfig();
@@ -1574,6 +1722,10 @@ static void applyImport() {
     applyBrightness();
     if (s.has & MC_CFG_WIFI_ON) setWifiEnabled(s.wifi_on);
     else if (s.has & MC_CFG_WIFI_SSID) wifiRejoin();
+
+    const bool fromBackup = s_setBackup != nullptr;
+    int chAdded = 0, ctAdded = 0;
+    if (fromBackup) applyBackupLists(*s_setBackup, chAdded, ctAdded);
 
     if (s.has & MC_CFG_IDENTITY) {
         const bool ok = the_mesh.importIdentity(s.identity, s.identity_len);
@@ -1593,23 +1745,95 @@ static void applyImport() {
     }
     setDropImport();
 
-    char msg[96];
+    char msg[192];
     if (failed) snprintf(msg, sizeof msg, TR("Imported; %d setting(s) were refused."), failed);
     else        snprintf(msg, sizeof msg, "%s", TR("Settings imported."));
+    if (fromBackup) {
+        const size_t used = strlen(msg);
+        msg[used] = '\n';
+        snprintf(msg + used + 1, sizeof msg - used - 1, TR("Added %d channel(s) and %d contact(s)."),
+                 chAdded, ctAdded);
+    }
     if (themeChanged) scheduleUiRebuild(true);
     refreshCfgRows();
     openCfgActionMessageModal(msg, TR("Import settings"));
 }
 
+// What each row of the import confirm menu does.
+enum : uint8_t { kImpApply, kImpApplyNoKey, kImpCancel };
+static uint8_t s_setImportActs[3];
+
 static void onImportConfirmPicked(int idx) {
-    if (idx == 0 && s_setImport) applyImport();
-    else setDropImport();
+    const uint8_t act = (idx >= 0 && idx < 3) ? s_setImportActs[idx] : kImpCancel;
+    if (!s_setImport || act == kImpCancel) {
+        setDropImport();
+        return;
+    }
+    if (act == kImpApplyNoKey) {
+        s_setImport->has &= ~MC_CFG_IDENTITY;
+        memset(s_setImport->identity, 0, sizeof s_setImport->identity);
+        s_setImport->identity_len = 0;
+    }
+    applyImport();
 }
 
-static void importSettings() {
+// Settings files on the card: our own under /camillia, and the JSON backups
+// wadamesh writes (and the MeshCore app's) at the root or under /SETTINGS.
+static constexpr int kSetImportMaxFiles = 31;
+static constexpr size_t kSetJsonCap = 512 * 1024;
+struct SetImportFile {
+    char path[64];
+    char label[48];
+    bool json;
+};
+static SetImportFile *s_setImportFiles = nullptr;
+static int s_setImportFileCount = 0;
+
+static bool setNameEndsWith(const char *name, const char *ext) {
+    const size_t n = strlen(name), e = strlen(ext);
+    return n > e && strcasecmp(name + n - e, ext) == 0;
+}
+
+static void setScanImportDir(fs::FS &fs, const char *dirPath, bool camillia) {
+    File dir = fs.open(dirPath);
+    if (!dir) return;
+    if (!dir.isDirectory()) { dir.close(); return; }
+    for (File f = dir.openNextFile(); f && s_setImportFileCount < kSetImportMaxFiles; f = dir.openNextFile()) {
+        const char *nm = f.name();
+        char base[48];
+        const char *slash = nm ? strrchr(nm, '/') : nullptr;
+        snprintf(base, sizeof base, "%s", slash ? slash + 1 : (nm ? nm : ""));
+        const bool isDir = f.isDirectory();
+        f.close();
+        if (isDir || !base[0] || base[0] == '.') continue;
+        const bool json = setNameEndsWith(base, ".json");
+        if (!json && !(camillia && (setNameEndsWith(base, ".yaml") || setNameEndsWith(base, ".yml")))) continue;
+        SetImportFile &e = s_setImportFiles[s_setImportFileCount++];
+        snprintf(e.path, sizeof e.path, "%s/%s", dirPath[1] ? dirPath : "", base);
+        snprintf(e.label, sizeof e.label, "%s", base);
+        e.json = json;
+    }
+    dir.close();
+}
+
+static void setFreeImportFiles() {
+    if (s_setImportFiles) heap_caps_free(s_setImportFiles);
+    s_setImportFiles = nullptr;
+    s_setImportFileCount = 0;
+}
+
+// Reads one settings file into s_setImport (and s_setBackup for JSON).
+// Returns an error message, or nullptr.
+static const char *setLoadImport(const SetImportFile &file) {
     setDropImport();
-    char *text = (char *)setAlloc(kSetCfgTextCap);
-    s_setImport = (McCfgSnapshot *)setAlloc(sizeof(McCfgSnapshot));
+    const size_t cap = file.json ? kSetJsonCap : kSetCfgTextCap;
+    char *text = (char *)setAlloc(cap);
+    if (file.json) {
+        s_setBackup = (McBackup *)setAlloc(sizeof(McBackup));
+        if (s_setBackup) s_setImport = &s_setBackup->cfg;
+    } else {
+        s_setImport = (McCfgSnapshot *)setAlloc(sizeof(McCfgSnapshot));
+    }
     const char *err = nullptr;
     size_t n = 0;
     if (!text || !s_setImport) {
@@ -1619,37 +1843,112 @@ static void importSettings() {
         if (!fsGuard.locked() || !sdBegin(/*force=*/true)) {
             err = TR("No SD card.");
         } else {
-            File f = storageFs().open(kSetExportPath, FILE_READ);
+            File f = storageFs().open(file.path, FILE_READ);
             if (!f) {
                 err = TR("No settings file on the card.");
-            } else if (f.size() >= kSetCfgTextCap) {
+            } else if (f.size() >= cap) {
                 err = TR("The settings file is too large.");
             } else {
-                n = f.read((uint8_t *)text, kSetCfgTextCap - 1);
+                n = f.read((uint8_t *)text, cap - 1);
             }
             if (f) f.close();
         }
         if (!err) {
             text[n] = '\0';
-            if (!mcCfgParse(text, n, *s_setImport)) {
+            if (file.json) {
+                if (!mcBackupJsonParse(text, n, *s_setBackup)) err = TR("Not a MeshCore backup file.");
+            } else if (!mcCfgParse(text, n, *s_setImport)) {
                 err = TR("Not a complete Camillia for MeshCore settings file.");
             }
         }
     }
     if (text) {
-        memset(text, 0, kSetCfgTextCap);
+        memset(text, 0, cap);
         heap_caps_free(text);
     }
+    if (err) setDropImport();
+    return err;
+}
+
+static void importSettingsFrom(const SetImportFile &file) {
+    const char *err = setLoadImport(file);
     if (err) {
-        setDropImport();
         openCfgActionMessageModal(err, TR("Import settings"));
         return;
     }
-    static const char *labels[2];
-    labels[0] = (s_setImport->has & MC_CFG_IDENTITY) ? TR("Import, with private key (restarts)")
-                                                     : TR("Import");
-    labels[1] = TR("Cancel");
-    openPickMenu(TR("Replace settings from the card?"), labels, 2, "ic", onImportConfirmPicked, 1);
+    static const char *labels[3];
+    static char summary[64];
+    const bool hasKey = (s_setImport->has & MC_CFG_IDENTITY) != 0;
+    int count = 0;
+    if (s_setBackup) {
+        snprintf(summary, sizeof summary, TR("Import (%d channels, %d contacts)"),
+                 s_setBackup->channel_count, s_setBackup->contact_count);
+        s_setImportActs[count] = kImpApplyNoKey;
+        labels[count++] = summary;
+        if (hasKey) {
+            s_setImportActs[count] = kImpApply;
+            labels[count++] = TR("Import, with private key (restarts)");
+        }
+    } else {
+        s_setImportActs[count] = kImpApply;
+        labels[count++] = hasKey ? TR("Import, with private key (restarts)") : TR("Import");
+    }
+    s_setImportActs[count] = kImpCancel;
+    labels[count++] = TR("Cancel");
+    openPickMenu(TR("Replace settings from the card?"), labels, count,
+                 count == 3 ? "ikc" : "ic", onImportConfirmPicked, count - 1);
+}
+
+static void onImportFilePicked(int idx) {
+    if (s_setImportFiles && idx >= 0 && idx < s_setImportFileCount) {
+        const SetImportFile file = s_setImportFiles[idx];
+        setFreeImportFiles();
+        importSettingsFrom(file);
+        return;
+    }
+    setFreeImportFiles();
+}
+
+static void importSettings() {
+    setDropImport();
+    setFreeImportFiles();
+    s_setImportFiles = (SetImportFile *)setAlloc(sizeof(SetImportFile) * kSetImportMaxFiles);
+    if (!s_setImportFiles) {
+        openCfgActionMessageModal(TR("Out of memory."), TR("Import settings"));
+        return;
+    }
+    {
+        NodesMapFsGuard fsGuard;
+        if (!fsGuard.locked() || !sdBegin(/*force=*/true)) {
+            setFreeImportFiles();
+            openCfgActionMessageModal(TR("No SD card."), TR("Import settings"));
+            return;
+        }
+        fs::FS &fs = storageFs();
+        setScanImportDir(fs, kSetExportDir, true);
+        const int ours = s_setImportFileCount;
+        setScanImportDir(fs, "/", false);
+        setScanImportDir(fs, "/SETTINGS", false);
+        // Newest first within each group: the stamped names sort by date.
+        auto byNameDesc = [](const SetImportFile &a, const SetImportFile &b) {
+            return strcmp(a.label, b.label) > 0;
+        };
+        std::sort(s_setImportFiles, s_setImportFiles + ours, byNameDesc);
+        std::sort(s_setImportFiles + ours, s_setImportFiles + s_setImportFileCount, byNameDesc);
+    }
+    if (s_setImportFileCount == 0) {
+        setFreeImportFiles();
+        openCfgActionMessageModal(TR("No settings file on the card."), TR("Import settings"));
+        return;
+    }
+    if (s_setImportFileCount == 1) {
+        onImportFilePicked(0);
+        return;
+    }
+    static const char *labels[kSetImportMaxFiles + 1];
+    for (int i = 0; i < s_setImportFileCount; i++) labels[i] = s_setImportFiles[i].label;
+    labels[s_setImportFileCount] = TR("Cancel");
+    openPickMenu(TR("Import which file?"), labels, s_setImportFileCount + 1, "", onImportFilePicked, 0);
 }
 
 // ── Factory reset ────────────────────────────────────────────────────────────
@@ -2131,6 +2430,7 @@ static void setActivateRow(int rowIdx) {
             applyBrightness();
             break;
         case SET_SCREEN_TO: openScreenTimeoutMenu(); break;
+        case SET_TEXT_SIZE: openTextSizeMenu(); break;
         case SET_CLOCK:
             s_cfg.clockFormat = (s_cfg.clockFormat == CLOCK_FORMAT_12H) ? CLOCK_FORMAT_24H
                                                                         : CLOCK_FORMAT_12H;
@@ -2200,6 +2500,7 @@ static void setAdjustRow(int rowIdx, int dir) {
             break;
         case SET_BRIGHT:    setStepBrightness(dir); break;
         case SET_SCREEN_TO: setStepScreenTimeout(dir); break;
+        case SET_TEXT_SIZE: setStepTextSize(dir); break;
         case SET_ALERT_MUTE:  setToggleAlertMute(); break;
         case SET_ALERT_SOUND: setStepAlertSound(dir); break;
         case SET_VOLUME:      setStepVolume(dir, /*wrap=*/false); break;
@@ -2355,6 +2656,7 @@ static void openCfgModal() {
         lv_obj_align(value, LV_ALIGN_RIGHT_MID, 0, 0);
     }
 
+#if !UI_TOUCH_ONLY_PROFILE
     lv_obj_t *hint = lv_label_create(s_cfgModal);
     lv_obj_set_width(hint, lv_pct(100));
     lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
@@ -2362,6 +2664,7 @@ static void openCfgModal() {
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text_fmt(hint, TR("Enter=Change  Left/Right=Adjust  %s=Back"),
                           modalCloseKeyLabel());
+#endif
 #if UI_TOUCH_NAV_BAR
     appendHeltecBottomNav(s_cfgModal, HELTEC_NAV_CFG);
 #endif

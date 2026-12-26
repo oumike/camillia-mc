@@ -481,6 +481,7 @@ No GPS fix	Fără fix GPS
 No MQTT: %s	Fără MQTT: %s
 Only signed packets accepted (no 2.7 nodes)	Doar pachete semnate (fără noduri 2.7)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Deschide http://%s/ într-un browser din aceeași rețea.\n\nScrie adresa completă, cu tot cu port: CardputerZero oferă configurarea web pe propriul port, nu pe obișnuitul 80.
+Reply / New (hold)	Răspunde / Nou (ține)
 Send NODEINFO and telemetry to the mesh now?	Trimiți acum NODEINFO și telemetria în rețea?
 NODES	NODURI
 NODES (%d%s)	NODURI (%d%s)
@@ -920,3 +921,9 @@ Repeats heard	Repetări auzite
 No repeater has been heard passing this on yet.	Încă nu s-a auzit niciun repetor care să transmită asta mai departe.
 Repeaters heard: %u	Repetoare auzite: %u
 and %u more	și încă %u
+Save settings as	Salvează setările ca
+Import which file?	Ce fișier importați?
+Not a MeshCore backup file.	Nu este o copie MeshCore.
+Import (%d channels, %d contacts)	Importă (%d canale, %d contacte)
+Added %d channel(s) and %d contact(s).	Adăugate %d canal(e) și %d contact(e).
+Text size	Dimensiune text

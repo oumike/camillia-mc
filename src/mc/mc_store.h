@@ -95,6 +95,7 @@ class McStore {
   struct Slot;
   struct Thread;
 
+  bool ensureAlloc();
   void clear();
   Thread* find(const McThreadKey& key) const;
   Thread* findOrCreate(const McThreadKey& key);

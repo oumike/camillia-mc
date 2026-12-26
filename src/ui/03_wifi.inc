@@ -378,7 +378,11 @@ static void wifiLogEvent(arduino_event_id_t event, arduino_event_info_t info) {
     if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
         Serial.printf("[wifi] got IP %s\n", IPAddress(info.got_ip.ip_info.ip.addr).toString().c_str());
     } else if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
-        Serial.printf("[wifi] disconnected, reason %u\n", (unsigned)info.wifi_sta_disconnected.reason);
+        Serial.printf("[wifi] disconnected, reason %u (internal heap free %u, largest %u, dma largest %u)\n",
+                      (unsigned)info.wifi_sta_disconnected.reason,
+                      (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                      (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+                      (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_DMA));
     }
 }
 

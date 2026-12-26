@@ -35,9 +35,7 @@
 
 namespace {
 
-// The channel slots the UI shows (MESH_CHANNELS in config.h); the phone sees
-// the same ones.
-constexpr uint8_t kPhoneChannels = 10;
+constexpr uint8_t kPhoneChannels = kMcPhoneChannels;
 // Below this much free internal heap a cold NimBLE start could starve Wi-Fi,
 // LVGL or TLS (wadamesh's guard).
 constexpr size_t kBleMinFreeHeap = 50 * 1024;

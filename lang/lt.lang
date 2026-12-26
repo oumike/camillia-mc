@@ -487,6 +487,7 @@ No GPS fix	Nėra GPS fiksacijos
 No MQTT: %s	Be MQTT: %s
 Only signed packets accepted (no 2.7 nodes)	Tik pasirašyti paketai (be 2.7 mazgų)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Atidarykite http://%s/ naršyklėje tame pačiame tinkle.\n\nĮveskite visą adresą su prievadu: CardputerZero žiniatinklio nustatymus teikia savo prievade, o ne įprastame 80.
+Reply / New (hold)	Atsakyti / Nauja (laikyti)
 Send NODEINFO and telemetry to the mesh now?	Siųsti NODEINFO ir telemetriją į tinklą dabar?
 NODES	MAZGAI
 NODES (%d%s)	MAZGAI (%d%s)
@@ -925,3 +926,9 @@ Repeats heard	Girdėti pakartojimai
 No repeater has been heard passing this on yet.	Dar negirdėtas joks kartotuvas, perduodantis tai toliau.
 Repeaters heard: %u	Girdėti kartotuvai: %u
 and %u more	ir dar %u
+Save settings as	Išsaugoti nustatymus kaip
+Import which file?	Kurį failą importuoti?
+Not a MeshCore backup file.	Tai ne MeshCore atsarginė kopija.
+Import (%d channels, %d contacts)	Importuoti (%d kanalai, %d kontaktai)
+Added %d channel(s) and %d contact(s).	Pridėta kanalų: %d, kontaktų: %d.
+Text size	Teksto dydis

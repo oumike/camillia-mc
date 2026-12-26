@@ -62,7 +62,7 @@ static void toolsSampleTick() {
 }
 
 // ── Shared screen pieces ─────────────────────────────────────────────────────
-static lv_obj_t *s_toolsBtns[3] = {};
+static lv_obj_t *s_toolsBtns[4] = {};
 static int s_toolsSel = 0;
 static lv_obj_t *s_signalInfoLabel = nullptr;
 static uint32_t s_signalInfoAt = 0;
@@ -488,13 +488,11 @@ static void openDiscoveryModal() {
     lv_obj_set_style_pad_row(s_discoveryList, 3, 0);
     lv_obj_set_flex_flow(s_discoveryList, LV_FLEX_FLOW_COLUMN);
 
+#if !UI_TOUCH_ONLY_PROFILE
     char hint[80];
-#if UI_TOUCH_ONLY_PROFILE
-    snprintf(hint, sizeof(hint), "%s", TR("Tap a repeater for its contact"));
-#else
     snprintf(hint, sizeof(hint), TR("Enter=Contact  D=Scan again  %s=Back"), modalCloseKeyLabel());
-#endif
     toolsHint(m, hint);
+#endif
     toolsFinishScreen(m);
 
     discoveryKickoff();
@@ -532,14 +530,151 @@ static void openContactByPrefix(const uint8_t prefix[6]) {
     }
 }
 
+// ── Live ─────────────────────────────────────────────────────────────────────
+// Every packet the radio hears, newest first, as camillia-mt's Live feed:
+// time, type, who (sender or channel where it can be told), route and signal.
+static lv_obj_t *s_liveFeedList = nullptr;
+static uint32_t s_liveFeedRenderedSeq = 0;
+
+// MeshCore's on-air payload types (Packet.h); the UI does not include it.
+enum : uint8_t {
+    LIVE_REQ = 0x00, LIVE_RESPONSE, LIVE_TXT_MSG, LIVE_ACK, LIVE_ADVERT, LIVE_GRP_TXT,
+    LIVE_GRP_DATA, LIVE_ANON_REQ, LIVE_PATH, LIVE_TRACE, LIVE_MULTIPART, LIVE_CONTROL,
+    LIVE_RAW_CUSTOM = 0x0F,
+};
+
+static const char *livePayloadName(uint8_t type) {
+    switch (type) {
+        case LIVE_REQ:        return "REQ";
+        case LIVE_RESPONSE:   return "RESP";
+        case LIVE_TXT_MSG:    return "DM";
+        case LIVE_ACK:        return "ACK";
+        case LIVE_ADVERT:     return "ADVERT";
+        case LIVE_GRP_TXT:    return "CHAN";
+        case LIVE_GRP_DATA:   return "CHDATA";
+        case LIVE_ANON_REQ:   return "ANON";
+        case LIVE_PATH:       return "PATH";
+        case LIVE_TRACE:      return "TRACE";
+        case LIVE_MULTIPART:  return "MULTI";
+        case LIVE_CONTROL:    return "CTRL";
+        case LIVE_RAW_CUSTOM: return "RAW";
+        default:                      return "?";
+    }
+}
+
+static uint32_t livePayloadColor(uint8_t type) {
+    const bool light = s_cfg.uiMode == UI_MODE_LIGHT;
+    switch (type) {
+        case LIVE_ADVERT:   return light ? 0x00707A : 0x5FE0E8;
+        case LIVE_TXT_MSG:  return light ? 0x2C7A3B : 0x84E07A;
+        case LIVE_GRP_TXT:
+        case LIVE_GRP_DATA: return light ? 0x8A6A00 : 0xF5D76E;
+        case LIVE_ACK:      return light ? 0x606060 : 0x9AA5B8;
+        default:                    return light ? 0x1F4E9A : 0xA7C7FF;
+    }
+}
+
+static void refreshLiveView(bool force) {
+    if (!lvObjValid(s_liveFeedModal) || !lvObjValid(s_liveFeedList)) return;
+    const uint32_t seq = the_mesh.liveSeq();
+    if (!force && seq == s_liveFeedRenderedSeq) return;
+    s_liveFeedRenderedSeq = seq;
+
+    const int32_t prevY = lv_obj_get_scroll_y(s_liveFeedList);
+    const bool stickToTop = force || prevY <= 2;
+    lv_obj_clean(s_liveFeedList);
+    const lv_font_t *font = scaledChatFont(kChannelChatFont);
+    const uint32_t nowMs = millis();
+    const time_t nowT = time(nullptr);
+    const int n = the_mesh.liveCount();
+    int shown = 0;
+    for (int i = 0; i < n; i++) {
+        McLivePkt e;
+        if (!the_mesh.liveAt(i, e)) break;
+        // Each label costs LVGL pool memory; stop short rather than assert.
+        lv_mem_monitor_t mem;
+        lv_mem_monitor(&mem);
+        if (mem.free_biggest_size < 3072) break;
+
+        char when[12];
+        const time_t t = nowT - (time_t)((nowMs - e.ms) / 1000);
+        struct tm tmv;
+        localtime_r(&t, &tmv);
+        strftime(when, sizeof(when), "%H:%M:%S", &tmv);
+        char route[16];
+        if (e.flood) snprintf(route, sizeof(route), TR("flood %uh"), (unsigned)e.hops);
+        else         snprintf(route, sizeof(route), "%s", TR("direct"));
+        char line[128];
+        snprintf(line, sizeof(line), "%s  %s%s%s  %s  %.1fdB %ddBm",
+                 when, livePayloadName(e.type), e.who[0] ? "  " : "", e.who, route,
+                 e.snrX4 / 4.0, (int)e.rssi);
+
+        lv_obj_t *l = lv_label_create(s_liveFeedList);
+        lv_obj_set_width(l, lv_pct(100));
+        lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_text_font(l, font, 0);
+        lv_obj_set_style_text_color(l, lv_color_hex(livePayloadColor(e.type)), 0);
+        setLabelTextEmojiSafe(l, line);
+        shown++;
+    }
+    if (shown == 0) {
+        lv_obj_t *l = lv_label_create(s_liveFeedList);
+        lv_obj_set_style_text_font(l, font, 0);
+        lv_obj_set_style_text_color(l, lv_color_hex(0xD9E8FF), 0);
+        lv_label_set_text(l, TR("No live traffic yet"));
+    }
+    lv_obj_update_layout(s_liveFeedList);
+    lv_obj_scroll_to_y(s_liveFeedList, stickToTop ? 0 : prevY, LV_ANIM_OFF);
+}
+
+static void closeLiveFeedModal() {
+    if (!s_liveFeedModal) return;
+    lvObjDeleteSafe(s_liveFeedModal);
+    s_liveFeedModal = nullptr;
+    s_liveFeedList = nullptr;
+}
+
+static void liveFeedClear() {
+    the_mesh.liveClear();
+    refreshLiveView(true);
+}
+
+static void openLiveFeedModal() {
+    if (!s_rootScreen || s_liveFeedModal) return;
+    lv_obj_t *m = toolsScreen();
+    s_liveFeedModal = m;
+    buildScreenHeader(m, TR("Live"));
+#if UI_TOUCH_ONLY_PROFILE
+    secondaryHeaderBtn(buildSecondaryHeader(m), TR("Clear"),
+                       [](lv_event_t *) { liveFeedClear(); });
+#endif
+    s_liveFeedList = lv_obj_create(m);
+    lv_obj_set_width(s_liveFeedList, lv_pct(100));
+    lv_obj_set_flex_grow(s_liveFeedList, 1);
+    setupVScroll(s_liveFeedList);
+    lv_obj_set_style_bg_opa(s_liveFeedList, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(s_liveFeedList, 0, 0);
+    lv_obj_set_style_pad_all(s_liveFeedList, 1, 0);
+    lv_obj_set_style_pad_row(s_liveFeedList, 2, 0);
+    lv_obj_set_flex_flow(s_liveFeedList, LV_FLEX_FLOW_COLUMN);
+#if !UI_TOUCH_ONLY_PROFILE
+    char hint[80];
+    snprintf(hint, sizeof(hint), TR("Arrows=Scroll  X=Clear  %s=Back"), modalCloseKeyLabel());
+    toolsHint(m, hint);
+#endif
+    toolsFinishScreen(m);
+    refreshLiveView(true);
+}
+
 // ── The grid ─────────────────────────────────────────────────────────────────
-enum : int { TOOL_CHUTIL = 0, TOOL_SIGNAL, TOOL_DISCOVERY, TOOL_COUNT };
+enum : int { TOOL_CHUTIL = 0, TOOL_SIGNAL, TOOL_DISCOVERY, TOOL_LIVE, TOOL_COUNT };
 
 static void toolsOpen(int tool) {
     switch (tool) {
         case TOOL_CHUTIL:    openChUtilChartModal(); break;
         case TOOL_SIGNAL:    openSnrRssiChartModal(); break;
         case TOOL_DISCOVERY: openDiscoveryModal(); break;
+        case TOOL_LIVE:      openLiveFeedModal(); break;
         default: break;
     }
 }
@@ -583,6 +718,7 @@ static void openToolsModal() {
         {LV_SYMBOL_LOOP, TR("(U) Chan. Utils")},
         {LV_SYMBOL_WIFI, TR("(S) Signal")},
         {LV_SYMBOL_EYE_OPEN, TR("(D) Discovery")},
+        {LV_SYMBOL_LIST, TR("(L) Live")},
     };
     const int btnW = (lv_disp_get_hor_res(NULL) - 8 - 8 - 8) / 2;
     for (int i = 0; i < TOOL_COUNT; i++) {
@@ -601,13 +737,11 @@ static void openToolsModal() {
     if (s_toolsSel < 0 || s_toolsSel >= TOOL_COUNT) s_toolsSel = 0;
     paintToolsGrid();
 
+#if !UI_TOUCH_ONLY_PROFILE
     char hint[80];
-#if UI_TOUCH_ONLY_PROFILE
-    snprintf(hint, sizeof(hint), "%s", TR("Tap a tool to open it"));
-#else
-    snprintf(hint, sizeof(hint), TR("Arrows=Move  Enter=Open  U/S/D  %s=Back"), modalCloseKeyLabel());
-#endif
+    snprintf(hint, sizeof(hint), TR("Arrows=Move  Enter=Open  U/S/D/L  %s=Back"), modalCloseKeyLabel());
     toolsHint(m, hint);
+#endif
     toolsFinishScreen(m);
 }
 
@@ -616,12 +750,14 @@ static void closeToolScreens(bool closeGrid) {
     closeChUtilChartModal();
     closeSnrRssiChartModal();
     closeDiscoveryModal();
+    closeLiveFeedModal();
     if (closeGrid) closeToolsModal();
 }
 
 static void refreshToolsScreens() {
     if (s_chUtilChartModal) refreshChUtilChart(false);
     if (s_snrChartModal) refreshSnrRssiChart(false);
+    if (s_liveFeedModal) refreshLiveView(false);
     if (s_discoveryModal) {
         const uint32_t seq = the_mesh.discoverySeq();
         if (seq != s_discoveryRenderedSeq) {
@@ -641,6 +777,16 @@ static bool handleToolsKey(int k) {
         if (isModalCloseKey(k)) {
             closeChUtilChartModal();
             closeSnrRssiChartModal();
+        }
+        return true;
+    }
+    if (s_liveFeedModal) {
+        if (isModalCloseKey(k)) {
+            closeLiveFeedModal();
+        } else if (k == 'x' || k == 'X') {
+            liveFeedClear();
+        } else if ((up || dn) && lvObjValid(s_liveFeedList)) {
+            lv_obj_scroll_by_bounded(s_liveFeedList, 0, up ? 40 : -40, LV_ANIM_OFF);
         }
         return true;
     }
@@ -683,6 +829,8 @@ static bool handleToolsKey(int k) {
         toolsOpen(TOOL_SIGNAL);
     } else if (k == 'd' || k == 'D') {
         toolsOpen(TOOL_DISCOVERY);
+    } else if (k == 'l' || k == 'L') {
+        toolsOpen(TOOL_LIVE);
     }
     return true;
 }

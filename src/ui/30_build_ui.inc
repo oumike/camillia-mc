@@ -278,8 +278,17 @@ static void buildUi() {
     lv_obj_set_style_pad_all(s_chatPanel, 4, 0);
 
     s_chatList = lv_obj_create(s_chatPanel);
+#if UI_TOUCH_ONLY_PROFILE
+    // A column: the list takes whatever the New Message row under it leaves,
+    // and gets that height back when On-screen Buttons hides the row.
+    lv_obj_set_flex_flow(s_chatPanel, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(s_chatPanel, 3, 0);
+    lv_obj_set_width(s_chatList, lv_pct(100));
+    lv_obj_set_flex_grow(s_chatList, 1);
+#else
     lv_obj_set_size(s_chatList, lv_pct(100), lv_pct(100));
     lv_obj_align(s_chatList, LV_ALIGN_TOP_LEFT, 0, 0);
+#endif
     lv_obj_add_flag(s_chatList, LV_OBJ_FLAG_SCROLLABLE);
     setupVScroll(s_chatList);
     lv_obj_set_scrollbar_mode(s_chatList, LV_SCROLLBAR_MODE_OFF);
@@ -353,10 +362,54 @@ static void buildUi() {
         lv_obj_move_foreground(s_channelList);
     }
 
+#if UI_TOUCH_ONLY_PROFILE
+    // New Message under the chat, after camillia-mt's touch-only chat row: on
+    // a board with no keyboard there is otherwise no on-screen way to start a
+    // channel message. With a message highlighted it reads Reply; a long
+    // press still writes a new message.
+#if defined(DEVICE_CROWPANEL_50)
+    const int chatBtnRowH = 44;
+    const lv_font_t *chatActionFont = &lv_font_montserrat_18;
+#else
+    const int chatBtnRowH = 24;
+    const lv_font_t *chatActionFont = &lv_font_montserrat_10;
+#endif
+    s_chatActBtn = nullptr;
+    s_chatBtnRow = lv_obj_create(s_chatPanel);
+    lv_obj_set_width(s_chatBtnRow, lv_pct(100));
+    lv_obj_set_height(s_chatBtnRow, chatBtnRowH);
+    lv_obj_clear_flag(s_chatBtnRow, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_opa(s_chatBtnRow, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(s_chatBtnRow, 0, 0);
+    lv_obj_set_style_pad_all(s_chatBtnRow, 0, 0);
+
+    s_chatNewMsgBtn = lv_btn_create(s_chatBtnRow);
+    lv_obj_set_size(s_chatNewMsgBtn, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_radius(s_chatNewMsgBtn, 5, 0);
+    lv_obj_set_style_pad_all(s_chatNewMsgBtn, 2, 0);
+    lv_obj_set_style_shadow_width(s_chatNewMsgBtn, 0, 0);
+    lv_obj_set_style_bg_color(s_chatNewMsgBtn, lv_color_hex(0x16386F), 0);
+    lv_obj_set_style_bg_opa(s_chatNewMsgBtn, LV_OPA_70, 0);
+    lv_obj_set_style_border_width(s_chatNewMsgBtn, 1, 0);
+    lv_obj_set_style_border_color(s_chatNewMsgBtn, lv_color_hex(0x335D9D), 0);
+    lv_obj_add_event_cb(s_chatNewMsgBtn, onChatNewMessagePressed, LV_EVENT_CLICKED, nullptr);
+    lv_obj_add_event_cb(s_chatNewMsgBtn, onChatNewMessageLongPressed, LV_EVENT_LONG_PRESSED,
+                        nullptr);
+
+    s_chatNewMsgLabel = lv_label_create(s_chatNewMsgBtn);
+    lv_obj_set_style_text_font(s_chatNewMsgLabel, chatActionFont, 0);
+    lv_label_set_long_mode(s_chatNewMsgLabel, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_max_width(s_chatNewMsgLabel, lv_pct(100), 0);
+    lv_obj_set_style_text_color(s_chatNewMsgLabel, lv_color_hex(0xE8F1FF), 0);
+    lv_obj_center(s_chatNewMsgLabel);
+    refreshChatComposeButtonState();
+    applyOnScreenButtons();
+#else
     s_chatNewMsgBtn = nullptr;
     s_chatNewMsgLabel = nullptr;
     s_chatActBtn = nullptr;
     s_chatBtnRow = nullptr;
+#endif
 
     s_chatShortcutBar = lv_obj_create(screen);
     // The width the bar is actually given, for the key-hint label's budget

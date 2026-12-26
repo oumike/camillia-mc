@@ -356,16 +356,49 @@ static void openDmModal() {
     lv_obj_set_style_bg_color(rule, lv_color_hex(0x335D9D), 0);
     lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
 
-    dmBuildPane(content, rightW, TR("Messages"), &s_dmMsgTitle, &s_dmMsgList, 1);
+    lv_obj_t *msgPane =
+        dmBuildPane(content, rightW, TR("Messages"), &s_dmMsgTitle, &s_dmMsgList, 1);
+#if UI_TOUCH_ONLY_PROFILE
+    // New Message under the open conversation, as on camillia-mt's DM screen.
+    if (!onScreenButtonsHidden()) {
+        lv_obj_t *newBtn = lv_btn_create(msgPane);
+        lv_obj_set_width(newBtn, lv_pct(100));
+#if defined(DEVICE_CROWPANEL_50)
+        lv_obj_set_height(newBtn, 44);
+#else
+        lv_obj_set_height(newBtn, 24);
+#endif
+        lv_obj_set_style_radius(newBtn, 4, 0);
+        lv_obj_set_style_pad_all(newBtn, 2, 0);
+        lv_obj_set_style_shadow_width(newBtn, 0, 0);
+        lv_obj_set_style_bg_color(newBtn, lv_color_hex(0x16386F), 0);
+        lv_obj_set_style_bg_opa(newBtn, LV_OPA_80, 0);
+        lv_obj_set_style_border_width(newBtn, 1, 0);
+        lv_obj_set_style_border_color(newBtn, lv_color_hex(0x8FB5E6), 0);
+        lv_obj_add_event_cb(newBtn, [](lv_event_t *) { dmComposeToSelected(); },
+                            LV_EVENT_CLICKED, nullptr);
+        lv_obj_t *newLbl = lv_label_create(newBtn);
+#if defined(DEVICE_CROWPANEL_50)
+        lv_obj_set_style_text_font(newLbl, &lv_font_montserrat_18, 0);
+#else
+        lv_obj_set_style_text_font(newLbl, &lv_font_montserrat_10, 0);
+#endif
+        lv_obj_set_style_text_color(newLbl, lv_color_hex(0xE8F1FF), 0);
+        lv_label_set_long_mode(newLbl, LV_LABEL_LONG_DOT);
+        lv_obj_set_style_max_width(newLbl, lv_pct(100), 0);
+        lv_label_set_text_fmt(newLbl, "%s  %s", LV_SYMBOL_EDIT, TR("New Message"));
+        lv_obj_center(newLbl);
+    }
+#else
+    (void)msgPane;
+#endif
 
+#if !UI_TOUCH_ONLY_PROFILE
     lv_obj_t *hint = lv_label_create(s_dmModal);
     lv_obj_set_width(hint, lv_pct(100));
     lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(hint, lv_color_hex(0xA7C7FF), 0);
     lv_label_set_long_mode(hint, LV_LABEL_LONG_DOT);
-#if UI_TOUCH_ONLY_PROFILE
-    lv_label_set_text(hint, TR("Tap a conversation, then Write to reply"));
-#else
     lv_label_set_text_fmt(hint, TR("Enter=Open  Space=Write  N=Contacts  %s=Back"),
                           modalCloseKeyLabel());
 #endif

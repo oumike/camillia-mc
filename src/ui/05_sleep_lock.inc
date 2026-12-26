@@ -38,8 +38,8 @@ static uint32_t tdeckProSleepClockMinuteKey() {
 // collide with an unread state that happens to hash the same way.
 static uint64_t tdeckProSleepUnreadKey() {
     uint32_t chanMask = 0;
-    for (int i = 0; i < MESH_CHANNELS && i < 24; i++) {
-        if (s_channelNeedsAttention[i]) chanMask |= (1u << i);
+    for (int i = 0; i < MESH_CHANNELS; i++) {
+        if (s_channelNeedsAttention[i]) chanMask |= (1u << (i % 24));
     }
     int dm = mcDmUnreadCount();
     if (dm < 0)   dm = 0;
@@ -2020,7 +2020,7 @@ static bool chatScreenIsForeground() {
         && !s_channelActionsModal && !s_serversModal && !s_srvAdminModal
         && !s_releaseNotesModal && !s_sysStatsModal
         && !s_nodeInfoModal && !s_cfgActionMsgModal && !s_pickMenuModal
-        && !s_toolsModal && !s_discoveryModal && !s_chUtilChartModal && !s_snrChartModal
+        && !s_toolsModal && !s_discoveryModal && !s_liveFeedModal && !s_chUtilChartModal && !s_snrChartModal
 #if HAS_MESSAGE_ACTIONS
         && !s_msgInfoModal
 #endif

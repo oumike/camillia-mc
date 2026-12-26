@@ -80,7 +80,8 @@ static lv_obj_t *chanModalCreate(lv_obj_t *&backdrop, lv_event_cb_t onBackdrop, 
     return modal;
 }
 
-static void chanModalHeader(lv_obj_t *modal, const char *titleText, const char *hintText) {
+static void chanModalHeader(lv_obj_t *modal, const char *titleText, const char *hintText,
+                            lv_event_cb_t onClose) {
     lv_obj_t *title = lv_label_create(modal);
     lv_obj_set_width(title, lv_pct(100));
     lv_obj_set_style_text_font(title, kChanModalTitleFont, 0);
@@ -89,12 +90,21 @@ static void chanModalHeader(lv_obj_t *modal, const char *titleText, const char *
     lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
     lv_label_set_text(title, titleText);
 
+#if UI_TOUCH_ONLY_PROFILE
+    LV_UNUSED(hintText);
+    lv_obj_set_style_pad_left(title, kHeltecCloseXSize + 4, 0);
+    lv_obj_set_style_pad_right(title, kHeltecCloseXSize + 4, 0);
+    lv_obj_set_style_min_height(title, kHeltecCloseXSize, 0);
+    appendHeltecCloseX(modal, onClose);
+#else
+    LV_UNUSED(onClose);
     lv_obj_t *hint = lv_label_create(modal);
     lv_obj_set_width(hint, lv_pct(100));
     lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(hint, lv_color_hex(0xA7C7FF), 0);
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text(hint, hintText);
+#endif
 }
 
 static lv_obj_t *chanModalGrid(lv_obj_t *modal) {
@@ -545,7 +555,8 @@ static void openChanCfgModal() {
                                      kChanModalMaxW, LV_OPA_40);
     char hint[64];
     snprintf(hint, sizeof(hint), TR("Move  Enter=Edit  %s=Back"), modalCloseKeyLabel());
-    chanModalHeader(s_chanCfgModal, TR("Channels"), hint);
+    chanModalHeader(s_chanCfgModal, TR("Channels"), hint,
+                    [](lv_event_t *) { closeChanCfgModal(); });
 
     lv_obj_t *grid = chanModalGrid(s_chanCfgModal);
     for (int pos = 0; pos < MESH_CHANNELS; pos++) {
@@ -822,7 +833,8 @@ static void openChanEditModal(int slot) {
     chanCfgRowLabel(slot, titleText, sizeof(titleText));
     char hint[64];
     snprintf(hint, sizeof(hint), TR("Move  Enter=Change  %s=Cancel"), modalCloseKeyLabel());
-    chanModalHeader(s_chanEditModal, titleText, hint);
+    chanModalHeader(s_chanEditModal, titleText, hint,
+                    [](lv_event_t *) { closeChanEditModal(); });
 
     static const char *const kRowLabel[CHAN_EDIT_ROW_COUNT] = {
         TR_NOOP("Name"), TR_NOOP("Type"), TR_NOOP("Key"),
@@ -1010,7 +1022,8 @@ static void openChanTextModal(int field) {
     lv_obj_set_style_text_color(s_chanTextStatus, lv_color_hex(0xA7C7FF), 0);
     lv_obj_set_style_text_align(s_chanTextStatus, LV_TEXT_ALIGN_LEFT, 0);
 #if UI_TOUCH_ONLY_PROFILE
-    lv_label_set_text(s_chanTextStatus, TR("Type, then tap OK"));
+    // Left empty for a refusal reason; the keyboard's OK and Cancel speak for themselves.
+    lv_label_set_text(s_chanTextStatus, "");
     // The on-screen keyboard has '=' on its symbol page.
     s_chanTextKeyboard = appendTouchTextEntry(
         s_chanTextModal, s_chanTextInput,

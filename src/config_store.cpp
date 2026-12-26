@@ -85,6 +85,7 @@ void applyLoadedConfigInvariants() {
     s_cfg.lockScreenBrightness = cfgCoerceBrightness(s_cfg.lockScreenBrightness);
     s_cfg.volumePct = cfgCoerceVolume(s_cfg.volumePct);
     s_cfg.chatStyle = cfgCoerceChatStyle(s_cfg.chatStyle);
+    if (s_cfg.fontSize > FONT_SIZE_MAX) s_cfg.fontSize = MY_FONT_SIZE;
     // Anything but a known source would silently disable NTP.
     s_cfg.timeSource = cfgCoerceTimeSource(s_cfg.timeSource);
     s_cfg.clockFormat = cfgCoerceClockFormat((int)s_cfg.clockFormat);

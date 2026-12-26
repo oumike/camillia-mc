@@ -246,6 +246,7 @@ size_t mcCfgWrite(const McCfgSnapshot& s, bool withIdentity, char* out, size_t c
   if (s.has & MC_CFG_UI_MODE) put(o, "ui_mode: %u\n", (unsigned)s.ui_mode);
   if (s.has & MC_CFG_CLOCK) put(o, "clock_format: %u\n", (unsigned)s.clock_format);
   if (s.has & MC_CFG_UNITS) put(o, "display_units: %u\n", (unsigned)s.display_units);
+  if (s.has & MC_CFG_TEXT_SIZE) put(o, "text_size: %u\n", (unsigned)s.text_size);
   if (s.has & MC_CFG_TZ) putStr(o, "timezone", s.tz);
   if (s.has & MC_CFG_NTP) putStr(o, "ntp_server", s.ntp);
   if (s.has & MC_CFG_BLE) put(o, "bluetooth: %s\n", boolStr(s.ble_on));
@@ -428,6 +429,11 @@ bool mcCfgParse(const char* text, size_t len, McCfgSnapshot& s) {
       if (parseLong(val, 0, 1, n)) {
         s.display_units = (uint8_t)n;
         s.has |= MC_CFG_UNITS;
+      }
+    } else if (!strcmp(key, "text_size")) {
+      if (parseLong(val, 0, 3, n)) {
+        s.text_size = (uint8_t)n;
+        s.has |= MC_CFG_TEXT_SIZE;
       }
     } else if (!strcmp(key, "timezone")) {
       if (copyStr(s.tz, sizeof s.tz, val)) s.has |= MC_CFG_TZ;

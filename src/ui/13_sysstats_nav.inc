@@ -218,12 +218,16 @@ static void openSysStatsModal() {
         s_sysStatsCols[2] = nullptr;
     }
 
+#if UI_TOUCH_ONLY_PROFILE
+    appendHeltecCloseX(s_sysStatsModal, [](lv_event_t *) { closeSysStatsModal(); });
+#else
     lv_obj_t *hint = lv_label_create(s_sysStatsModal);
     lv_obj_set_width(hint, lv_pct(100));
     lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(hint, lv_color_hex(0x7FD8CC), 0);
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text_fmt(hint, TR("Any key / %s = Close"), modalCloseKeyLabel());
+#endif
 
     s_sysStatsOpenedMs = millis();
     lv_obj_move_foreground(s_sysStatsModal);

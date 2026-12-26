@@ -487,6 +487,7 @@ No GPS fix	Bez fixu GPS
 No MQTT: %s	Bez MQTT: %s
 Only signed packets accepted (no 2.7 nodes)	Len podpísané pakety (bez uzlov 2.7)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Otvorte http://%s/ v prehliadači v rovnakej sieti.\n\nZadajte celú adresu vrátane portu: CardputerZero poskytuje webovú konfiguráciu na vlastnom porte, nie na obvyklom 80.
+Reply / New (hold)	Odpovedať / Nová (podržať)
 Send NODEINFO and telemetry to the mesh now?	Odoslať teraz NODEINFO a telemetriu do siete?
 NODES	UZLY
 NODES (%d%s)	UZLY (%d%s)
@@ -921,3 +922,9 @@ Repeats heard	Počuté opakovania
 No repeater has been heard passing this on yet.	Zatiaľ nebol počuť žiadny opakovač, ktorý by to posunul ďalej.
 Repeaters heard: %u	Počuté opakovače: %u
 and %u more	a ďalších %u
+Save settings as	Uložiť nastavenia ako
+Import which file?	Importovať ktorý súbor?
+Not a MeshCore backup file.	Nie je to záloha MeshCore.
+Import (%d channels, %d contacts)	Importovať (%d kanálov, %d kontaktov)
+Added %d channel(s) and %d contact(s).	Pridané kanály: %d, kontakty: %d.
+Text size	Veľkosť textu

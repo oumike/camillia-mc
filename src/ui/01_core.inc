@@ -86,15 +86,17 @@ static inline bool globalTabShown() {
 }
 // Which of the MESH_CHANNELS slots hold a channel, bit per slot. Read from the
 // mesh on first use and again after ChannelsChanged clears s_chanMaskValid.
-static uint32_t s_chanConfiguredMask = 0;
+static uint64_t s_chanConfiguredMask = 0;
 static bool s_chanMaskValid = false;
-static_assert(MESH_CHANNELS <= 32, "s_chanConfiguredMask holds a bit per slot");
-static uint32_t chanConfiguredMask() {
+static_assert(MESH_CHANNELS <= 64, "s_chanConfiguredMask holds a bit per slot");
+static_assert(MESH_CHANNELS <= MAX_GROUP_CHANNELS, "every UI slot is a mesh slot");
+static_assert(MESH_CHANNELS == kMcPhoneChannels, "the phone sees the slots the UI shows");
+static uint64_t chanConfiguredMask() {
     if (!s_chanMaskValid) {
-        uint32_t mask = 0;
+        uint64_t mask = 0;
         ChannelDetails ch;
         for (int i = 0; i < MESH_CHANNELS; i++) {
-            if (the_mesh.channelAt(i, ch) && ch.name[0]) mask |= (1u << i);
+            if (the_mesh.channelAt(i, ch) && ch.name[0]) mask |= (1ull << i);
         }
         s_chanConfiguredMask = mask;
         s_chanMaskValid = true;
@@ -103,7 +105,7 @@ static uint32_t chanConfiguredMask() {
 }
 // A channel the chat screen can show: a configured mesh slot.
 static inline bool isChatTab(int idx) {
-    return idx >= 0 && idx < MESH_CHANNELS && (chanConfiguredMask() & (1u << idx));
+    return idx >= 0 && idx < MESH_CHANNELS && (chanConfiguredMask() & (1ull << idx));
 }
 static int firstChatTab() {
     for (int i = 0; i < MESH_CHANNELS; i++) {
@@ -733,6 +735,8 @@ static lv_obj_t *s_snrChartModal = nullptr;
 // Tools (32_tools.inc): the grid, and Discovery.
 static lv_obj_t *s_toolsModal = nullptr;
 static lv_obj_t *s_discoveryModal = nullptr;
+// Tools > Live: packets heard on air (not the "Heard recently" s_liveModal).
+static lv_obj_t *s_liveFeedModal = nullptr;
 // A contact's own screen over Contacts (15_contacts.inc).
 static lv_obj_t *s_contactInfoModal = nullptr;
 static void closeContactInfo();
@@ -1220,6 +1224,15 @@ static const lv_font_t *scaledChatFontBase(const lv_font_t *base) {
 #if defined(DEVICE_TLORA_PAGER_TFT) || defined(DEVICE_TDECK_PRO)
     (void)base;
     return explicitChatFont();
+#elif UI_LARGE_PANEL_PROFILE
+    (void)base;
+    switch (s_cfg.fontSize) {
+        case FONT_SIZE_SMALL:  return &lv_font_montserrat_16;
+        case FONT_SIZE_LARGE:  return &lv_font_montserrat_28;
+        case FONT_SIZE_XLARGE: return &lv_font_montserrat_32;
+        case FONT_SIZE_MEDIUM:
+        default:               return &lv_font_montserrat_24;
+    }
 #elif defined(DEVICE_CROWPANEL)
     // Fixed sizes from camillia-mt: Medium as elsewhere, Large/Extra Large
     // readable on the CrowPanels' bigger panels.
@@ -1271,7 +1284,7 @@ static const char *fontSizeName(uint8_t size) {
     switch (size) {
         case FONT_SIZE_SMALL:  return TR("Small");
         case FONT_SIZE_LARGE:  return TR("Large");
-        case FONT_SIZE_XLARGE: return TR("Extra Large");
+        case FONT_SIZE_XLARGE: return TR("X-Large");
         case FONT_SIZE_MEDIUM:
         default:               return TR("Medium");
     }

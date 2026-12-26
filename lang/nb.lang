@@ -478,6 +478,7 @@ No GPS fix	Ingen GPS-fix
 No MQTT: %s	Uten MQTT: %s
 Only signed packets accepted (no 2.7 nodes)	Bare signerte pakker (ingen 2.7-noder)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Åpne http://%s/ i en nettleser på samme nettverk.\n\nSkriv hele adressen, med port: CardputerZero kjører webkonfigurasjonen på sin egen port, ikke den vanlige 80.
+Reply / New (hold)	Svar / Ny (hold)
 Send NODEINFO and telemetry to the mesh now?	Sende NODEINFO og telemetri til nettet nå?
 NODES	NODER
 NODES (%d%s)	NODER (%d%s)
@@ -912,3 +913,9 @@ Repeats heard	Repetisjoner hørt
 No repeater has been heard passing this on yet.	Ingen repeater er hørt sende dette videre ennå.
 Repeaters heard: %u	Repeatere hørt: %u
 and %u more	og %u til
+Save settings as	Lagre innstillinger som
+Import which file?	Importer hvilken fil?
+Not a MeshCore backup file.	Ikke en MeshCore-sikkerhetskopi.
+Import (%d channels, %d contacts)	Importer (%d kanaler, %d kontakter)
+Added %d channel(s) and %d contact(s).	La til %d kanal(er) og %d kontakt(er).
+Text size	Tekststørrelse

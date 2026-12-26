@@ -1145,21 +1145,17 @@ extern int VISIBLE_LINES;   // visible rows at LINE_H spacing
 #define NODE_CHARS      (NODE_W / CHAR_W)   // derived chars in node pane
 
 // ── Message storage ───────────────────────────────────────────
-// Configurable LoRa channels. Ten everywhere except the Cardputer, which stays
-// at eight: each channel owns a history ring of MAX_MSG_LINES x sizeof(
-// DisplayLine), and that board has no PSRAM to put them in — ~3.5 KB of internal
-// DRAM per channel, on a device whose first-boot AP already runs with a largest
-// free block near 6.6 KB. Everywhere else the rings live in PSRAM and two more
-// cost ~54 KB of eight megabytes.
+// Configurable LoRa channels: all of MeshCore's MAX_GROUP_CHANNELS (40), as
+// wadamesh and stock companion firmware have, so a backup from either imports
+// whole. History is one shared store (mc_store.h), so a slot costs only its tab
+// button. The Cardputer stays at eight: no PSRAM, and an 80 KB LVGL pool.
 //
-// Nothing on the air constrains this. A Meshtastic header carries a channel
-// *hash*, never a slot number, so a node with ten channels and a stock node with
-// eight interoperate exactly as before; the count is local bookkeeping. See
-// issue #44.
+// Nothing on the air constrains this. A MeshCore group packet carries a channel
+// *hash*, never a slot number; the count is local bookkeeping.
 #if defined(DEVICE_CARDPUTER_LORA_HAT)
 #define MESH_CHANNELS     8
 #else
-#define MESH_CHANNELS    10
+#define MESH_CHANNELS    40
 #endif
 // The two virtual tabs sit immediately above the real channels, so they move
 // with the count rather than being pinned at 8 and 9.

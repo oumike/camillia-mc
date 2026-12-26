@@ -483,6 +483,7 @@ No GPS fix	Nessun fix GPS
 No MQTT: %s	No MQTT: %s
 Only signed packets accepted (no 2.7 nodes)	Solo pacchetti firmati (niente nodi 2.7)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Apri http://%s/ in un browser sulla stessa rete.\n\nDigita l'indirizzo completo, porta inclusa: il CardputerZero offre la config web su una porta propria, non sulla consueta 80.
+Reply / New (hold)	Rispondi / Nuovo (tieni)
 Send NODEINFO and telemetry to the mesh now?	Inviare ora NODEINFO e telemetria alla mesh?
 NODES	NODI
 NODES (%d%s)	NODI (%d%s)
@@ -917,3 +918,9 @@ Repeats heard	Ripetizioni udite
 No repeater has been heard passing this on yet.	Nessun ripetitore è stato ancora udito inoltrare questo.
 Repeaters heard: %u	Ripetitori uditi: %u
 and %u more	e altri %u
+Save settings as	Salva impostazioni come
+Import which file?	Quale file importare?
+Not a MeshCore backup file.	Non è un backup MeshCore.
+Import (%d channels, %d contacts)	Importa (%d canali, %d contatti)
+Added %d channel(s) and %d contact(s).	Aggiunti %d canale/i e %d contatto/i.
+Text size	Dimensione testo

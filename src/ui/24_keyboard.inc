@@ -537,9 +537,10 @@ static void pumpKeyboardInput() {
         // Enable vim-style j/k navigation for all keyboard-capable builds.
         k = remapJkUiKey(k, !typingContext);
 
-#if defined(DEVICE_M9) || defined(DEVICE_MESH_DECK)
-        // The physical D-pads arrive as scroll keys in one-dimensional
-        // contexts and must keep j/k direction (camillia-mt's parity rule).
+#if defined(DEVICE_M9) || defined(DEVICE_MESH_DECK) || defined(DEVICE_TANMATSU)
+        // The physical D-pads (and the Tanmatsu's arrow keys) arrive as scroll
+        // keys in one-dimensional contexts and must keep j/k direction
+        // (camillia-mt's parity rule).
         if (!typingContext && (rawKey == KEY_SCROLL_UP || rawKey == KEY_SCROLL_DN)) {
             navFromJk = true;
         }

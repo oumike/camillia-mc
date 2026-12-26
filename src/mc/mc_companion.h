@@ -13,6 +13,14 @@
 
 class McMesh;
 
+// The channel slots the phone sees: the same ones the UI shows (MESH_CHANNELS
+// in config.h, which main_lvgl.cpp checks against this).
+#if defined(DEVICE_CARDPUTER_LORA_HAT)
+constexpr uint8_t kMcPhoneChannels = 8;
+#else
+constexpr uint8_t kMcPhoneChannels = 40;
+#endif
+
 // Call once, after McMesh::begin(). Starts the transports the prefs enable.
 void mcCompanionBegin(McMesh& mesh);
 // Call from loop() on loopTask after McMesh::loop().

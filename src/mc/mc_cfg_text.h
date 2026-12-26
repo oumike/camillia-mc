@@ -38,6 +38,7 @@ enum McCfgField : uint32_t {
   MC_CFG_ALERT_SOUND = 1u << 19,
   MC_CFG_ALERT_MUTE = 1u << 20,
   MC_CFG_VOLUME = 1u << 21,
+  MC_CFG_TEXT_SIZE = 1u << 22,
 };
 
 // alert_sound values, matching config.h's MSG_ALERT_SOUND_* styles.
@@ -87,6 +88,7 @@ struct McCfgSnapshot {
   uint8_t alert_sound;   // MC_ALERT_*
   bool alert_muted;
   uint8_t volume_pct;    // 0..100
+  uint8_t text_size;     // 0=Small, 1=Medium, 2=Large, 3=X-Large
   McMeshOpts opts;
   uint32_t opts_has;   // McOptField bits
 };

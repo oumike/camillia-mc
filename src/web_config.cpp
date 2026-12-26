@@ -574,6 +574,15 @@ static void appendConfigForm(String &out) {
         cfgScreenTimeoutLabel(kCfgScreenTimeouts[i], buf, sizeof buf);
         appendOption(out, val, buf, kCfgScreenTimeouts[i] == s_cfg.screenOnSecs);
     }
+    out += "</select></label><label>Text size<select name=tsize>";
+    {
+        static const char *const kNames[] = {"Small", "Medium", "Large", "X-Large"};
+        for (uint8_t i = 0; i <= FONT_SIZE_MAX; i++) {
+            char val[4];
+            snprintf(val, sizeof val, "%u", (unsigned)i);
+            appendOption(out, val, kNames[i], i == s_cfg.fontSize);
+        }
+    }
     char key[8];
     currentThemeKey(key, sizeof key);
     out += "</select></label><h3>Theme</h3><input type=hidden id=theme-in name=theme value=";
@@ -1048,9 +1057,14 @@ static void handleSave() {
 
     bool uiDirty = false;
     const uint8_t brightPct = cfgCoerceBrightness((int)bright);
-    if (brightPct != s_cfg.brightness || (uint32_t)scr != s_cfg.screenOnSecs) {
+    long tsize = s_cfg.fontSize;
+    argInt("tsize", tsize);
+    if (tsize < 0 || tsize > FONT_SIZE_MAX) tsize = s_cfg.fontSize;
+    if (brightPct != s_cfg.brightness || (uint32_t)scr != s_cfg.screenOnSecs
+        || (uint8_t)tsize != s_cfg.fontSize) {
         s_cfg.brightness = brightPct;
         s_cfg.screenOnSecs = (uint32_t)scr;
+        s_cfg.fontSize = (uint8_t)tsize;
         uiDirty = true;
         if (sHooks.displayChanged) sHooks.displayChanged();
     }

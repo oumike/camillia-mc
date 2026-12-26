@@ -488,6 +488,7 @@ No GPS fix	Nincs GPS-fix
 No MQTT: %s	MQTT nélkül: %s
 Only signed packets accepted (no 2.7 nodes)	Csak aláírt csomagok (2.7-es csomópont nélkül)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Nyisd meg a http://%s/ címet egy böngészőben ugyanazon a hálózaton.\n\nA teljes címet írd be, a porttal együtt: a CardputerZero a webes beállításokat saját porton szolgálja ki, nem a szokásos 80-ason.
+Reply / New (hold)	Válasz / Új (tartsd)
 Send NODEINFO and telemetry to the mesh now?	Elküldöd most a NODEINFO-t és a telemetriát a hálózatra?
 NODES	CSOMÓPONTOK
 NODES (%d%s)	CSOMÓPONTOK (%d%s)
@@ -926,3 +927,9 @@ Repeats heard	Hallott ismétlések
 No repeater has been heard passing this on yet.	Még egy átjátszót sem hallottunk továbbítani ezt.
 Repeaters heard: %u	Hallott átjátszók: %u
 and %u more	és még %u
+Save settings as	Beállítások mentése mint
+Import which file?	Melyik fájlt importálja?
+Not a MeshCore backup file.	Nem MeshCore mentésfájl.
+Import (%d channels, %d contacts)	Importálás (%d csatorna, %d névjegy)
+Added %d channel(s) and %d contact(s).	%d csatorna és %d névjegy hozzáadva.
+Text size	Szövegméret

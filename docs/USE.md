@@ -232,7 +232,8 @@ Press **A** for **Channel Actions**:
 
 ### Adding and editing channels
 
-**(M)anage channels** shows ten slots, empty ones as `N  (empty)`. Pick a slot
+**(M)anage channels** shows 40 slots (eight on the Cardputer), empty ones as
+`N  (empty)`. Pick a slot
 with the trackball and press Enter to edit it. The same list is in **Settings →
 Channels**.
 
@@ -710,24 +711,47 @@ The app sees the same channel slots as the device.
 
 ## Exporting and importing settings
 
-**Settings → Export settings** writes `/camillia/mc-config.yaml` to the SD card,
-a plain-text file of `key: value` lines. It holds the radio, node name,
-location, contacts, telemetry, companion, advanced, Wi-Fi and display settings.
+**Settings → Export settings** asks for a file name in `/camillia/` on the SD
+card:
+
+- **mc-config.yaml**, the plain name, replaced on each export.
+- **mc-config-YYYYMMDD-HHMMSS.yaml**, stamped with the local date and time, so
+  older backups are kept. Without a set clock it is **mc-config-N.yaml**, the
+  first unused number.
+
+The file is plain text, one `key: value` per line. It holds the radio, node
+name, location, contacts, telemetry, companion, advanced, Wi-Fi and display
+settings.
 
 To include your private key (to move your identity to another device), turn on
 **Export private key** first. The device then warns that the file **holds your
 private key: keep the card safe.** Without it, the file holds no key.
 
-**Settings → Import settings** reads the same file and asks **Replace settings
-from the card?**:
+**Settings → Import settings** looks on the SD card for:
 
-- **Import** applies the settings.
+- Camillia settings files (`.yaml`) in `/camillia/`;
+- wadamesh backups and MeshCore app backups (`.json`, such as
+  `meshcore-backup-YYYYMMDD-HHMMSS.json`) at the top of the card, in
+  `/camillia/` or in `/SETTINGS/`.
+
+With more than one file it asks **Import which file?**, Camillia files first,
+newest first. It then asks **Replace settings from the card?**:
+
+- **Import** applies the settings. For a backup this row reads **Import (N
+  channels, M contacts)** and leaves your private key alone.
 - **Import, with private key (restarts)** appears when the file holds a key.
   It also replaces your identity, then restarts.
 
+A backup adds its channels to empty slots and its contacts to your contact
+list. Channels with a key you already have, and contacts you already have, are
+skipped. You see **Added N channel(s) and M contact(s).** From a backup the
+device takes the node name, radio, position, GPS, location sharing, Wi-Fi and
+the wadamesh mesh options; the rest of wadamesh's settings have no equivalent
+here.
+
 If some values are invalid, you see **Imported; N setting(s) were refused.**
 A file that was cut short is refused whole (**Not a complete Camillia for
-MeshCore settings file.**).
+MeshCore settings file.**, or **Not a MeshCore backup file.**).
 
 ## Factory reset
 

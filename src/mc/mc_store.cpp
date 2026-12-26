@@ -121,7 +121,12 @@ struct McStore::Thread {
   Slot slots[kMaxPerThread];
 };
 
-McStore::McStore() {
+McStore::McStore() { ensureAlloc(); }
+
+// The store is a global, so the constructor can run before PSRAM is up (the
+// ESP32-P4 boards): the allocation then fails and is retried on first use.
+bool McStore::ensureAlloc() {
+  if (threads_) return true;
   size_t bytes = sizeof(Thread) * kMaxThreads;
 #ifdef ESP_PLATFORM
   threads_ = (Thread*)heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -129,7 +134,9 @@ McStore::McStore() {
 #else
   threads_ = (Thread*)malloc(bytes);
 #endif
-  clear();
+  if (!threads_) return false;
+  memset(threads_, 0, bytes);
+  return true;
 }
 
 McStore::~McStore() { free(threads_); }
@@ -148,7 +155,7 @@ McStore::Thread* McStore::find(const McThreadKey& key) const {
 }
 
 McStore::Thread* McStore::findOrCreate(const McThreadKey& key) {
-  if (!threads_) return nullptr;
+  if (!ensureAlloc()) return nullptr;
   if (Thread* t = find(key)) return t;
   Thread* pick = nullptr;
   for (int i = 0; i < kMaxThreads; i++) {
@@ -412,6 +419,7 @@ size_t McStore::serialize(uint8_t* out, size_t cap) {
 }
 
 bool McStore::deserialize(const uint8_t* in, size_t len) {
+  ensureAlloc();
   clear();
   dirty_ = false;
   if (!threads_ || len < sizeof kMagic + 4 + 2 + 4) return false;

@@ -498,6 +498,7 @@ No MQTT: %s	Sans MQTT : %s
 No beacons heard yet.\n\nA beacon is only audible while its sender has retuned onto this channel, preset and region, and it repeats on that node's own schedule - minutes to hours apart. This list keeps what it hears until you clear it. Sending your own beacon is a separate setting, under Mesh Beacons in Config.	Aucune balise entendue.\n\nUne balise n'est audible que lorsque son émetteur s'est réglé sur ce canal, ce préréglage et cette région, et elle se répète selon le calendrier du nœud - de quelques minutes à quelques heures. Cette liste garde ce qu'elle entend jusqu'à ce que vous l'effaciez. Envoyer votre propre balise est un réglage à part, sous Balises mesh dans Config.
 Only signed packets accepted (no 2.7 nodes)	Paquets signés uniquement (sans nœuds 2.7)
 Open http://%s/ in a browser on the same network.\n\nType the address in full, port included: the CardputerZero serves web config on its own port, not the usual 80.	Ouvrez http://%s/ dans un navigateur sur le même réseau.\n\nSaisissez l'adresse complète, port compris : le CardputerZero sert la config web sur son propre port, pas sur le port 80 habituel.
+Reply / New (hold)	Répondre / Nouveau (maintenir)
 Send NODEINFO and telemetry to the mesh now?	Envoyer NODEINFO et la télémétrie au maillage maintenant ?
 NODES	NŒUDS
 NODES (%d%s)	NŒUDS (%d%s)
@@ -966,3 +967,9 @@ Repeats heard	Répétitions entendues
 No repeater has been heard passing this on yet.	Aucun répéteur n'a encore été entendu relayer ce message.
 Repeaters heard: %u	Répéteurs entendus : %u
 and %u more	et %u de plus
+Save settings as	Enregistrer sous
+Import which file?	Importer quel fichier ?
+Not a MeshCore backup file.	Pas une sauvegarde MeshCore.
+Import (%d channels, %d contacts)	Importer (%d canaux, %d contacts)
+Added %d channel(s) and %d contact(s).	%d canal(aux) et %d contact(s) ajoutés.
+Text size	Taille du texte
