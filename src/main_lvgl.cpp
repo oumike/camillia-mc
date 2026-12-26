@@ -153,6 +153,15 @@ void setup() {
     // Before anything else registers a shutdown handler; see the function.
     tdisplayP4InstallFullRestart();
 #endif
+#if defined(DEVICE_TANMATSU) || defined(DEVICE_TDISPLAY_P4)
+    // The Arduino 3 core's USB serial waits up to 2 s per print (20 tries of
+    // the 100 ms timeout) when a computer is plugged in but nothing reads the
+    // port, and the loop latency report alone makes a dozen prints: the whole
+    // UI froze for ~30 s at a time. Drop unread output instead; the larger
+    // buffer keeps bursts whole while a monitor is attached.
+    Serial.setTxBufferSize(4096);
+    Serial.setTxTimeoutMs(0);
+#endif
     Serial.begin(115200);
     delay(120);
     // First thing out of the door, before any peripheral is touched. If this
