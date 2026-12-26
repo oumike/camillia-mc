@@ -319,8 +319,10 @@ static void lvglFlush(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map
 static uint8_t *captureScreenPng(size_t *lenOut) {
     *lenOut = 0;
     if (!s_lvDisplay) return nullptr;
-    const int32_t w = lv_display_get_horizontal_resolution(s_lvDisplay);
-    const int32_t h = lv_display_get_vertical_resolution(s_lvDisplay);
+    // Panel pixels, as the flush callback counts them: the parenthesised names
+    // step around hal/ui_coord_shim.h.
+    const int32_t w = (lv_display_get_horizontal_resolution)(s_lvDisplay);
+    const int32_t h = (lv_display_get_vertical_resolution)(s_lvDisplay);
     const size_t cap = pngRgbSize(w, h);
     uint16_t *frame = (uint16_t *)ps_calloc((size_t)w * (size_t)h, sizeof(uint16_t));
     uint8_t *png = cap ? (uint8_t *)ps_malloc(cap) : nullptr;
