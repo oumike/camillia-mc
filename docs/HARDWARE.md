@@ -6,8 +6,9 @@ Every shipping PlatformIO environment is listed in
 uses is the env's `P_LORA_*` / `SX126X_*` / `LR11X0_*` flags in
 [`platformio.ini`](../platformio.ini), taken from the wadamesh env named in
 each section, and the board arm in
-[`src/mc/mc_target.cpp`](../src/mc/mc_target.cpp). The ESP32-P4 boards build
-but have not been tested on hardware yet.
+[`src/mc/mc_target.cpp`](../src/mc/mc_target.cpp). The T-Deck Plus,
+Wio Tracker L2 and ThinkNode M9 are verified on hardware. The ESP32-P4 boards
+build but have not been tested on hardware yet.
 
 All boards run the same LoRa defaults (869.618 MHz, 62.5 kHz, SF8, 22 dBm), so
 they join the same mesh out of the box.
@@ -67,9 +68,8 @@ The pin map and feature flags are in
 
 ## Seeed Wio Tracker L2 (`wio-tracker-l2`)
 
-**New and untested on hardware.** It builds, but no Wio Tracker L2 has run this
-firmware yet. Every value below is copied from camillia-mt, which runs on this
-board, and the radio wiring from wadamesh. None of it was measured here.
+Verified on hardware. The values below come from camillia-mt, and the radio
+wiring from wadamesh.
 
 | Spec | Wio Tracker L2 |
 | --- | --- |
@@ -94,9 +94,6 @@ The full pin map and feature flags are in
 [`src/hal/hw_wio_tracker_l2.h`](../src/hal/hw_wio_tracker_l2.h); MeshCore's
 radio wiring is in [`platformio.ini`](../platformio.ini) (`P_LORA_*`,
 `SX126X_*`) and [`src/mc/mc_target.cpp`](../src/mc/mc_target.cpp).
-
-Untested: everything on hardware, including the radio, touch, the display,
-audio, battery readings, GPS, the SD card, the wake button and OTA.
 
 ## LilyGo T-LoRa Pager (`tlora-pager-tft`)
 

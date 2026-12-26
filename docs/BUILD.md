@@ -162,7 +162,7 @@ image (`partitions_16mb_fs.csv`) updates over the air.
 
 ### Seeed Wio Tracker L2 (`wio-tracker-l2`)
 
-New and untested on hardware; see [HARDWARE.md](HARDWARE.md).
+Verified on hardware; see [HARDWARE.md](HARDWARE.md).
 
 ```
 pio run -e wio-tracker-l2
