@@ -502,7 +502,7 @@
 // Evicted-node archive (node_db.cpp): a CSV of the nodes a full table had to
 // drop. The file only ever grows, so by default it is offered where there is an
 // SD slot, and a board with no slot but a real disk (the CardputerZero) turns it
-// on in its HAL header. The Mesh Deck's small LittleFS partition stays without.
+// on in its HAL header. The Mesh Deck stays without.
 #ifndef HAS_NODE_ARCHIVE
 #define HAS_NODE_ARCHIVE HAS_SD_CARD
 #endif
@@ -640,9 +640,8 @@
 // Whether the board can make a sound at all. Mirrors the branches that actually
 // exist in triggerMessageAlert() and playSplashStartupRiff(): the boards with a
 // synthesized-audio path, plus anything with a passive buzzer on a GPIO. The Mesh
-// Deck has neither — BOARD_BUZZER is -1 and no I2S/codec path is wired — so
-// every tone call there compiles to nothing, and the alert-sound, splash-melody
-// and volume settings were UI for hardware that does not exist.
+// Deck's buzzer is on the LoRa Pager expansion, so it is compiled in here and
+// gated at runtime by boardAudioPresent() (hal/mesh_deck_pager.h).
 #if defined(DEVICE_TLORA_PAGER_TFT) || defined(DEVICE_TDECK) || defined(DEVICE_WIO_TRACKER_L2) \
     || defined(DEVICE_CARDPUTER_LORA_HAT) || defined(DEVICE_TDISPLAY_P4) \
     || defined(DEVICE_TANMATSU) || defined(DEVICE_CARDPUTER_ZERO) || (BOARD_BUZZER >= 0)
@@ -652,7 +651,7 @@
 #endif
 
 // Every board that makes a sound has a volume: speakers scale the amplitude, a
-// passive buzzer its PWM duty. Absent on silent boards (the Mesh Deck) and
+// passive buzzer its PWM duty. Absent on silent boards and
 // where the system owns the volume (HAS_SYSTEM_SETTINGS).
 #define HAS_VOLUME_CONTROL (HAS_AUDIO_ALERTS && !HAS_SYSTEM_SETTINGS)
 
@@ -801,11 +800,12 @@
 #endif
 #endif
 
-// A vibration motor new messages can buzz. Only the T-Display P4 has one
-// driven (AW86224 LRA driver, src/hal/tdisplay_p4_haptic.cpp). The T-LoRa
+// A vibration motor new messages can buzz: the T-Display P4's (AW86224 LRA
+// driver, src/hal/tdisplay_p4_haptic.cpp) and the Mesh Deck's, on the LoRa Pager
+// (ui/05_sleep_lock.inc; also gated at runtime by boardHapticPresent()). The T-LoRa
 // Pager's DRV2605 is wired but not driven yet. Gates the Vibration setting so
 // it is absent, not inert, everywhere else.
-#if defined(DEVICE_TDISPLAY_P4)
+#if defined(DEVICE_TDISPLAY_P4) || defined(DEVICE_MESH_DECK)
 #define HAS_HAPTIC 1
 #else
 #define HAS_HAPTIC 0

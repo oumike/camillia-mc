@@ -1264,6 +1264,7 @@ static void buzzerTask(void *) {
 }
 
 static void buzzerPlayMelody(const AlertMelody &m) {
+    if (!boardAudioPresent()) return;   // Mesh Deck: only with the Pager fitted
     if (!s_buzzQueue) {
         s_buzzQueue = xQueueCreate(24, sizeof(BuzzNote));
         if (!s_buzzQueue) return;
@@ -1413,10 +1414,9 @@ static void triggerMessageAlert(uint8_t visualSource) {
 #if HAS_HAPTIC
     // Ahead of the sound, which is skipped when the tone is off: a silent
     // device is exactly when a buzz matters. Started before the tone, whose
-    // blocking I2S writes would otherwise delay it -- the motor runs on the
-    // chip while they play. Once for a channel message, twice for a DM.
-    tdisplayP4HapticPlay(cfgHapticStyle(s_cfg),
-                         visualSource == MSG_ALERT_VISUAL_DM ? 2 : 1);
+    // blocking I2S writes would otherwise delay it. Once for a channel message,
+    // twice for a DM.
+    hapticPlay(cfgHapticStyle(s_cfg), visualSource == MSG_ALERT_VISUAL_DM ? 2 : 1);
 #endif
 
     // Ahead of the sound, for the same reason as the Mesh Deck LED: a device
@@ -1436,7 +1436,7 @@ static void playVolumePreviewTone() {
 }
 
 static void playSplashStartupRiff() {
-    if (!s_cfg.splashMelodyEnabled) return;
+    if (!s_cfg.splashMelodyEnabled || !boardAudioPresent()) return;
 
     // Middle-octave riff: E, F, F#, F, E, D#, E
 #if HAS_AUDIO_ALERTS && (BOARD_BUZZER < 0)

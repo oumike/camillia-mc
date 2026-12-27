@@ -55,6 +55,40 @@ static void test_preset_match_ignores_tx_power() {
   TEST_ASSERT_EQUAL(10, p.tx_power);
 }
 
+static void test_tx_stage() {
+  McTxStage none = mcTxStage(false, false, 8);
+  TEST_ASSERT_EQUAL(0, none.gain_db);
+  TEST_ASSERT_EQUAL(22, none.chip_max);
+  McTxStage full = mcTxStage(true, true, 8);   // 30 dBm at the antenna
+  TEST_ASSERT_EQUAL(30, full.chip_max + full.gain_db);
+  McTxStage held = mcTxStage(true, false, 8);  // held to the bare chip's 22
+  TEST_ASSERT_EQUAL(22, held.chip_max + held.gain_db);
+  TEST_ASSERT_EQUAL(14, mcTxChipDbm(held, 22));
+  TEST_ASSERT_EQUAL(-9, mcTxChipDbm(held, -9));
+  TEST_ASSERT_EQUAL(22, mcTxChipDbm(full, 22));
+}
+
+static void test_pager_and_vibration_round_trip() {
+  McCfgSnapshot s{};
+  s.has = MC_CFG_PAGER | MC_CFG_PAGER_HP | MC_CFG_VIBRATION;
+  s.pager_1w = true;
+  s.vibration = 4;
+  char buf[512];
+  size_t n = mcCfgWrite(s, false, buf, sizeof buf);
+  TEST_ASSERT_NOT_NULL(strstr(buf, "pager_module: pager1w\n"));
+  TEST_ASSERT_NOT_NULL(strstr(buf, "vibration: heartbeat\n"));
+  McCfgSnapshot r;
+  TEST_ASSERT_TRUE(mcCfgParse(buf, n, r));
+  TEST_ASSERT_EQUAL_HEX32(s.has, r.has);
+  TEST_ASSERT_TRUE(r.pager_1w);
+  TEST_ASSERT_FALSE(r.pager_high_power);
+  TEST_ASSERT_EQUAL(4, r.vibration);
+  const char* bad = "format: \"camillia-mc 1\"\npager_module: pager2w\nvibration: buzz\n"
+                    "pager_high_power: maybe\n# end of Camillia settings\n";
+  TEST_ASSERT_TRUE(mcCfgParse(bad, strlen(bad), r));
+  TEST_ASSERT_EQUAL_HEX32(0, r.has);
+}
+
 static McCfgSnapshot sample() {
   McCfgSnapshot s{};
   s.has = MC_CFG_NAME | MC_CFG_RADIO | MC_CFG_GPS | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS |
@@ -277,6 +311,8 @@ int main(int, char**) {
   RUN_TEST(test_radio_ranges);
   RUN_TEST(test_every_preset_is_valid);
   RUN_TEST(test_preset_match_ignores_tx_power);
+  RUN_TEST(test_tx_stage);
+  RUN_TEST(test_pager_and_vibration_round_trip);
   RUN_TEST(test_round_trip_without_key);
   RUN_TEST(test_round_trip_with_key);
   RUN_TEST(test_truncated_or_foreign_file_refused);

@@ -6,8 +6,8 @@ Every shipping PlatformIO environment is listed in
 uses is the env's `P_LORA_*` / `SX126X_*` / `LR11X0_*` flags in
 [`platformio.ini`](../platformio.ini), taken from the wadamesh env named in
 each section, and the board arm in
-[`src/mc/mc_target.cpp`](../src/mc/mc_target.cpp). Only boards
-tested on hardware are listed. Source for others, not built or released, is
+[`src/mc/mc_target.cpp`](../src/mc/mc_target.cpp). Boards listed have been
+tested on hardware unless their section says otherwise. Source for others, not built or released, is
 still under `src/hal/` and `linux/`.
 
 All boards run the same LoRa defaults (869.618 MHz, 62.5 kHz, SF8, 22 dBm), so
@@ -88,6 +88,51 @@ adds wadamesh's AGC-reset TCXO re-apply and IRQ-based RX-done poll, and
 working on pre-production LR1110 firmware. Radio wiring from wadamesh
 `[env:ThinkNode_M9_companion_radio_touch]` and `variants/thinknode_m9/`.
 
+## Attaky Mesh Deck 1.0 (`mesh-deck`)
+
+**Not yet tested on hardware with this firmware**, with any of its LoRa modules.
+
+| Spec | Mesh Deck 1.0 |
+| --- | --- |
+| **Build env** | `mesh-deck` (`espressif32@7.0.1`, `esp32-s3-devkitc-1`) |
+| **MCU** | ESP32-S3 N16R8, 16 MB flash, 8 MB octal PSRAM |
+| **Display** | 2.4″ ST7789, 240×320, SPI3 (SCK 11, MOSI 13, CS 45, DC 12), backlight on 14 |
+| **LoRa radio** | SX1262, own SPI (SCK 5, MISO 7, MOSI 6, NSS 8, DIO1 21, RST 9, BUSY 16), DIO2 RF switch, crystal (no TCXO) |
+| **GNSS** | UART (host RX 17, TX 18, 9600 baud) |
+| **Input** | FT6636 touch, optional keyboard module, front d-pad and shoulder buttons on AW9523 expanders, all on I²C SDA 2 / SCL 1; BOOT button on GPIO38 |
+| **Battery sensing** | MAX17048 fuel gauge (0x36) |
+| **microSD, sound, vibration** | Only with a LoRa Pager |
+
+The touch controller's reset is expander 0x59 P13, released before the panel
+starts. Console is UART0 through a USB-UART bridge; after flashing, power-cycle
+the board (`board_upload.after_reset = no_reset`). Radio wiring from wadamesh
+`[env:attaky_mesh_series_companion_radio_touch]`.
+
+### LoRa Pager and LoRa Pager 1W
+
+These replace the stock LoRa Junior module and run the same image.
+
+| Spec | LoRa Pager | LoRa Pager 1W |
+| --- | --- | --- |
+| **LoRa radio** | EByte E22-900M22S (SX1262), 22 dBm | EByte E22-900M30S (SX1262 and amplifier), 30 dBm |
+| **Radio wiring** | As above, plus a 1.8 V TCXO on DIO3 and RXEN on IO15 (high to receive); TXEN on DIO2 | Same |
+| **microSD** | On the radio's SPI bus, CS IO39 | Same |
+| **Buzzer** | Passive, IO40 | Same |
+| **Vibration motor** | Expander 0x59 P14, high = on | Same |
+
+At boot the firmware starts the radio with the Pager's TCXO voltage. If the
+TCXO runs, a Pager is fitted; if not, it is a Junior, and the Pager's pins are
+left alone. The two Pagers look the same to the firmware, so **LoRa module** in
+Settings says which it is. The 1W's amplifier is taken as +8 dB
+(`MESH_DECK_PAGER_1W_GAIN_DB`), an estimate that has not been measured.
+
+The card shares MISO with the radio. A card that does not release it stops the
+radio from answering, and a message at boot says to remove it.
+
+Pager wiring from camillia-mt's `src/hal/hw_mesh_deck.h`; the TCXO, RXEN, card,
+buzzer and motor agree with wadamesh
+`[env:attaky_mesh_series_v19_companion_radio_touch]`.
+
 ## Nicolai Electronics Tanmatsu (`tanmatsu`)
 
 | Spec | Tanmatsu |
@@ -119,5 +164,7 @@ the MeshCore radio follows wadamesh's `variants/tanmatsu/TanmatsuLoraRadio.*`.
   bring-up, and wadamesh's Wio Tracker L2 radio wiring.
 - ThinkNode M9 — camillia-mt's `src/hal/hw_m9.h` and wadamesh's `thinknode_m9`
   variant.
+- Mesh Deck and LoRa Pagers — camillia-mt's `src/hal/hw_mesh_deck.h` and
+  wadamesh's `attaky_mesh_series` variants.
 - Tanmatsu — camillia-mt's `src/hal/hw_tanmatsu.h` and `tanmatsu_*`, and
   wadamesh's `variants/tanmatsu`.

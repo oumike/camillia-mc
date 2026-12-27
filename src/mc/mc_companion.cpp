@@ -380,7 +380,7 @@ void Companion::sendSelfInfo() {
   MccSelfInfo s{};
   s.adv_type = ADV_TYPE_CHAT;
   s.tx_power = rp.tx_power;
-  s.max_tx_power = 22;
+  s.max_tx_power = mesh_->txStage().chip_max;
   s.pub_key = mesh_->identity().pub_key;
   s.lat = lat;
   s.lon = lon;
@@ -615,6 +615,7 @@ void Companion::handle(BaseSerialInterface* from, const uint8_t* f, size_t len) 
       McRadioParams p;
       mesh_->radioParams(p);
       p.tx_power = (int8_t)f[1];
+      if (p.tx_power > mesh_->txStage().chip_max) return replyErr(MCC_ERR_ILLEGAL_ARG);
       return mesh_->setRadio(p) ? replyOk() : replyErr(MCC_ERR_ILLEGAL_ARG);
     }
 

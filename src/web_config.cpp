@@ -21,6 +21,7 @@
 #include "config.h"
 #include "config_io.h"
 #include "config_store.h"
+#include "hal/mesh_deck_pager.h"
 #include "gps.h"
 #include "mc/mc_companion.h"
 #include "mc/mc_mesh.h"
@@ -458,10 +459,27 @@ static void appendConfigForm(String &out) {
         snprintf(buf, sizeof buf, "4/%d", cr);
         appendOption(out, val, buf, cr == rp.cr);
     }
-    snprintf(buf, sizeof buf, "%d", (int)rp.tx_power);
-    out += "</select></label><label>TX power (dBm)<input name=tx type=number min=-9 max=22 value=";
-    out += buf;
-    out += "></label></div></section>";
+    // Output power: the chip's setting plus any amplifier.
+    const McTxStage st = the_mesh.txStage();
+    out += "</select></label><label>TX power (dBm)<input name=tx type=number min=";
+    out += (int)kMcTxPowerMin + st.gain_db;
+    out += " max=";
+    out += (int)st.chip_max + st.gain_db;
+    out += " value=";
+    out += (int)rp.tx_power + st.gain_db;
+    out += "></label></div>";
+#if defined(DEVICE_MESH_DECK)
+    if (meshDeckPagerPresent()) {
+        out += "<label>LoRa module<select name=pager>";
+        appendOption(out, "0", "LoRa Pager", !the_mesh.pager1w());
+        appendOption(out, "1", "LoRa Pager 1W", the_mesh.pager1w());
+        out += "</select></label><p class=hint>Which Pager is fitted; the device cannot tell. The 1W "
+               "adds an amplifier, so the same radio setting then reads about 8 dB higher.</p>";
+        appendCheckbox(out, "pagerhp", "High power (Pager 1W)", the_mesh.pagerHighPower());
+        out += "<p class=hint>Off holds the 1W to the standard Pager's 22 dBm.</p>";
+    }
+#endif
+    out += "</section>";
 
     // Location
     sectionOpen(out, "location", "Location", nullptr);
@@ -593,6 +611,7 @@ static void appendConfigForm(String &out) {
 
 #if HAS_AUDIO_ALERTS
     // Sound
+    if (boardAudioPresent()) {
     sectionOpen(out, "sound", "Sound", nullptr);
     appendCheckbox(out, "amute", "Mute alerts", cfgAlertMuted(s_cfg.msgAlertSound));
     out += "<label>Alert sound<select name=asound>";
@@ -616,7 +635,20 @@ static void appendConfigForm(String &out) {
     }
     out += "</select></label>";
 #endif
+#if HAS_HAPTIC
+    out += "<label>Vibration<select name=vib>";
+    {
+        static const char *const kStyles[HAPTIC_CFG_COUNT] = {"Off", "Pulse", "Gentle", "Long", "Heartbeat"};
+        for (uint8_t i = 0; i < HAPTIC_CFG_COUNT; i++) {
+            char val[4];
+            snprintf(val, sizeof val, "%u", (unsigned)i);
+            appendOption(out, val, kStyles[i], i == cfgHapticStyle(s_cfg));
+        }
+    }
+    out += "</select></label>";
+#endif
     out += "</section>";
+    }
 #endif
 
     out += "<button type=submit>Save</button></form>";
@@ -914,8 +946,11 @@ static void handleSave() {
     rp.bw = kMcRadioBandwidths[bwIdx];
     rp.sf = (uint8_t)constrain(sf, 0L, 255L);
     rp.cr = (uint8_t)constrain(cr, 0L, 255L);
+    // The form was drawn with the current module's gain, so it is read with it too.
+    const McTxStage st = the_mesh.txStage();
+    tx = constrain(tx, -128L, 127L) - st.gain_db;
     rp.tx_power = (int8_t)constrain(tx, -128L, 127L);
-    if (!mcRadioValid(rp) || sf != rp.sf || cr != rp.cr || tx != rp.tx_power) {
+    if (!mcRadioValid(rp) || sf != rp.sf || cr != rp.cr || tx > st.chip_max) {
         sendPage("Radio settings out of range; nothing was saved.", true);
         return;
     }
@@ -1032,6 +1067,16 @@ static void handleSave() {
 
     // Apply.
     bool ok = the_mesh.setNodeName(trimmed.c_str());
+#if defined(DEVICE_MESH_DECK)
+    if (meshDeckPagerPresent()) {
+        const bool is1w = sServer.arg("pager") == "1";
+        const bool high = sServer.hasArg("pagerhp");
+        if (is1w != the_mesh.pager1w() || high != the_mesh.pagerHighPower()) {
+            ok = the_mesh.setPager(is1w, high) && ok;
+            rp.tx_power = mcTxChipDbm(the_mesh.txStage(), rp.tx_power);
+        }
+    }
+#endif
     McRadioParams cur;
     the_mesh.radioParams(cur);
     if (cur.freq != rp.freq || cur.bw != rp.bw || cur.sf != rp.sf || cur.cr != rp.cr
@@ -1070,7 +1115,15 @@ static void handleSave() {
     }
 
 #if HAS_AUDIO_ALERTS
-    {
+    if (boardAudioPresent()) {   // the form has these fields only then
+#if HAS_HAPTIC
+        long vib = cfgHapticStyle(s_cfg);
+        argInt("vib", vib);
+        if (vib >= 0 && vib < HAPTIC_CFG_COUNT && vib != cfgHapticStyle(s_cfg)) {
+            cfgSetHapticStyle(s_cfg, (uint8_t)vib);
+            uiDirty = true;
+        }
+#endif
         long style = cfgAlertStyle(s_cfg.msgAlertSound);
         argInt("asound", style);
         if (style < 0 || style >= MSG_ALERT_SOUND_OFF) style = cfgAlertStyle(s_cfg.msgAlertSound);

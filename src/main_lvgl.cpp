@@ -30,6 +30,7 @@
 #include "hal/tanmatsu_lora.h"
 #include "hal/tanmatsu_coproc.h"
 #endif
+#include "hal/mesh_deck_pager.h"   // boardAudioPresent(), boardHapticPresent()
 #include "i18n.h"   // TR(): UI translations (issue #99)
 #include "battery_util.h"
 #include "power_mgr.h"
@@ -40,6 +41,19 @@ LV_FONT_DECLARE(lv_font_montserrat_bold_12);
 #include "keyboard.h"
 #if defined(DEVICE_MESH_DECK)
 #include "aw9523.h"   // FT6636 reset sits on an expander, released at boot
+#endif
+#if HAS_HAPTIC
+// One vibration interface over the two boards' motors.
+#if defined(DEVICE_MESH_DECK)
+static bool meshDeckMotorWrite(bool on);                       // ui/05_sleep_lock.inc
+static void meshDeckHapticPlay(uint8_t style, uint8_t beats);
+static void meshDeckHapticService();
+static inline void hapticPlay(uint8_t style, uint8_t beats) { meshDeckHapticPlay(style, beats); }
+static inline void hapticService() { meshDeckHapticService(); }
+#else
+static inline void hapticPlay(uint8_t style, uint8_t beats) { tdisplayP4HapticPlay(style, beats); }
+static inline void hapticService() { tdisplayP4HapticService(); }
+#endif
 #endif
 #include "release_notes.h"   // generated from RELEASE_NOTES.md at build time
 #include "utf8_utils.h"
@@ -474,6 +488,12 @@ void setup() {
 #endif
     channelDrawerAttachTouch(touchIndev);
 
+#if defined(DEVICE_MESH_DECK)
+    // Which LoRa module is fitted decides whether a buzzer, motor and card slot
+    // exist, so it is settled before the splash plays a note. The expander keeps
+    // its outputs through a CPU reset: stop a motor a restart left running.
+    if (meshDeckProbePager()) (void)meshDeckMotorWrite(false);
+#endif
     loadUiConfig();
 #if defined(DEVICE_M9)
     // Mount the SD card before the splash, where camillia-mt's
@@ -540,6 +560,13 @@ void setup() {
     // buildUi() too) keeps leaving you where you were instead of bouncing you
     // home every time the nav bar is toggled.
     openHomeDashboard();
+#if defined(DEVICE_MESH_DECK)
+    if (!s_radioReady && meshDeckRadioBusBlocked()) {
+        openCfgActionMessageModal(TR("The radio does not answer: this microSD card blocks it. "
+                                     "Remove the card and restart."),
+                                  TR("Radio"));
+    }
+#endif
     s_lastActivityMs = millis();
     Serial.printf("[lvgl-poc] started (%dx%d)\n", displayDev().width(), displayDev().height());
     // Repeat of the boot-time report. The early copy runs before USB CDC has
@@ -598,6 +625,9 @@ static bool powerSaveShouldNap() {
         // the trade — holding the CPU through the idle gap too would disable
         // power saving outright for as long as anything stayed unread.
         && !kbBlinkBusy()
+#if defined(DEVICE_MESH_DECK)
+        && s_mdHapIdx >= s_mdHapCount     // the loop stops the motor
+#endif
         // The gesture that brings any of these boards back from a dark panel is
         // a two-second hold, and the loop has to be awake to time it. Only the
         // hold itself holds the CPU up; an idle dark panel naps as before.
@@ -726,6 +756,9 @@ static void powerHookShedLoads() {
 
 static void powerHookPrepareForOff() {
     displayDev().setBrightness(0);
+#if defined(DEVICE_MESH_DECK)
+    (void)meshDeckMotorWrite(false);
+#endif
 #if defined(DEVICE_TDISPLAY_P4)
     displayDev().sleep();
     storageUnmount();
@@ -773,7 +806,7 @@ void loop() {
 #if HAS_HAPTIC
     // First, ahead of every early return below: a Long buzz loops on the chip
     // until this stops it.
-    LOOP_PHASE("haptic", tdisplayP4HapticService());
+    LOOP_PHASE("haptic", hapticService());
 #endif
 
     // Sample loop-iteration rate once per second as a lightweight CPU-activity

@@ -198,7 +198,7 @@ void McMesh::applyRadio() {
   radio_driver.radioAcquire();
   radio_driver.setParams(prefs_.freq, prefs_.bw, prefs_.sf, prefs_.cr);
   radio_driver.radioRelease();
-  radio_driver.setTxPower(prefs_.tx_power);
+  radio_driver.setTxPower(mcTxChipDbm(txStage(), prefs_.tx_power));
   radio_driver.setRxBoostedGainMode(prefs_.opts.rx_boost);
 }
 
@@ -481,7 +481,7 @@ bool McMesh::setRadio(const McRadioParams& p) {
   prefs_.bw = p.bw;
   prefs_.sf = p.sf;
   prefs_.cr = p.cr;
-  prefs_.tx_power = p.tx_power;
+  prefs_.tx_power = mcTxChipDbm(txStage(), p.tx_power);
   // Client repeat is only allowed on stock's list of frequencies.
   if (prefs_.opts.client_repeat && !mcRepeatFreqAllowed((uint32_t)lroundf(p.freq * 1000.0f))) {
     prefs_.opts.client_repeat = false;
@@ -489,8 +489,43 @@ bool McMesh::setRadio(const McRadioParams& p) {
   bool saved = mcPrefsSave(prefs_);
   applyRadio();
   Serial.printf("MC: radio set %.3f MHz bw %.2f sf %u cr %u %d dBm\n", (double)p.freq,
-                (double)p.bw, (unsigned)p.sf, (unsigned)p.cr, (int)p.tx_power);
+                (double)p.bw, (unsigned)p.sf, (unsigned)p.cr, (int)prefs_.tx_power);
   post(McEvt::RadioStatus, 1);
+  return saved;
+}
+
+McTxStage McMesh::txStage() {
+#if defined(DEVICE_MESH_DECK)
+  Lock lock(mu_);
+  return mcTxStage(meshDeckPagerPresent() && prefs_.pager_1w, prefs_.pager_high_power,
+                   meshDeckPager1wGainDb());
+#else
+  return mcTxStage(false, true, 0);
+#endif
+}
+
+bool McMesh::pager1w() {
+  Lock lock(mu_);
+  return prefs_.pager_1w;
+}
+
+bool McMesh::pagerHighPower() {
+  Lock lock(mu_);
+  return prefs_.pager_high_power;
+}
+
+bool McMesh::setPager(bool is_1w, bool high_power) {
+  Lock lock(mu_);
+  if (!prefs_loaded_) return false;
+  prefs_.pager_1w = is_1w;
+  prefs_.pager_high_power = high_power;
+  const McTxStage st = txStage();
+  prefs_.tx_power = mcTxChipDbm(st, prefs_.tx_power);
+  const bool saved = mcPrefsSave(prefs_);
+  applyRadio();
+  Serial.printf("MC: pager %s, high power %s: chip %d dBm, output about %d dBm\n",
+                is_1w ? "1W" : "standard", high_power ? "on" : "off", (int)prefs_.tx_power,
+                (int)prefs_.tx_power + st.gain_db);
   return saved;
 }
 

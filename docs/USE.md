@@ -518,7 +518,9 @@ immediately.
 | **Bandwidth** | 7.8, 10.4, 15.6, 20.8, 31.25, 41.7, 62.5, 125, 250 or 500 kHz. | 62.5 |
 | **Spreading factor** | 5 to 12. | 8 |
 | **Coding rate** | 4/5 to 4/8. | 4/5 |
-| **TX power** | dBm, -9 to 22. Not part of the preset. | 22 |
+| **TX power** | dBm, -9 to 22. Not part of the preset. On a LoRa Pager 1W, -1 to 30. | 22 |
+| **LoRa module** | Mesh Deck with a LoRa Pager only. See [below](#mesh-deck-with-a-lora-pager). | LoRa Pager |
+| **High power** | LoRa Pager 1W only. | On |
 | **Send advert** | **(Z)ero-hop** or **(F)lood**. | |
 | **Channels** | The channel list (same as Channel Actions → Manage channels). | |
 
@@ -547,6 +549,27 @@ Presets:
 | USA: Sacramento (Community) | 909.875 | 62.5 | 9 | 4/5 |
 | USA: Pacific NW (Community) | 910.525 | 62.5 | 7 | 4/5 |
 | Brazil | 923.125 | 62.5 | 8 | 4/8 |
+
+#### Mesh Deck with a LoRa Pager
+
+The Mesh Deck finds a LoRa Pager by itself when it starts. The Pager adds a
+buzzer (the **Sound** settings), a vibration motor (**Sound → Vibration**: Off,
+Pulse, Gentle, Long or Heartbeat) and a microSD slot, used for maps and for
+exporting settings. Without a Pager those settings are hidden.
+
+**LoRa module** says which Pager is fitted, because the device cannot tell them
+apart. Set it to **LoRa Pager 1W** if you have the 1W. TX power is then shown as
+the power leaving the antenna socket: the radio's own setting plus about 8 dB
+from the amplifier. Changing this does not change what the radio is told, only
+the number shown. If you have a 1W and leave this on **LoRa Pager**, it
+transmits about 8 dB more than the screen says.
+
+**High power** off holds the 1W to 22 dBm, for longer battery life and less
+heat. A higher TX power is lowered to fit; turning it back on does not raise it
+again. Check what your region allows before using 30 dBm.
+
+The MeshCore phone app and exported settings carry the radio's own setting,
+without the 8 dB.
 
 ### Connections
 
@@ -825,6 +848,11 @@ The web config map needs internet access on the browser's side.
 
 **Firmware Update says to use Launcher, or that OTA needs the factory image.**
 See [Firmware Update](#firmware-update).
+
+**The Mesh Deck says a microSD card blocks the radio.**
+The LoRa Pager's card shares the radio's wiring, and some cards never let go of
+it. Turn the device off, take the card out and start again. Try another card;
+one that works elsewhere can still fail here.
 
 **Bluetooth won't turn on.**
 Turn Wi-Fi off and try again; both need memory.
