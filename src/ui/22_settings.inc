@@ -1801,8 +1801,9 @@ static void exportSettingsTo(const char *path) {
 
 static void onExportNamePicked(int idx) {
     char path[64];
-    if (idx == 0) snprintf(path, sizeof path, "%s", kSetExportPath);
-    else if (idx == 1 && s_setExportName[0]) snprintf(path, sizeof path, "%s/%s", kSetExportDir, s_setExportName);
+    // Row 0 is the private key checkbox, which never gets here.
+    if (idx == 1) snprintf(path, sizeof path, "%s", kSetExportPath);
+    else if (idx == 2 && s_setExportName[0]) snprintf(path, sizeof path, "%s/%s", kSetExportDir, s_setExportName);
     else return;
     exportSettingsTo(path);
 }
@@ -1828,13 +1829,14 @@ static void exportSettings() {
     }
     static const char *labels[4];
     int count = 0;
+    labels[count++] = TR("Export private key");
+    const int plainRow = count;
     labels[count++] = "mc-config.yaml";
     if (s_setExportName[0]) labels[count++] = s_setExportName;
-    const int keyRow = count;
-    labels[count++] = TR("Export private key");
     labels[count++] = TR("Cancel");
-    openPickMenu(TR("Save settings as"), labels, count, count == 4 ? "pdkc" : "pkc", onExportNamePicked, 0);
-    pickMenuSetCheckbox(keyRow, &s_setExportKey);
+    openPickMenu(TR("Save settings as"), labels, count, count == 4 ? "kpdc" : "kpc", onExportNamePicked,
+                 plainRow);   // so Enter saves; the key is only ever ticked on purpose
+    pickMenuSetCheckbox(0, &s_setExportKey);
 }
 
 // The settings being imported. A JSON backup also brings channels and

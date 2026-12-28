@@ -828,7 +828,7 @@ name, location, contacts, telemetry, companion, advanced, Wi-Fi, Global
 switch and display settings.
 
 To include your private key (to move your identity to another device), tick
-**Export private key** (K) in the same popup before choosing the name. It is off
+**Export private key** (K) at the top of the same popup before choosing the name. It is off
 every time. The device then warns that the file **holds your
 private key: keep the card safe.** Without it, the file holds no key.
 
