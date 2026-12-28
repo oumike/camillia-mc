@@ -183,6 +183,12 @@ The Wio Tracker L2 has no keyboard, so everything is done by touch.
   the screen off, or, when it is dark, to show the lock screen. Hold it to wake
   the screen or unlock it.
 
+### On the CrowPanel 3.5"
+
+Like the Wio Tracker L2, it is used entirely by touch, with the same on-screen
+keyboard and buttons. It has no wake button: tap the screen to wake or unlock
+it. There is no battery reading and no sound.
+
 ### Screen timeout and the lock screen
 
 After the screen timeout (**Settings → Display → Screen timeout**, default 30 s) the

@@ -934,6 +934,10 @@ static SerialCmdInput s_serialCmdUart = {};
 // reach the S3's own USB serial instead, which is where the web flasher then
 // talks. The CLI listens on both. Not on the 5": its native USB pins are the
 // radio's.
+#if defined(DEVICE_CROWPANEL_35) && ARDUINO_USB_MODE && !ARDUINO_USB_CDC_ON_BOOT
+#define CLI_ON_NATIVE_USB 1
+static SerialCmdInput s_serialCmdUsb = {};
+#endif
 // Where CLI replies go: the console the current command line came in on.
 static Stream *s_cliOut = &Serial;
 

@@ -2961,6 +2961,15 @@ static void buildCfgRows() {
     const bool lightUi = (s_cfg.uiMode == UI_MODE_LIGHT);
     const lv_color_t valueColor = lightUi ? lv_color_hex(0x35567E) : lv_color_hex(0xA7C7FF);
 
+#if defined(DEVICE_CROWPANEL)
+    // camillia-mt's sizes: 24 px is under 4 mm on these panels, too small to tap.
+    const lv_font_t *font = &lv_font_montserrat_16;
+    const int rowH = 47;
+#else
+    const lv_font_t *font = &lv_font_montserrat_12;
+    const int rowH = 24;
+#endif
+
     lv_obj_set_flex_flow(s_cfgActionList, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(s_cfgActionList, 3, 0);
 
@@ -2970,7 +2979,7 @@ static void buildCfgRows() {
         lv_obj_t *row = lv_btn_create(s_cfgActionList);
         s_setRowObj[i] = row;
         lv_obj_set_width(row, lv_pct(100));
-        lv_obj_set_height(row, 24);
+        lv_obj_set_height(row, rowH);
         lv_obj_set_style_radius(row, 4, 0);
         lv_obj_set_style_pad_left(row, 6, 0);
         lv_obj_set_style_pad_right(row, 6, 0);
@@ -2979,7 +2988,7 @@ static void buildCfgRows() {
         lv_obj_add_event_cb(row, onSetRowPressed, LV_EVENT_CLICKED, (void *)(intptr_t)i);
 
         lv_obj_t *label = lv_label_create(row);
-        lv_obj_set_style_text_font(label, &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, textColor, 0);
         lv_label_set_text(label, TR(kSetRows[i].label));
         lv_obj_align(label, LV_ALIGN_LEFT_MID, 0, 0);
@@ -2987,7 +2996,7 @@ static void buildCfgRows() {
         lv_obj_t *value = lv_label_create(row);
         s_setRowValue[i] = value;
         lv_obj_set_width(value, lv_pct(55));
-        lv_obj_set_style_text_font(value, &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(value, font, 0);
         lv_obj_set_style_text_color(value, valueColor, 0);
         lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);
         lv_label_set_long_mode(value, LV_LABEL_LONG_DOT);

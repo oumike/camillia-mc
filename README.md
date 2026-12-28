@@ -16,6 +16,7 @@ two means reflashing.
 - Seeed Wio Tracker L2
 - Elecrow ThinkNode M9
 - Attaky Mesh Deck 1.0, with the stock LoRa module, the LoRa Pager or the LoRa Pager 1W
+- Elecrow CrowPanel Advance 3.5" with the SX1262 module
 - Nicolai Electronics Tanmatsu
 
 ## Using it

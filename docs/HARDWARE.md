@@ -133,6 +133,23 @@ Pager wiring from camillia-mt's `src/hal/hw_mesh_deck.h`; the TCXO, RXEN, card,
 buzzer and motor agree with wadamesh
 `[env:attaky_mesh_series_v19_companion_radio_touch]`.
 
+## Elecrow CrowPanel Advance 3.5″ (`crowpanel-35`)
+
+| Spec | CrowPanel Advance 3.5″ |
+| --- | --- |
+| **Build env** | `crowpanel-35` (`espressif32@7.0.1`, `esp32-s3-devkitc-1`) |
+| **MCU** | ESP32-S3, 16 MB flash, 8 MB octal PSRAM |
+| **Display** | 3.5″ ILI9488, 480×320 landscape, SPI3 (SCK 42, MOSI 39, CS 40, DC 41), backlight on 38 |
+| **LoRa radio** | SX1262 module in the expansion slot, SPI (SCK 10, MISO 9, MOSI 3, NSS 0, DIO1 1, RST 2, BUSY 46), DIO2 RF switch, 3.3 V TCXO; GPIO45 low routes the slot to LoRa |
+| **GNSS** | Optional module on the UART1 connector (RX 18, TX 17, 9600 baud) |
+| **Input** | GT911 touch (0x5D, SDA 15 / SCL 16, INT 47, RST 48); no keyboard |
+| **Audio** | Not used |
+| **Battery sensing** | None |
+| **microSD** | Software SPI (SCK 5, MISO 4, MOSI 6, CS 7); internal LittleFS without a card. The choice is made at boot |
+
+Not tested on hardware with this firmware yet. Pins:
+[`src/hal/hw_crowpanel_35.h`](../src/hal/hw_crowpanel_35.h).
+
 ## Nicolai Electronics Tanmatsu (`tanmatsu`)
 
 | Spec | Tanmatsu |
@@ -166,5 +183,7 @@ the MeshCore radio follows wadamesh's `variants/tanmatsu/TanmatsuLoraRadio.*`.
   variant.
 - Mesh Deck and LoRa Pagers — camillia-mt's `src/hal/hw_mesh_deck.h` and
   wadamesh's `attaky_mesh_series` variants.
+- CrowPanel 3.5″ — camillia-mt's `src/hal/hw_crowpanel_35.h` and wadamesh's
+  `crowpanel_35` variant.
 - Tanmatsu — camillia-mt's `src/hal/hw_tanmatsu.h` and `tanmatsu_*`, and
   wadamesh's `variants/tanmatsu`.

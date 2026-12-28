@@ -178,6 +178,9 @@ void setup() {
     Serial.setTxTimeoutMs(0);
 #endif
     Serial.begin(115200);
+#if CLI_ON_NATIVE_USB
+    USBSerial.begin();
+#endif
     delay(120);
     // First thing out of the door, before any peripheral is touched. If this
     // line is missing while the panel shows something, the hang is below the
