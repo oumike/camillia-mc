@@ -493,7 +493,10 @@ static void appendConfigForm(String &out) {
     if (hasPos) { snprintf(buf, sizeof buf, "%.6f", o.manual_lat / 1e6); out += buf; }
     out += "\"></label><label>Manual longitude<input name=mlon type=number step=any min=-180 max=180 value=\"";
     if (hasPos) { snprintf(buf, sizeof buf, "%.6f", o.manual_lon / 1e6); out += buf; }
-    out += "\"></label></div><p class=hint>Used when GPS has no fix. Leave both empty for none.</p></section>";
+    out += "\"></label></div><p class=hint>Used when GPS has no fix. Leave both empty for none.</p>"
+           "<button type=button class=btn-2 id=pick-go aria-expanded=false aria-controls=pick-box>Pick on map</button>"
+           "<div class=map-wrap id=pick-box hidden><div class=map-canvas id=pick-map></div>"
+           "<p class=note id=pick-note></p></div></section>";
 
     // Contacts
     sectionOpen(out, "contacts", "Contacts", nullptr);

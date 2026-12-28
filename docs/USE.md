@@ -785,7 +785,7 @@ the battery level and the GPS state.
 
 | Page | What it has |
 | --- | --- |
-| **Config** | The same settings as on the device, in sections: **Radio & identity**, **Location** (including manual latitude and longitude), **Contacts**, **Telemetry**, **Companion**, **MeshCore advanced**, **Wi-Fi** (with the **Global channel** switch), and **Display** with a theme picker. Press **Save** to apply. The Wi-Fi password field stays empty; leave it empty to keep the saved password. |
+| **Config** | The same settings as on the device, in sections: **Radio & identity**, **Location** (including manual latitude and longitude, typed or chosen with **Pick on map**), **Contacts**, **Telemetry**, **Companion**, **MeshCore advanced**, **Wi-Fi** (with the **Global channel** switch), and **Display** with a theme picker. Press **Save** to apply. The Wi-Fi password field stays empty; leave it empty to keep the saved password. |
 | **Live** | Updates every 2 seconds: stats, charts of channel utilization, SNR and RSSI, and **Recently heard**. |
 | **Chat** | Pick a channel or conversation, read it and send messages. Your messages show the same delivery marks and **↻N** repeats. |
 | **Nodes** | Your contacts and heard nodes on a map and in a list, with search and filters (Chat, Repeater, Room, Sensor, Other, Favourites, With location, Heard, not added). The map needs internet access in the browser. |
@@ -911,7 +911,7 @@ wait a minute and reload.
 
 **The map is blank.**
 The device map needs a Wi-Fi network connection or cached tiles on the SD card.
-The web config map needs internet access on the browser's side.
+The web config maps need internet access on the browser's side.
 
 **Firmware Update says to use Launcher, or that OTA needs the factory image.**
 See [Firmware Update](#firmware-update).

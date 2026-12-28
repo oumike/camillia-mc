@@ -164,7 +164,7 @@ summary{font-weight:600;cursor:pointer;padding:.5em 0}
 
 /* Nodes and map */
 .map-wrap,.live-wrap{margin-top:.6em;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:.6em}
-.map-canvas{display:block;width:100%;height:340px;border-radius:8px;overflow:hidden;background:#08141f}
+.map-canvas{display:block;width:100%;height:340px;border-radius:8px;overflow:hidden;isolation:isolate;background:#08141f}
 .map-controls{display:flex;gap:.45em;flex-wrap:wrap;margin:.15em 0 .45em}
 /* Nodes tab: the dropdown's filters, then the search's matches. */
 .node-filters{display:flex;flex-wrap:wrap;gap:0 1.4em;margin:.2em 0}
@@ -393,7 +393,7 @@ var t=(el.type||'').toLowerCase();
 if(t==='checkbox'||t==='radio')el.checked=el._wcBase==='1';
 else if(el.tagName==='SELECT')el.selectedIndex=+el._wcBase;
 else el.value=el._wcBase;});
-themeSelect(byId('theme-in').value,false);recount();});
+themeSelect(byId('theme-in').value,false);recount();pickSync();});
 }
 W.addEventListener('beforeunload',function(e){if(count>0){e.preventDefault();e.returnValue='';}});
 
@@ -527,7 +527,7 @@ api('/api/send',{k:chat.k,t:v}).then(function(){t.value='';chatCount();st.textCo
 }
 
 /* Nodes */
-var nodes={d:null,map:null,layer:null,mapTried:false};
+var nodes={d:null,map:null,layer:null};
 function nodesRender(){
 var j=nodes.d;if(!j)return;var q=(byId('nf-q').value||'').trim().toLowerCase();
 var want={};all('.nf-type').forEach(function(c){want[c.value]=c.checked;});
@@ -561,15 +561,67 @@ if(s&&(s.lat||s.lon)){var me=[s.lat/1e6,s.lon/1e6];pts.push(me);
 L.circleMarker(me,{radius:7,color:'#4ad16b',weight:3,fillOpacity:.9}).bindTooltip('This node').addTo(nodes.layer);}
 if(pts.length&&!nodes.fitted){nodes.map.fitBounds(pts,{maxZoom:13,padding:[20,20]});nodes.fitted=true;}
 }
-function mapInit(){
-if(nodes.mapTried)return;nodes.mapTried=true;var note=byId('map-note');
+/* Leaflet, fetched by the browser the first time a map is wanted. A failed load
+   is forgotten, so opening the map again tries again. */
+var leaf=null;
+function leafLoad(){
+if(leaf)return leaf;
+return leaf=new Promise(function(ok,no){
 var css=el('link');css.rel='stylesheet';css.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';D.head.appendChild(css);
 var s=el('script');s.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-s.onload=function(){var L=W.L;nodes.map=L.map('node-map',{zoomControl:true}).setView([20,0],2);
+s.onload=function(){ok(W.L);};s.onerror=function(){leaf=null;css.remove();s.remove();no();};D.head.appendChild(s);});
+}
+function leafMap(id){
+var L=W.L,m=L.map(id,{zoomControl:true}).setView([20,0],2);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,
-attribution:'&copy; OpenStreetMap contributors'}).addTo(nodes.map);note.hidden=true;nodesRender();};
-s.onerror=function(){note.hidden=false;note.textContent='The map needs internet access; it could not load.';};
-D.head.appendChild(s);
+attribution:'&copy; OpenStreetMap contributors'}).addTo(m);return m;
+}
+function leafFail(note){note.hidden=false;note.textContent='The map needs internet access; it could not load.';}
+function mapInit(){
+if(nodes.map)return;var note=byId('map-note');
+leafLoad().then(function(){if(nodes.map)return;nodes.map=leafMap('node-map');note.hidden=true;nodesRender();},
+function(){leafFail(note);});
+}
+
+/* Manual position picker: a tap or a dragged pin fills the two fields, and
+   typing in them moves the pin. Nothing is stored until Save. */
+var pick={map:null,pin:null};
+function pickField(n){return D.querySelector('#cfg-form input[name='+n+']');}
+function pickRead(){
+var a=pickField('mlat').value.trim(),o=pickField('mlon').value.trim();if(!a||!o)return null;
+a=+a;o=+o;return a>=-90&&a<=90&&o>=-180&&o<=180?[a,o]:null;
+}
+function pickSet(ll){
+ll=ll.wrap();var a=pickField('mlat'),o=pickField('mlon');
+a.value=ll.lat.toFixed(6);o.value=ll.lng.toFixed(6);
+pickSync();a.dispatchEvent(new Event('input',{bubbles:true}));
+}
+function pickSync(){
+if(!pick.map)return;var p=pickRead();
+if(!p){if(pick.pin){pick.pin.remove();pick.pin=null;}return;}
+if(pick.pin){pick.pin.setLatLng(p);return;}
+pick.pin=W.L.marker(p,{draggable:true}).addTo(pick.map);
+pick.pin.on('dragend',function(){pickSet(pick.pin.getLatLng());});
+}
+function pickOpen(){
+var note=byId('pick-note');note.hidden=false;note.textContent='Loading the map…';
+leafLoad().then(function(){
+note.textContent='Tap the map or drag the pin, then Save.';
+if(!pick.map){pick.map=leafMap('pick-map');pick.map.on('click',function(e){pickSet(e.latlng);});}
+pick.map.invalidateSize();pickSync();
+var p=pickRead();if(p){pick.map.setView(p,13);return;}
+/* Nothing entered yet: start where the device last knew it was. */
+api('/api/nodes').then(function(j){var s=j.self;
+if(s&&(s.lat||s.lon)&&!pickRead())pick.map.setView([s.lat/1e6,s.lon/1e6],13);}).catch(function(){});
+},function(){leafFail(note);});
+}
+function pickInit(){
+var b=byId('pick-go'),box=byId('pick-box');if(!b)return;
+b.addEventListener('click',function(){box.hidden=!box.hidden;
+b.setAttribute('aria-expanded',String(!box.hidden));b.textContent=box.hidden?'Pick on map':'Hide map';
+if(!box.hidden)pickOpen();});
+['mlat','mlon'].forEach(function(n){pickField(n).addEventListener('change',function(){
+pickSync();var p=pickRead();if(p&&pick.map)pick.map.panTo(p);});});
 }
 function nodesLoad(){api('/api/nodes').then(function(j){nodes.d=j;nodesRender();}).catch(function(){});}
 pages.map={show:function(){nodesLoad();mapInit();if(nodes.map)setTimeout(function(){nodes.map.invalidateSize();},50);}};
@@ -605,7 +657,7 @@ api('/api/reboot',{go:1}).then(function(){byId('reboot-status').textContent='Res
 
 D.addEventListener('DOMContentLoaded',function(){
 var c=byId('scrim');if(c)c.addEventListener('click',W.appCloseSheets);
-buildSectionNav();buildThemes();chatInit();nodesInit();utilsInit();
+buildSectionNav();buildThemes();chatInit();nodesInit();pickInit();utilsInit();
 trackForm(byId('cfg-form'));
 restoreLocation();spy();
 });
