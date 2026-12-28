@@ -40,6 +40,19 @@ static constexpr uint8_t kMcCrMax = 8;
 static constexpr int8_t kMcTxPowerMin = -9;
 static constexpr int8_t kMcTxPowerMax = 22;   // SX1262 on the T-Deck Plus
 
+// What follows the radio chip on the way to the antenna. Every power stored,
+// exported or sent to the phone app is the chip's own setting, as in stock
+// MeshCore; the device screen and the web config show it plus gain_db.
+struct McTxStage {
+  int8_t gain_db;    // dB an external amplifier adds
+  int8_t chip_max;   // the most the chip may be set to
+};
+// No amplifier: 0 dB and the full range. With one, high_power off holds the
+// output to what the bare chip reaches (kMcTxPowerMax dBm).
+McTxStage mcTxStage(bool amplifier, bool high_power, int8_t gain_db);
+// The chip setting under the stage's limit.
+int8_t mcTxChipDbm(const McTxStage& st, int8_t chip_dbm);
+
 // Index into kMcRadioBandwidths of a bandwidth the radio takes, or -1.
 int mcRadioBwIndex(float bw);
 // Every field in range and the bandwidth one the radio has.

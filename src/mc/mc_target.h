@@ -159,6 +159,15 @@ class McBoard : public ESP32Board {
 };
 #endif
 
+#if defined(DEVICE_MESH_DECK)
+// The LoRa Pager expansion; documented in hal/mesh_deck_pager.h.
+bool meshDeckProbePager();
+bool meshDeckPagerPresent();
+bool meshDeckRadioBusBlocked();
+// dB the Pager 1W's amplifier adds after the radio chip.
+int8_t meshDeckPager1wGainDb();
+#endif
+
 extern McBoard board;
 extern RADIO_CLASS radio;
 extern WRAPPER_CLASS radio_driver;

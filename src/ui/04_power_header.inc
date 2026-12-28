@@ -229,8 +229,7 @@ static uint8_t s_mdBtnPrev = 0xFF;   // active-low; all released
 static char    s_mdPendingKey = KEY_NONE;   // D-pad press awaiting the key pump
 
 // Pulls the FT6636 out of reset. Its RST line is expander 0x59 P13, held low at
-// power-up, so the controller is mute until this runs — which has to be before
-// LovyanGFX probes the touch bus in lcd.init().
+// power-up, so the controller is mute until this runs.
 //
 // Sequence and timings follow the wadamesh port (GPL-3.0-or-later, as here):
 // put P13 in GPIO mode, make it an output, drive it low, then release. The
@@ -289,6 +288,30 @@ static void meshDeckI2cBusRecover() {
     }
 }
 
+// Reads the button expander, and resets the I2C controller if it is stuck.
+//
+// A stuck controller never raises an interrupt, so the IDF driver waits out its
+// ~1 s watchdog on every transfer whatever timeout it was given, and with the
+// buttons, keyboard, touch and fuel gauge all on this bus loop() takes seconds
+// a pass and never recovers by itself. The wait is what tells it from a chip
+// that merely did not answer, which fails in well under a millisecond.
+static bool meshDeckReadButtons(uint8_t &p0) {
+    constexpr uint32_t kStuckMs = 500;
+    uint32_t start = millis();
+    if (s_mdButtons.readPort(0, p0)) return true;
+    if ((uint32_t)(millis() - start) < kStuckMs) return false;
+
+    const int scl = digitalRead(I2C_SCL), sda = digitalRead(I2C_SDA);
+    Wire.end();   // resets the I2C peripheral
+    meshDeckI2cBusRecover();
+    Wire.begin(I2C_SDA, I2C_SCL, 100000UL);
+    Wire.setClock(400000UL);
+    const bool ok = s_mdButtons.readPort(0, p0);
+    Serial.printf("[meshdeck] I2C stuck (scl=%d sda=%d), controller reset: %s\n", scl, sda,
+                  ok ? "recovered" : "STILL STUCK");
+    return ok;
+}
+
 static void meshDeckReleaseTouchReset() {
     Aw9523 &exp = s_mdButtons;
     if (!exp.begin(TOUCH_RST_EXPANDER, Wire)) {
@@ -309,9 +332,8 @@ static void meshDeckReleaseTouchReset() {
     exp.writeReg(Aw9523::REG_OUTPUT1, (uint8_t)(out | kP13));    // release
     delay(300);                                                  // controller boot
 
-    // Report whether the controller actually came up. LovyanGFX disables touch
-    // silently when its probe inside lcd.init() finds nothing, so without this
-    // a dead panel and a mis-wired one look identical from the outside.
+    // Report whether the controller actually came up: without this a dead panel
+    // and a mis-wired one look identical from the outside.
     Wire.beginTransmission((uint8_t)TOUCH_ADDR);
     const bool acked = (Wire.endTransmission() == 0);
     Serial.printf("[meshdeck] FT6636 out of reset, 0x%02X %s\n",

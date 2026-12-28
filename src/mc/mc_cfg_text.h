@@ -39,6 +39,11 @@ enum McCfgField : uint32_t {
   MC_CFG_ALERT_MUTE = 1u << 20,
   MC_CFG_VOLUME = 1u << 21,
   MC_CFG_TEXT_SIZE = 1u << 22,
+  MC_CFG_PAGER = 1u << 23,       // which LoRa Pager a Mesh Deck carries
+  MC_CFG_PAGER_HP = 1u << 24,    // Pager 1W: full output
+  MC_CFG_VIBRATION = 1u << 25,
+  MC_CFG_GLOBAL = 1u << 26,      // the internet-only Global channel
+  MC_CFG_CHAT_STYLE = 1u << 27,
 };
 
 // alert_sound values, matching config.h's MSG_ALERT_SOUND_* styles.
@@ -89,6 +94,11 @@ struct McCfgSnapshot {
   bool alert_muted;
   uint8_t volume_pct;    // 0..100
   uint8_t text_size;     // 0=Small, 1=Medium, 2=Large, 3=X-Large
+  bool pager_1w;
+  bool pager_high_power;
+  bool global_on;
+  uint8_t chat_style;    // config.h's CHAT_STYLE_*
+  uint8_t vibration;     // config_io.h's HAPTIC_CFG_* styles, 0=off
   McMeshOpts opts;
   uint32_t opts_has;   // McOptField bits
 };

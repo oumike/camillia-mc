@@ -333,7 +333,12 @@ public:
             cfg.freq            = 400000;
 #endif
             _touch.config(cfg);
+#if !defined(DEVICE_MESH_DECK)
+            // Not on the Mesh Deck: this driver works port 0's registers behind
+            // Wire's back, and Wire carries the buttons, keyboard and fuel gauge
+            // there. meshDeckReadTouch() reads the controller through Wire.
             _panel.setTouch(&_touch);
+#endif
         }
 #endif
         setPanel(&_panel);

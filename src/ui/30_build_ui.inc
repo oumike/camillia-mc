@@ -530,11 +530,9 @@ static void buildUi() {
     lv_obj_add_flag(s_chatChanAlert, LV_OBJ_FLAG_HIDDEN);
     }
 
-    // The Global tab (slot CHAN_GLOBAL) first when shown, then the mesh slots.
-    // A change to that setting rebuilds the UI (applyGlobalEnabledChange()).
-    const int channelSlotCount = MESH_CHANNELS + (globalTabShown() ? 1 : 0);
-    for (int slot = 0; slot < channelSlotCount; slot++) {
-        const int i = slot;
+    // The Global tab (slot CHAN_GLOBAL) first, then the mesh slots.
+    for (int pos = GLOBAL_CHANNEL_ENABLED ? -1 : 0; pos < MESH_CHANNELS; pos++) {
+        const int i = (pos < 0) ? CHAN_GLOBAL : pos;
         lv_obj_t *btn = lv_btn_create(s_channelList ? s_channelList : screen);
         s_channelBtns[i] = btn;
         lv_obj_set_width(btn, lv_pct(100));

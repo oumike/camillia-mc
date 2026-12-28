@@ -261,7 +261,7 @@ static void chatAttachPress(lv_obj_t *obj, int msgIdx) {
 // ── Message styles ───────────────────────────────────────────────────────────
 // Bubbles and Outline: right-aligned accent bubble for our own messages,
 // left-aligned sender-coloured bubble for everyone else's.
-static lv_obj_t *chatMakeBubble(lv_obj_t *list, const McMsg &m, int msgIdx,
+static lv_obj_t *chatMakeBubble(lv_obj_t *list, const ChatMsg &m, int msgIdx,
                                 const char *clock, bool isSelected) {
     const bool isMe = m.outgoing;
     lv_obj_t *rowW = lv_obj_create(list);
@@ -358,7 +358,7 @@ static lv_obj_t *chatMakeBubble(lv_obj_t *list, const McMsg &m, int msgIdx,
     lv_obj_set_style_text_color(bl, bodyColor, 0);
     lv_label_set_long_mode(bl, LV_LABEL_LONG_CLIP);
     lv_obj_set_width(bl, LV_SIZE_CONTENT);
-    setLabelTextEmojiSafe(bl, m.text);
+    setLabelTextEmojiSafe(bl, m.body());
     chatFitBubbleLabel(bl, bubbleFont, bubbleMaxW);
 
     if (isSelected) {
@@ -374,7 +374,7 @@ static lv_obj_t *chatMakeBubble(lv_obj_t *list, const McMsg &m, int msgIdx,
 
 // IRC: the time in a column of its own, then "Name: text" as one span group so
 // a wrap lines up under the text rather than back at the edge.
-static lv_obj_t *chatMakeIrcRow(lv_obj_t *list, const lv_font_t *font, const McMsg &m,
+static lv_obj_t *chatMakeIrcRow(lv_obj_t *list, const lv_font_t *font, const ChatMsg &m,
                                 int msgIdx, const char *timeText, bool isSelected) {
     const bool isMe = m.outgoing;
     const bool lightUi = (s_cfg.uiMode == UI_MODE_LIGHT);
@@ -450,7 +450,7 @@ static lv_obj_t *chatMakeIrcRow(lv_obj_t *list, const lv_font_t *font, const McM
     }
     {
         char text[400];
-        renderEmojiSafeText(m.text, text, sizeof(text));
+        renderEmojiSafeText(m.body(), text, sizeof(text));
         lv_span_t *sp = lv_spangroup_add_span(sg);
         lv_style_set_text_color(lv_span_get_style(sp), bodyColor);
         lv_spangroup_set_span_text(sg, sp, text);
@@ -474,7 +474,7 @@ static lv_obj_t *chatMakeIrcRow(lv_obj_t *list, const lv_font_t *font, const McM
 // Classic: one wrapping line per message, "HH:MM [Name] text" for received and
 // "HH:MM <me> text" for our own, tinted by sender, with the ACK marker in a
 // smaller face after the clock.
-static lv_obj_t *chatMakeClassicRow(lv_obj_t *list, const lv_font_t *font, const McMsg &m,
+static lv_obj_t *chatMakeClassicRow(lv_obj_t *list, const lv_font_t *font, const ChatMsg &m,
                                     int msgIdx, const char *clock, bool isSelected) {
     const bool isMe = m.outgoing;
     char markBuf[24];
@@ -490,7 +490,7 @@ static lv_obj_t *chatMakeClassicRow(lv_obj_t *list, const lv_font_t *font, const
     char name[64];
     renderEmojiSafeText(isMe ? "me" : m.sender, name, sizeof(name));
     char body[400];
-    renderEmojiSafeText(m.text, body, sizeof(body));
+    renderEmojiSafeText(m.body(), body, sizeof(body));
     char tail[512];
     if (isMe) snprintf(tail, sizeof(tail), "<%s> %s", name, body);
     else if (name[0]) snprintf(tail, sizeof(tail), "[%s] %s", name, body);
@@ -557,8 +557,8 @@ static uint32_t chatThreadRevision(const McThreadKey &key, int count) {
     uint32_t h = 2166136261u;
     auto mix = [&](uint32_t v) { h = (h ^ v) * 16777619u; };
     mix((uint32_t)count);
-    McMsg last;
-    if (count > 0 && the_mesh.msgAt(key, count - 1, last)) {
+    ChatMsg last;
+    if (count > 0 && chatMsgAt(key, count - 1, last)) {
         mix(last.seq);
         mix((uint32_t)last.ack);
         mix((uint32_t)last.rpt_n);
@@ -665,8 +665,8 @@ static ChatRenderOut chatRenderThread(lv_obj_t *list, const McThreadKey &key, in
 
     uint32_t lastDateBucket = 0;
     for (int n = startN; n < endN; n++) {
-        McMsg m;
-        if (!the_mesh.msgAt(key, n, m)) break;
+        ChatMsg m;
+        if (!chatMsgAt(key, n, m)) break;
 
         const uint32_t bucket = chatDateBucket(m.ts);
         if (bucket != 0 && bucket != lastDateBucket) {
@@ -707,7 +707,7 @@ static void refreshChatView(bool force) {
 
     const bool haveChannel = isChatTab(s_activeChannel);
     const McThreadKey key = McMesh::channelKey((uint8_t)(haveChannel ? s_activeChannel : 0));
-    const int count = haveChannel ? the_mesh.msgCount(key) : 0;
+    const int count = haveChannel ? chatMsgCount(key) : 0;
     const uint32_t threadRev = chatThreadRevision(key, count);
     const uint32_t contextSig = chatRenderContextSignature();
 
@@ -745,8 +745,10 @@ static void refreshChatView(bool force) {
         lv_obj_t *empty = lv_label_create(s_chatList);
         lv_obj_set_style_text_font(empty, scaledChatFont(kChannelChatFont), 0);
         lv_obj_set_style_text_color(empty, lv_color_hex(0xD9E8FF), 0);
-        lv_label_set_text(empty, haveChannel ? TR("No messages yet")
-                                             : TR("No channels. Press A to add one."));
+        lv_label_set_text(empty, isGlobalTab(s_activeChannel) && !gcConnected()
+                                     ? TR("Offline: Global needs internet")
+                                 : haveChannel ? TR("No messages yet")
+                                               : TR("No channels. Press A to add one."));
     } else {
         const bool cursorFocused = s_pagerChatCursorMode && s_pagerChatCursorDisplayIndex >= 0;
         const int focusMsg = cursorFocused ? s_pagerChatCursorDisplayIndex : -1;
@@ -759,8 +761,8 @@ static void refreshChatView(bool force) {
             int prevStart = 0, prevEnd = 0;
             bool prevMore = false;
             chatWindowRange(count, s_chatRenderWindowMsgs, -1, &prevStart, &prevEnd, &prevMore);
-            McMsg top;
-            if (the_mesh.msgAt(key, prevStart, top)) {
+            ChatMsg top;
+            if (chatMsgAt(key, prevStart, top)) {
                 anchorSeq = top.seq;
                 s_chatWindowAnchorActive = true;
             }
@@ -845,9 +847,9 @@ static bool openRepeatersModal(const McMsg &m) {
 
 // The selected channel message, when it is one of ours: its repeaters.
 static bool openSelectedRepeatersModal() {
-    if (!isChatTab(s_activeChannel) || s_pagerChatCursorDisplayIndex < 0) return false;
-    McMsg m;
-    if (!the_mesh.msgAt(McMesh::channelKey((uint8_t)s_activeChannel),
+    if (!isMeshChannel(s_activeChannel) || s_pagerChatCursorDisplayIndex < 0) return false;
+    ChatMsg m;
+    if (!chatMsgAt(McMesh::channelKey((uint8_t)s_activeChannel),
                         s_pagerChatCursorDisplayIndex, m)) {
         return false;
     }

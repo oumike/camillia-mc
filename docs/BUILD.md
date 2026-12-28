@@ -3,8 +3,8 @@
 Camillia for Meshcore builds with [PlatformIO](https://platformio.org/). Every
 shipping board is listed, one env per line, in [`RELEASE_ENVS`](../RELEASE_ENVS);
 today that is `tdeck` (LilyGo T-Deck Plus), `m9` (Elecrow ThinkNode M9),
-`wio-tracker-l2` (Seeed Wio Tracker L2) and `tanmatsu` (Nicolai Electronics
-Tanmatsu). See [HARDWARE.md](HARDWARE.md) for the
+`wio-tracker-l2` (Seeed Wio Tracker L2), `mesh-deck` (Attaky Mesh Deck 1.0, with
+or without the LoRa Pager) and `tanmatsu` (Nicolai Electronics Tanmatsu). See [HARDWARE.md](HARDWARE.md) for the
 boards themselves.
 
 ## Install PlatformIO
@@ -194,6 +194,15 @@ scripts/build-upload-monitor.sh --wio --just-build
   `CustomLR1110Wrapper`; `tools/patch_radiolib_lr11x0.py` patches RadioLib
   7.8.1 at build time and fails the build if RadioLib drifts.
 - Console is a USB-UART bridge (`ARDUINO_USB_CDC_ON_BOOT=0`).
+
+### Attaky Mesh Deck 1.0 (`mesh-deck`)
+
+- One image covers the stock LoRa Junior module, the LoRa Pager and the LoRa
+  Pager 1W. The Pager is found at boot; the 1W is a setting.
+- Console is UART0 through the board's USB-UART bridge
+  (`ARDUINO_USB_CDC_ON_BOOT=0`, `ARDUINO_USB_MODE=0`).
+- esptool leaves the board halted after upload (`no_reset`): power-cycle it to
+  boot, as with camillia-mt.
 
 ### Nicolai Electronics Tanmatsu (`tanmatsu`)
 

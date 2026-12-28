@@ -30,6 +30,8 @@ struct WebCfgHooks {
     void (*wifiEnabledChanged)() = nullptr;
     // McMesh's GPS switch changed: start or stop the receiver.
     void (*gpsChanged)(bool on) = nullptr;
+    // McMesh's Global channel switch changed: show or hide its tab.
+    void (*globalChanged)() = nullptr;
     // A browser at ip asks to connect: show the prompt.
     void (*approvalRequested)(const char *ip) = nullptr;
     // The request was dropped (timed out, or web config stopped): close it.

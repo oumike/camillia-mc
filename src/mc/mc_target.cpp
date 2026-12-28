@@ -533,6 +533,121 @@ static bool m9RadioInit() {
 }
 #endif
 
+#if defined(DEVICE_MESH_DECK)
+#include "hal/hw_mesh_deck.h"
+
+#ifndef LORA_CR
+#define LORA_CR 5
+#endif
+
+// Which LoRa module the frame carries, from camillia-mt's mesh_radio.cpp. The
+// LoRa Junior's Ra-01SH runs from a crystal, the Pager's E22 from a TCXO on
+// DIO3, so a begin() that keeps the TCXO voltage means a Pager.
+static int8_t s_pager = -1;   // -1 not probed, 0 Junior, 1 Pager
+static bool s_busBlocked = false;
+
+int8_t meshDeckPager1wGainDb() { return MESH_DECK_PAGER_1W_GAIN_DB; }
+
+static int meshDeckBegin(int8_t dbm, float tcxo) {
+  return radio.begin(LORA_FREQ, LORA_BW, LORA_SF, LORA_CR, RADIOLIB_SX126X_SYNC_WORD_PRIVATE,
+                     dbm, 16, tcxo);
+}
+
+// True when the radio answers nothing at all: status and version all 0xFF.
+// Neither module does that when its MISO reaches us, so something else on the
+// bus is holding the line high.
+static bool meshDeckRadioSilent() {
+  pinMode(P_LORA_BUSY, INPUT);
+  pinMode(P_LORA_RESET, OUTPUT);
+  digitalWrite(P_LORA_RESET, LOW);   // wakes a radio a warm reset left asleep
+  delay(2);
+  digitalWrite(P_LORA_RESET, HIGH);
+  const uint32_t t0 = millis();
+  while (digitalRead(P_LORA_BUSY) && millis() - t0 < 100) delay(1);
+  uint8_t reply[5];
+  SPI.beginTransaction(SPISettings(2000000, MSBFIRST, SPI_MODE0));
+  digitalWrite(P_LORA_NSS, LOW);
+  SPI.transfer(0x1D);   // ReadRegister 0x0320, the version string
+  SPI.transfer(0x03);
+  SPI.transfer(0x20);
+  for (uint8_t& b : reply) b = SPI.transfer(0x00);
+  digitalWrite(P_LORA_NSS, HIGH);
+  SPI.endTransaction();
+  for (uint8_t b : reply) {
+    if (b != 0xFF) return false;
+  }
+  return true;
+}
+
+bool meshDeckProbePager() {
+  if (s_pager >= 0) return s_pager == 1;
+  // The Pager's microSD shares SCK/MOSI/MISO with the radio. Deselect it and
+  // clock it, which frees MISO from a card a warm reset left mid-reply. IO39 is
+  // unconnected on the Junior, so driving it there is harmless.
+  pinMode(MESH_DECK_PAGER_SD_CS, OUTPUT);
+  digitalWrite(MESH_DECK_PAGER_SD_CS, HIGH);
+  pinMode(P_LORA_NSS, OUTPUT);
+  digitalWrite(P_LORA_NSS, HIGH);
+  SPI.begin(P_LORA_SCLK, P_LORA_MISO, P_LORA_MOSI);
+  SPI.beginTransaction(SPISettings(400000, MSBFIRST, SPI_MODE0));
+  for (int i = 0; i < 10; i++) SPI.transfer(0xFF);
+  SPI.endTransaction();
+  // Some cards never release MISO while deselected, and the radio's replies
+  // then never arrive. Only taking the card out fixes that, and it must not
+  // pass for a Junior with a broken radio.
+  s_busBlocked = meshDeckRadioSilent();
+  bool pager = false;
+  if (s_busBlocked) {
+    Serial.println("[radio] Mesh Deck radio silent: MISO held high -- "
+                   "a microSD card that does not release the bus? Remove it.");
+  } else {
+    // Low power and no transmit: it only has to get through calibration.
+    // RadioLib retries on the crystal inside begin() when the TCXO will not
+    // start and zeroes tcxoVoltage, so success alone says nothing.
+    const int state = meshDeckBegin(2, MESH_DECK_PAGER_TCXO_V);
+    pager = state == RADIOLIB_ERR_NONE && radio.tcxoVoltage > 0.0f;
+    Serial.printf("[radio] Mesh Deck TCXO %.1f V probe: %d, TCXO %s\n",
+                  (double)MESH_DECK_PAGER_TCXO_V, state, pager ? "kept" : "not kept");
+    radio.reset();   // DIO3 back off whatever the answer
+  }
+  s_pager = pager ? 1 : 0;
+  if (!pager) pinMode(MESH_DECK_PAGER_SD_CS, INPUT);   // Junior: leave IO39 alone
+  Serial.printf("[radio] Mesh Deck module: %s\n",
+                pager ? "LoRa Pager (TCXO E22)" : "LoRa Junior (crystal)");
+  return pager;
+}
+
+bool meshDeckPagerPresent() { return s_pager == 1; }
+bool meshDeckRadioBusBlocked() { return s_busBlocked; }
+
+// The Junior takes meshcomod's std_init(), whose TCXO voltage is the env's
+// compile-time 0. This is the same sequence for the Pager, with its TCXO and
+// RXEN (wadamesh [env:attaky_mesh_series_v19_companion_radio_touch]).
+static bool meshDeckRadioInit() {
+  if (!meshDeckProbePager()) return radio.std_init(&SPI);
+  const int state = meshDeckBegin(LORA_TX_POWER, MESH_DECK_PAGER_TCXO_V);
+  if (state != RADIOLIB_ERR_NONE) {
+    Serial.printf("[radio] Pager init failed: %d\n", state);
+    return false;
+  }
+  radio.setCRC(1);
+  radio.setCurrentLimit(SX126X_CURRENT_LIMIT);
+  // TXEN is wired to DIO2. RXEN is ours: RadioLib drives it high while
+  // receiving and low otherwise. Never touched on a Junior, whose IO15 wiring
+  // is unknown.
+  radio.setDio2AsRfSwitch(SX126X_DIO2_AS_RF_SWITCH);
+  radio.setRfSwitchPins(MESH_DECK_PAGER_RXEN, RADIOLIB_NC);
+  radio.setRxBoostedGainMode(SX126X_RX_BOOSTED_GAIN);
+#if defined(SX126X_REGISTER_PATCH)
+  uint8_t r = 0;
+  radio.readRegister(0x8B5, &r, 1);
+  r |= 0x01;
+  radio.writeRegister(0x8B5, &r, 1);
+#endif
+  return true;
+}
+#endif
+
 bool mcTargetInit() {
   board.begin();
   // The UI may already have set the clock (NTP, manual) before the radio comes
@@ -548,6 +663,8 @@ bool mcTargetInit() {
   digitalWrite(48, HIGH);
   SPI.begin(P_LORA_SCLK, P_LORA_MISO, P_LORA_MOSI, -1);
   return m9RadioInit();
+#elif defined(DEVICE_MESH_DECK)
+  return meshDeckRadioInit();
 #else
   SPI.begin(P_LORA_SCLK, P_LORA_MISO, P_LORA_MOSI);
   return radio.std_init(&SPI);

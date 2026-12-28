@@ -66,6 +66,7 @@ Every shipping environment is listed, one per line, in `RELEASE_ENVS`:
 - `m9` (Elecrow ThinkNode M9)
 - `tanmatsu` (Nicolai Electronics Tanmatsu)
 - `wio-tracker-l2` (Seeed Wio Tracker L2)
+- `mesh-deck` (Attaky Mesh Deck 1.0, also with the LoRa Pager / Pager 1W)
 
 `native` is the host-test environment.
 

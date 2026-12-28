@@ -473,11 +473,15 @@ static void refreshChannelActionsSelection() {
     }
 }
 
+static void setGlobalChannelOn(bool on);
 static void channelActionsActivate(int action) {
     const int slot = s_activeChannel;
     closeChannelActionsModal();
     if (action == CHAN_ACTION_ADVERT) {
         openSendAdvertMenu();
+    } else if (action == CHAN_ACTION_EDIT && isGlobalTab(slot)) {
+        setGlobalChannelOn(false);
+        openCfgActionMessageModal(TR("Global is off. Turn it on in Settings, Connections."), "Global");
     } else if (action == CHAN_ACTION_EDIT && isChatTab(slot)) {
         openChanEditModal(slot);
     } else {
@@ -493,7 +497,7 @@ static void openChannelActionsModal() {
     if (s_channelActionsModal) closeChannelActionsModal();
     if (!s_rootScreen) return;
     if (s_composeModal) closeComposePrompt();
-    s_channelActionsSelection = isChatTab(s_activeChannel) ? CHAN_ACTION_EDIT : CHAN_ACTION_MANAGE;
+    s_channelActionsSelection = isMeshChannel(s_activeChannel) ? CHAN_ACTION_EDIT : CHAN_ACTION_MANAGE;
 
     const int modalW = min(220, (int)lv_disp_get_hor_res(NULL) - 14);
     s_channelActionsModal = lv_obj_create(s_rootScreen);
@@ -546,7 +550,8 @@ static void openChannelActionsModal() {
         lv_obj_t *lbl = lv_label_create(btn);
         lv_obj_set_style_text_font(lbl, &lv_font_montserrat_12, 0);
         lv_obj_set_style_text_color(lbl, chanModalRowTextColor(), 0);
-        lv_label_set_text(lbl, TR(kLabels[i]));
+        lv_label_set_text(lbl, i == CHAN_ACTION_EDIT && isGlobalTab(s_activeChannel)
+                                   ? TR("(T)urn off Global") : TR(kLabels[i]));
         lv_obj_center(lbl);
     }
     refreshChannelActionsSelection();
@@ -567,7 +572,9 @@ static bool handleChannelActionsKey(int k) {
     } else if (k == KEY_ENTER) {
         channelActionsActivate(s_channelActionsSelection);
     } else if (k == 'e' || k == 'E') {
-        if (isChatTab(s_activeChannel)) channelActionsActivate(CHAN_ACTION_EDIT);
+        if (isMeshChannel(s_activeChannel)) channelActionsActivate(CHAN_ACTION_EDIT);
+    } else if (k == 't' || k == 'T') {
+        if (isGlobalTab(s_activeChannel)) channelActionsActivate(CHAN_ACTION_EDIT);
     } else if (k == 'm' || k == 'M') {
         channelActionsActivate(CHAN_ACTION_MANAGE);
     } else if (k == 's' || k == 'S') {
@@ -1147,9 +1154,9 @@ static void openChanTextModal(int field) {
 }
 
 // ── Mesh events ──────────────────────────────────────────────────────────────
-// Tabs for configured slots only: called after the slots change.
+// Tabs for configured slots, and Global while it is on: called after either changes.
 static void applyChannelSlotVisibility() {
-    for (int i = 0; i < MESH_CHANNELS; i++) {
+    for (int i = 0; i < MAX_CHANNELS; i++) {
         lv_obj_t *btn = s_channelBtns[i];
         if (!lvObjValid(btn)) continue;
         if (isChatTab(i)) lv_obj_clear_flag(btn, LV_OBJ_FLAG_HIDDEN);
@@ -1160,13 +1167,13 @@ static void applyChannelSlotVisibility() {
 // The open thread is read while it is on screen; any other channel with
 // something unread pulses its tab.
 static void mcNoteChannelActivity(int slot) {
-    if (slot < 0 || slot >= MESH_CHANNELS) return;
+    if (!isChatTab(slot)) return;
     const McThreadKey key = McMesh::channelKey((uint8_t)slot);
     if (slot == s_activeChannel && chatScreenIsForeground() && !s_screenAsleep) {
-        the_mesh.markRead(key);
+        chatMarkRead(key);
         s_channelNeedsAttention[slot] = false;
     } else {
-        s_channelNeedsAttention[slot] = the_mesh.unread(key) > 0;
+        s_channelNeedsAttention[slot] = chatUnread(key) > 0;
     }
 }
 
@@ -1182,8 +1189,45 @@ static void chatInvalidateThread() {
 static void serviceActiveChannelRead() {
     if (!isChatTab(s_activeChannel) || !chatScreenIsForeground() || s_screenAsleep) return;
     const McThreadKey key = McMesh::channelKey((uint8_t)s_activeChannel);
-    if (the_mesh.unread(key) > 0) the_mesh.markRead(key);
+    if (chatUnread(key) > 0) chatMarkRead(key);
     s_channelNeedsAttention[s_activeChannel] = false;
+}
+
+// Global's tab after its switch changed. Leaving Global while it is open moves
+// to the first channel.
+static void applyGlobalEnabledChange() {
+    applyChannelSlotVisibility();
+    s_channelNeedsAttention[CHAN_GLOBAL] = false;
+    mcNoteChannelActivity(CHAN_GLOBAL);
+    if (!isChatTab(s_activeChannel) && isChatTab(firstChatTab())) setActiveChannel(firstChatTab());
+    refreshChannelSelectorLabel();
+    refreshChannelGlow(true);
+    refreshChatView(true);
+}
+
+static void setGlobalChannelOn(bool on) {
+    the_mesh.setGlobalEnabled(on);
+    applyGlobalEnabledChange();
+}
+
+// Once per loop pass. The connection coming or going changes what an empty
+// Global thread says.
+static void serviceGlobalChannel() {
+    static bool wasConnected = false;
+    static bool begun = false;
+    bool changed = gcService();
+    if (!begun && gcEnabled()) {
+        begun = true;
+        changed = true;   // unread from before the restart
+    }
+    const bool connected = gcConnected();
+    if (connected != wasConnected) {
+        wasConnected = connected;
+        changed = true;
+    }
+    if (!changed || !globalTabShown()) return;
+    mcNoteChannelActivity(CHAN_GLOBAL);
+    if (s_activeChannel == CHAN_GLOBAL) chatInvalidateThread();
 }
 
 static void mcHandleChannelEvent(const McEvent &ev) {

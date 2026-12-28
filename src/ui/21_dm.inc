@@ -249,8 +249,8 @@ static void onDmMessagePressed(lv_event_t *e) {
         return;
     }
     const int idx = (int)(intptr_t)lv_event_get_user_data(e);
-    McMsg m;
-    if (the_mesh.msgAt(s_dmMsgKey, idx, m)) openRepeatersModal(m);
+    ChatMsg m;
+    if (chatMsgAt(s_dmMsgKey, idx, m)) openRepeatersModal(m);
 }
 
 static lv_obj_t *dmBuildPane(lv_obj_t *parent, int width, const char *titleText,

@@ -149,6 +149,10 @@ class McMesh : public BaseChatMesh {
   // Whether sendAdvert() carries the self position (default off). Saved.
   bool shareLocation();
   bool setShareLocation(bool on);
+  // The Global channel's switch (default on), kept with our other settings.
+  // Saved; src/global/ runs the channel.
+  bool globalEnabled();
+  bool setGlobalEnabled(bool on);
   // Whether the GPS receiver should run (default on). Saved; the caller
   // powers the receiver.
   bool gpsEnabled();
@@ -159,6 +163,15 @@ class McMesh : public BaseChatMesh {
   // then saves and retunes the radio at once.
   void radioParams(McRadioParams& out);
   bool setRadio(const McRadioParams& p);
+  // The amplifier after the radio chip, if any. McRadioParams::tx_power is the
+  // chip's setting; setRadio() brings it down to chip_max.
+  McTxStage txStage();
+  // Mesh Deck with a LoRa Pager: which Pager is fitted, and whether the 1W may
+  // use its full output. Saved; lowers the TX power when it is over the new
+  // limit. No effect on the radio while no Pager is fitted.
+  bool pager1w();
+  bool pagerHighPower();
+  bool setPager(bool is_1w, bool high_power);
   // Contacts, telemetry and advanced options (McMeshOpts). setMeshOpts()
   // refuses anything mcOptsValid() does not take, or client repeat on a
   // frequency stock does not allow it on; else saves and applies at once.

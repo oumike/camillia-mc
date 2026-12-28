@@ -267,6 +267,8 @@ enum SetRowId : int8_t {
     SET_SF,
     SET_CR,
     SET_TX,
+    SET_LORA_MODULE,
+    SET_HIGH_POWER,
     SET_ADVERT,
     SET_CHANNELS,
     SET_WIFI,
@@ -310,15 +312,19 @@ enum SetRowId : int8_t {
     SET_ALERT_MUTE,
     SET_ALERT_SOUND,
     SET_VOLUME,
+    SET_VIBRATION,
     SET_ABOUT,
     SET_NAV_BAR,
     SET_NAV_ALIGN,
     SET_CHAN_PANEL,
+    SET_GLOBAL,
+    SET_CHAT_STYLE,
 };
 
 static void openAboutModal();
 static void cfgOpenSection(int sec);
 static void cfgShowGrid();
+static void buildCfgBody();
 
 struct SetRowSpec {
     SetRowId id;
@@ -335,12 +341,17 @@ static const SetRowSpec kSetRows[] = {
     {SET_SF,          TR_NOOP("Spreading factor")},
     {SET_CR,          TR_NOOP("Coding rate")},
     {SET_TX,          TR_NOOP("TX power")},
+#if defined(DEVICE_MESH_DECK)
+    {SET_LORA_MODULE, TR_NOOP("LoRa module")},
+    {SET_HIGH_POWER,  TR_NOOP("High power")},
+#endif
     {SET_ADVERT,      TR_NOOP("Send advert")},
     {SET_CHANNELS,    TR_NOOP("Channels")},
     {SET_HEADER,      TR_NOOP("Connections"), LV_SYMBOL_WIFI},
     {SET_WIFI,        TR_NOOP("Wi-Fi")},
     {SET_WIFI_NET,    TR_NOOP("Wi-Fi network")},
     {SET_WIFI_IP,     TR_NOOP("IP address")},
+    {SET_GLOBAL,      TR_NOOP("Global channel")},
     {SET_WEBCFG,      TR_NOOP("Web config")},
     {SET_HEADER,      TR_NOOP("Companion (phone app)"), LV_SYMBOL_BLUETOOTH},
     {SET_BLE,         TR_NOOP("Bluetooth")},
@@ -375,6 +386,7 @@ static const SetRowSpec kSetRows[] = {
     {SET_CLOCK,       TR_NOOP("Clock")},
     {SET_UNITS,       TR_NOOP("Units")},
     {SET_TEXT_SIZE,   TR_NOOP("Text size")},
+    {SET_CHAT_STYLE,  TR_NOOP("Chat style")},
 #if HAS_NAV_BAR_TOGGLE
     {SET_NAV_BAR,     TR_NOOP("Nav bar")},
 #endif
@@ -391,6 +403,9 @@ static const SetRowSpec kSetRows[] = {
 #if HAS_VOLUME_CONTROL
     {SET_VOLUME,      TR_NOOP("Volume")},
 #endif
+#if HAS_HAPTIC
+    {SET_VIBRATION,   TR_NOOP("Vibration")},
+#endif
 #endif
     {SET_HEADER,      TR_NOOP("Firmware Update"), LV_SYMBOL_DOWNLOAD},
     {SET_OTA_CHECK,   TR_NOOP("Check for updates")},
@@ -405,6 +420,22 @@ static const SetRowSpec kSetRows[] = {
     {SET_ABOUT,       TR_NOOP("About")},
 };
 static constexpr int kSetRowCount = (int)(sizeof(kSetRows) / sizeof(kSetRows[0]));
+
+// Whether a row applies to the hardware fitted. Only the Mesh Deck varies: its
+// LoRa Pager brings the sound, vibration and amplifier rows. A section with no
+// row left is not offered either (setSectionHeader()).
+static bool setRowShown(SetRowId id) {
+    switch (id) {
+#if defined(DEVICE_MESH_DECK)
+        case SET_LORA_MODULE: return meshDeckPagerPresent();
+        case SET_HIGH_POWER:  return meshDeckPagerPresent() && the_mesh.pager1w();
+#endif
+        case SET_ALERT_MUTE: case SET_ALERT_SOUND: case SET_VOLUME:
+            return boardAudioPresent();
+        case SET_VIBRATION:   return boardHapticPresent();
+        default:              return true;
+    }
+}
 
 static lv_obj_t *s_setRowObj[kSetRowCount] = {};
 static lv_obj_t *s_setRowValue[kSetRowCount] = {};
@@ -499,6 +530,14 @@ static void setOptsValueText(SetRowId id, char *out, size_t cap) {
     }
 }
 
+#if HAS_HAPTIC
+static const char *setVibrationName(uint8_t style) {
+    static const char *const kNames[HAPTIC_CFG_COUNT] = {
+        TR_NOOP("Off"), TR_NOOP("Pulse"), TR_NOOP("Gentle"), TR_NOOP("Long"), TR_NOOP("Heartbeat")};
+    return TR(kNames[style < HAPTIC_CFG_COUNT ? style : HAPTIC_CFG_PULSE]);
+}
+#endif
+
 static void setRowValueText(SetRowId id, char *out, size_t cap) {
     out[0] = '\0';
     McRadioParams rp;
@@ -530,7 +569,13 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             break;
         case SET_TX:
             the_mesh.radioParams(rp);
-            snprintf(out, cap, "%d dBm", (int)rp.tx_power);
+            snprintf(out, cap, "%d dBm", (int)rp.tx_power + the_mesh.txStage().gain_db);
+            break;
+        case SET_LORA_MODULE:
+            snprintf(out, cap, "%s", the_mesh.pager1w() ? "LoRa Pager 1W" : "LoRa Pager");
+            break;
+        case SET_HIGH_POWER:
+            snprintf(out, cap, "%s", onOff(the_mesh.pagerHighPower()));
             break;
         case SET_WIFI:
             snprintf(out, cap, "%s", onOff(s_cfg.wifiEnabled));
@@ -572,6 +617,10 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
         case SET_GPS:
             snprintf(out, cap, "%s", onOff(the_mesh.gpsEnabled()));
             break;
+        case SET_GLOBAL:
+            snprintf(out, cap, "%s%s", onOff(the_mesh.globalEnabled()),
+                     gcConnected() ? " " LV_SYMBOL_OK : "");
+            break;
         case SET_SHARE:
             snprintf(out, cap, "%s", onOff(the_mesh.shareLocation()));
             break;
@@ -594,6 +643,9 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
         case SET_UNITS:
             snprintf(out, cap, "%s", s_cfg.displayUnits ? TR("Imperial") : TR("Metric"));
             break;
+        case SET_CHAT_STYLE:
+            snprintf(out, cap, "%s", chatStyleName(s_cfg.chatStyle));
+            break;
         case SET_TEXT_SIZE:
             snprintf(out, cap, "%s", fontSizeName(s_cfg.fontSize));
             break;
@@ -615,6 +667,11 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
         case SET_VOLUME:
             snprintf(out, cap, "%u%%", (unsigned)s_cfg.volumePct);
             break;
+#if HAS_HAPTIC
+        case SET_VIBRATION:
+            snprintf(out, cap, "%s", setVibrationName(cfgHapticStyle(s_cfg)));
+            break;
+#endif
         case SET_OTA_CHECK:
             snprintf(out, cap, "%s", s_otaCheckRowNote[0] ? s_otaCheckRowNote : APP_VERSION);
             break;
@@ -674,7 +731,8 @@ static void refreshCfgSelection() {
 // from at either end.
 static int setStepSelection(int from, int dir) {
     for (int i = from + dir; i >= 0 && i < kSetRowCount; i += dir) {
-        return kSetRows[i].id != SET_HEADER ? i : from;
+        if (kSetRows[i].id == SET_HEADER) return from;
+        if (setRowShown(kSetRows[i].id)) return i;
     }
     return from;
 }
@@ -795,16 +853,33 @@ static bool commitFreq(const char *text, char *err, size_t errCap) {
 static bool commitTx(const char *text, char *err, size_t errCap) {
     char *end = nullptr;
     const long v = strtol(text, &end, 10);
-    if (!end || end == text || *end != '\0' || v < kMcTxPowerMin || v > kMcTxPowerMax) {
-        snprintf(err, errCap, TR("dBm, %d to %d"), (int)kMcTxPowerMin, (int)kMcTxPowerMax);
+    // Typed and shown as output power; stored as the chip's.
+    const McTxStage st = the_mesh.txStage();
+    const int lo = kMcTxPowerMin + st.gain_db, hi = st.chip_max + st.gain_db;
+    if (!end || end == text || *end != '\0' || v < lo || v > hi) {
+        snprintf(err, errCap, TR("dBm, %d to %d"), lo, hi);
         return false;
     }
     McRadioParams rp;
     the_mesh.radioParams(rp);
-    rp.tx_power = (int8_t)v;
+    rp.tx_power = (int8_t)(v - st.gain_db);
     setApplyRadio(rp);
     return true;
 }
+
+#if defined(DEVICE_MESH_DECK)
+// The stored chip power stays put, so the TX power row moves by the amplifier's
+// gain. High power is a row only for the 1W, so the list is rebuilt; deferred,
+// because that deletes the row this runs on.
+static void setTogglePagerModule() {
+    the_mesh.setPager(!the_mesh.pager1w(), the_mesh.pagerHighPower());
+    lv_async_call([](void *) { if (s_cfgModal && !cfgGridShown()) buildCfgBody(); }, nullptr);
+}
+
+static void setTogglePagerHighPower() {
+    the_mesh.setPager(the_mesh.pager1w(), !the_mesh.pagerHighPower());
+}
+#endif
 
 // ── Companion ────────────────────────────────────────────────────────────────
 static void setToggleBle() {
@@ -867,7 +942,7 @@ static void setStepRadio(SetRowId id, int dir) {
     the_mesh.radioParams(rp);
     if (id == SET_TX) {
         const int v = (int)rp.tx_power + dir;
-        if (v < kMcTxPowerMin || v > kMcTxPowerMax) return;
+        if (v < kMcTxPowerMin || v > the_mesh.txStage().chip_max) return;
         rp.tx_power = (int8_t)v;
     } else if (id == SET_SF) {
         const int v = (int)rp.sf + dir;
@@ -1152,9 +1227,11 @@ static void refreshCfgWifiPickerModal() { refreshCfgRows(); }
 
 // ── Web config ───────────────────────────────────────────────────────────────
 static void applyTextSize(int size);
+static void applyChatStyle(int style);
 static void webHookDisplayChanged() {
     applyBrightness();
     applyTextSize(s_cfg.fontSize);
+    applyChatStyle(s_cfg.chatStyle);
     refreshCfgRows();
 }
 
@@ -1293,6 +1370,7 @@ static void startWebCfg() {
     hooks.setWifi = webHookSetWifi;
     hooks.wifiEnabledChanged = webHookWifiEnabledChanged;
     hooks.gpsChanged = webHookGpsChanged;
+    hooks.globalChanged = applyGlobalEnabledChange;
     hooks.approvalRequested = webHookApprovalRequested;
     hooks.approvalEnded = webHookApprovalEnded;
     hooks.themeColors = webHookThemeColors;
@@ -1354,6 +1432,7 @@ static void onThemeConfirmed(int idx) {
     persistConfigToPrefs();   // not debounced: the restart would beat it
     flushPersistentState();
     the_mesh.saveNow();
+    gcSaveNow();
     delay(900);
     ESP.restart();
 }
@@ -1471,6 +1550,16 @@ static void setStepVolume(int dir, bool wrap) {
     refreshCfgRows();
 }
 
+#if HAS_HAPTIC
+// Steps the style and buzzes once in it, so it can be felt.
+static void setStepVibration(int dir) {
+    const uint8_t next = (uint8_t)((cfgHapticStyle(s_cfg) + dir + HAPTIC_CFG_COUNT) % HAPTIC_CFG_COUNT);
+    cfgSetHapticStyle(s_cfg, next);
+    markConfigDirty();
+    hapticPlay(next, 1);
+}
+#endif
+
 static int setScreenTimeoutIndex() {
     for (int i = 0; i < kCfgScreenTimeoutCount; i++) {
         if (kCfgScreenTimeouts[i] == s_cfg.screenOnSecs) return i;
@@ -1538,6 +1627,29 @@ static void setStepTextSize(int dir) {
     onTextSizePicked(i);
 }
 
+// How messages are drawn, on the channel, DM and room screens. All three
+// compare the style with what they last drew, so this redraws only on a change.
+static void applyChatStyle(int style) {
+    s_cfg.chatStyle = cfgCoerceChatStyle(style);
+    refreshChatView(false);
+    refreshDmModal(false);
+}
+
+static void onChatStylePicked(int idx) {
+    if (idx == s_cfg.chatStyle || !cfgChatStyleAllowed(idx)) return;
+    applyChatStyle(idx);
+    markConfigDirty();
+    refreshCfgRows();
+}
+
+static void openChatStyleMenu() {
+    // A row's index is its style, so no style may be missing.
+    static_assert(HAS_CHAT_BUBBLE_STYLE_OPTION && HAS_CHAT_IRC_STYLE_OPTION, "map rows to styles");
+    static const char *labels[CHAT_STYLE_MAX + 1];
+    for (int i = 0; i <= CHAT_STYLE_MAX; i++) labels[i] = chatStyleName((uint8_t)i);
+    openPickMenu(TR("Chat style"), labels, CHAT_STYLE_MAX + 1, "", onChatStylePicked, s_cfg.chatStyle);
+}
+
 // ── Export / import ──────────────────────────────────────────────────────────
 static constexpr size_t kSetCfgTextCap = 4096;
 
@@ -1553,6 +1665,7 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
     s.share_loc = the_mesh.shareLocation();
     s.gps_on = the_mesh.gpsEnabled();
     s.wifi_on = s_cfg.wifiEnabled;
+    s.global_on = the_mesh.globalEnabled();
     utf8util::copyTruncate(s.wifi_ssid, sizeof s.wifi_ssid, s_cfg.wifiSsid);
     utf8util::copyTruncate(s.wifi_pass, sizeof s.wifi_pass, s_cfg.wifiPass);
     s.brightness = s_cfg.brightness;
@@ -1562,20 +1675,36 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
     s.clock_format = s_cfg.clockFormat;
     s.display_units = s_cfg.displayUnits;
     s.text_size = s_cfg.fontSize;
+    s.chat_style = s_cfg.chatStyle;
     utf8util::copyTruncate(s.tz, sizeof s.tz, s_cfg.tzDef);
     utf8util::copyTruncate(s.ntp, sizeof s.ntp, s_cfg.ntpServer);
     s.has = MC_CFG_NAME | MC_CFG_RADIO | MC_CFG_SHARE_LOC | MC_CFG_GPS | MC_CFG_WIFI_ON
           | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS | MC_CFG_BRIGHTNESS | MC_CFG_SCREEN_ON
           | MC_CFG_THEME | MC_CFG_UI_MODE | MC_CFG_CLOCK | MC_CFG_UNITS | MC_CFG_TZ | MC_CFG_NTP
-          | MC_CFG_TEXT_SIZE;
+          | MC_CFG_TEXT_SIZE | MC_CFG_GLOBAL | MC_CFG_CHAT_STYLE;
 #if HAS_AUDIO_ALERTS
-    s.alert_sound = cfgAlertStyle(s_cfg.msgAlertSound);
-    s.alert_muted = cfgAlertMuted(s_cfg.msgAlertSound);
-    s.has |= MC_CFG_ALERT_SOUND | MC_CFG_ALERT_MUTE;
+    if (boardAudioPresent()) {
+        s.alert_sound = cfgAlertStyle(s_cfg.msgAlertSound);
+        s.alert_muted = cfgAlertMuted(s_cfg.msgAlertSound);
+        s.has |= MC_CFG_ALERT_SOUND | MC_CFG_ALERT_MUTE;
 #if HAS_VOLUME_CONTROL
-    s.volume_pct = s_cfg.volumePct;
-    s.has |= MC_CFG_VOLUME;
+        s.volume_pct = s_cfg.volumePct;
+        s.has |= MC_CFG_VOLUME;
 #endif
+    }
+#endif
+#if HAS_HAPTIC
+    if (boardHapticPresent()) {
+        s.vibration = cfgHapticStyle(s_cfg);
+        s.has |= MC_CFG_VIBRATION;
+    }
+#endif
+#if defined(DEVICE_MESH_DECK)
+    if (meshDeckPagerPresent()) {
+        s.pager_1w = the_mesh.pager1w();
+        s.pager_high_power = the_mesh.pagerHighPower();
+        s.has |= MC_CFG_PAGER | MC_CFG_PAGER_HP;
+    }
 #endif
     if (s_radioReady) {
         s.ble_on = mcCompanionBleOn();
@@ -1749,7 +1878,19 @@ static void applyImport() {
     McCfgSnapshot &s = *s_setImport;
     int failed = 0;
     if (s.has & MC_CFG_NAME) failed += !the_mesh.setNodeName(s.node_name);
+#if defined(DEVICE_MESH_DECK)
+    // Before the radio settings, whose TX power it limits.
+    if ((s.has & (MC_CFG_PAGER | MC_CFG_PAGER_HP)) && meshDeckPagerPresent()) {
+        failed += !the_mesh.setPager(
+            (s.has & MC_CFG_PAGER) ? s.pager_1w : the_mesh.pager1w(),
+            (s.has & MC_CFG_PAGER_HP) ? s.pager_high_power : the_mesh.pagerHighPower());
+    }
+#endif
     if (s.has & MC_CFG_RADIO) failed += !the_mesh.setRadio(s.radio);
+    if (s.has & MC_CFG_GLOBAL) {
+        failed += !the_mesh.setGlobalEnabled(s.global_on);
+        applyGlobalEnabledChange();
+    }
     if (s.has & MC_CFG_SHARE_LOC) failed += !the_mesh.setShareLocation(s.share_loc);
     if (s.opts_has) {
         McMeshOpts o;
@@ -1785,6 +1926,9 @@ static void applyImport() {
             (s.has & MC_CFG_ALERT_SOUND) ? s.alert_sound : cfgAlertStyle(s_cfg.msgAlertSound),
             (s.has & MC_CFG_ALERT_MUTE) ? s.alert_muted : cfgAlertMuted(s_cfg.msgAlertSound));
     }
+#if HAS_HAPTIC
+    if (s.has & MC_CFG_VIBRATION) cfgSetHapticStyle(s_cfg, s.vibration);
+#endif
     if (s.has & MC_CFG_VOLUME) s_cfg.volumePct = cfgCoerceVolume(s.volume_pct);
     bool themeChanged = false;
     if ((s.has & MC_CFG_THEME) && uiThemeIdValid(s.ui_theme) && s.ui_theme != s_cfg.uiTheme) {
@@ -1798,6 +1942,7 @@ static void applyImport() {
     if (s.has & MC_CFG_CLOCK) s_cfg.clockFormat = cfgCoerceClockFormat(s.clock_format);
     if (s.has & MC_CFG_UNITS) s_cfg.displayUnits = s.display_units ? 1 : 0;
     if (s.has & MC_CFG_TEXT_SIZE) applyTextSize(s.text_size);
+    if (s.has & MC_CFG_CHAT_STYLE) onChatStylePicked(s.chat_style);
     if (s.has & MC_CFG_TZ) {
         utf8util::copyTruncate(s_cfg.tzDef, sizeof s_cfg.tzDef, s.tz);
         applyTimezoneFromConfig();
@@ -1819,6 +1964,7 @@ static void applyImport() {
             // The mesh holds the key it booted with; the new one needs a fresh start.
             flushPersistentState();
             the_mesh.saveNow();
+            gcSaveNow();
             openCfgActionMessageModal(TR("Settings and private key imported. Restarting..."),
                                       TR("Import settings"));
             lv_refr_now(NULL);
@@ -1847,6 +1993,7 @@ static void applyImport() {
         persistConfigToPrefs();
         flushPersistentState();
         the_mesh.saveNow();
+        gcSaveNow();
         delay(2500);
         ESP.restart();
         return;
@@ -2499,9 +2646,13 @@ static void setActivateRow(int rowIdx) {
         case SET_CR:        openCrMenu(); break;
         case SET_TX:
             the_mesh.radioParams(rp);
-            snprintf(buf, sizeof buf, "%d", (int)rp.tx_power);
+            snprintf(buf, sizeof buf, "%d", (int)rp.tx_power + the_mesh.txStage().gain_db);
             openSetTextModal(TR("TX power (dBm)"), buf, 3, false, "22", commitTx);
             break;
+#if defined(DEVICE_MESH_DECK)
+        case SET_LORA_MODULE: setTogglePagerModule(); break;
+        case SET_HIGH_POWER:  setTogglePagerHighPower(); break;
+#endif
         case SET_ADVERT:    openSendAdvertMenu(); break;
         case SET_CHANNELS:  openChanCfgModal(); break;
         case SET_WIFI:      setWifiEnabled(!s_cfg.wifiEnabled); break;
@@ -2516,6 +2667,7 @@ static void setActivateRow(int rowIdx) {
             gpsSetEnabled(on);
             break;
         }
+        case SET_GLOBAL:    setGlobalChannelOn(!the_mesh.globalEnabled()); break;
         case SET_SHARE:     the_mesh.setShareLocation(!the_mesh.shareLocation()); break;
         case SET_THEME:     openThemeMenu(); break;
         case SET_BRIGHT:
@@ -2527,6 +2679,7 @@ static void setActivateRow(int rowIdx) {
             break;
         case SET_SCREEN_TO: openScreenTimeoutMenu(); break;
         case SET_TEXT_SIZE: openTextSizeMenu(); break;
+        case SET_CHAT_STYLE: openChatStyleMenu(); break;
         case SET_NAV_BAR:   setToggleNavBar(); break;
         case SET_NAV_ALIGN: openNavAlignMenu(); break;
         case SET_CHAN_PANEL: setToggleChannelPanel(); break;
@@ -2543,6 +2696,9 @@ static void setActivateRow(int rowIdx) {
         case SET_ALERT_MUTE:  setToggleAlertMute(); break;
         case SET_ALERT_SOUND: openAlertSoundMenu(); break;
         case SET_VOLUME:      setStepVolume(1, /*wrap=*/true); break;
+#if HAS_HAPTIC
+        case SET_VIBRATION:   setStepVibration(1); break;
+#endif
         case SET_OTA_CHECK:   otaRequestCheck(); break;
         case SET_OTA_CHANNEL: otaStepChannel(1); break;
         case SET_OTA_BOOT:    otaSetBootCheckEnabled(!otaBootCheckEnabled()); break;
@@ -2599,12 +2755,16 @@ static void setAdjustRow(int rowIdx, int dir) {
         case SET_BRIGHT:    setStepBrightness(dir); break;
         case SET_SCREEN_TO: setStepScreenTimeout(dir); break;
         case SET_TEXT_SIZE: setStepTextSize(dir); break;
+        case SET_CHAT_STYLE: onChatStylePicked(chatStyleStepSelection(s_cfg.chatStyle, dir)); break;
         case SET_NAV_BAR:   setToggleNavBar(); break;
         case SET_NAV_ALIGN: setStepNavAlign(dir); break;
         case SET_CHAN_PANEL: setToggleChannelPanel(); break;
         case SET_ALERT_MUTE:  setToggleAlertMute(); break;
         case SET_ALERT_SOUND: setStepAlertSound(dir); break;
         case SET_VOLUME:      setStepVolume(dir, /*wrap=*/false); break;
+#if HAS_HAPTIC
+        case SET_VIBRATION:   setStepVibration(dir); break;
+#endif
         case SET_OTA_CHANNEL: otaStepChannel(dir); break;
         case SET_TM_BASE: case SET_TM_LOC: case SET_TM_ENV: setCycleTelem(id, dir); break;
         case SET_AA_MODE: case SET_AA_OVERWRITE: case SET_AA_HOPS: case SET_ACKS:
@@ -2612,8 +2772,9 @@ static void setAdjustRow(int rowIdx, int dir) {
             setStepOpts(id, dir);
             break;
         case SET_REPEAT:    setToggleRepeat(); break;
-        case SET_WIFI: case SET_GPS: case SET_SHARE: case SET_CLOCK: case SET_UNITS:
+        case SET_WIFI: case SET_GLOBAL: case SET_GPS: case SET_SHARE: case SET_CLOCK: case SET_UNITS:
         case SET_BLE: case SET_USB_COMP: case SET_OTA_BOOT:
+        case SET_LORA_MODULE: case SET_HIGH_POWER:
             setActivateRow(rowIdx);
             break;
         default:
@@ -2676,10 +2837,16 @@ static void closeCfgModal() {
     memset(s_setRowValue, 0, sizeof(s_setRowValue));
 }
 
-// The kSetRows index of section `sec`'s header, or -1 past the last one.
+// The kSetRows index of section `sec`'s header, or -1 past the last one. A
+// section with no row to show is not counted.
 static int setSectionHeader(int sec) {
     for (int i = 0; i < kSetRowCount; i++) {
-        if (kSetRows[i].id == SET_HEADER && sec-- == 0) return i;
+        if (kSetRows[i].id != SET_HEADER) continue;
+        bool any = false;
+        for (int j = i + 1; j < kSetRowCount && kSetRows[j].id != SET_HEADER && !any; j++) {
+            any = setRowShown(kSetRows[j].id);
+        }
+        if (any && sec-- == 0) return i;
     }
     return -1;
 }
@@ -2765,6 +2932,7 @@ static void buildCfgRows() {
 
     for (int i = setSectionHeader(s_cfgSection) + 1;
          i < kSetRowCount && kSetRows[i].id != SET_HEADER; i++) {
+        if (!setRowShown(kSetRows[i].id)) continue;
         lv_obj_t *row = lv_btn_create(s_cfgActionList);
         s_setRowObj[i] = row;
         lv_obj_set_width(row, lv_pct(100));

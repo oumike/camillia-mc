@@ -18,6 +18,7 @@ firmware, [Camillia for Meshtastic](https://github.com/oumike/camillia-mt).
 - [Controls](#controls)
 - [Home](#home)
 - [Chat and channels](#chat-and-channels)
+- [Global](#global)
 - [Writing a message](#writing-a-message)
 - [Message marks and repeats heard](#message-marks-and-repeats-heard)
 - [Direct messages](#direct-messages)
@@ -214,7 +215,8 @@ selects **Advert**.
 
 The chat screen shows one channel at a time, with the channel name in the
 header. Messages from others read `HH:MM [Name] text`; yours read
-`HH:MM <me> text`. Dividers such as "June 24th 2026" separate days. A channel
+`HH:MM <me> text`. That is the **Classic** style; **Settings → Display → Chat
+style** also has **Bubbles**, **Outline** and **IRC**. Dividers such as "June 24th 2026" separate days. A channel
 with unread messages pulses in the channel list.
 
 **Switching channels:** press **C** on the chat screen, tap the channel name in
@@ -236,6 +238,7 @@ Press **A** for **Channel Actions**:
 
 - **(E)dit channel:** edit the channel you are reading.
 - **(M)anage channels:** the list of all channel slots.
+- **(T)urn off Global:** replaces Edit while you are reading [Global](#global).
 - **(S)end advert:** **(Z)ero-hop** or **(F)lood**. You see **Zero-hop advert
   sent.**, **Flood advert sent.** or **Advert could not be sent.**
 
@@ -280,6 +283,31 @@ Notes:
 - Errors you may see: **A hashtag channel needs a name.**, **A private channel
   needs a name.**, **The key must be 16 or 32 bytes.**, **The name is too
   long.**
+
+## Global
+
+**Global** is a public chat room over the internet, shared by everyone running
+Camillia for MeshCore or
+[Camillia for Meshtastic](https://github.com/oumike/camillia-mt). It is at the
+top of the channel list. The two firmwares cannot hear each other by radio;
+Global is where they meet.
+
+- **It needs Wi-Fi with internet.** Without it you can still read what arrived
+  earlier, but sending says **Offline: Global needs internet**.
+- **It never uses the radio.** Nothing passes between Global and your mesh, in
+  either direction, and the MeshCore phone app does not show it.
+- **It is not private.** Anyone can read it or pose as someone else. Your
+  location is never sent there.
+- **Your node name is announced there** whenever the device is online with
+  Global on, which it is unless you turn it off.
+- A message carries up to 200 bytes. A sent message gets no delivery mark. The
+  last 64 messages are kept through a restart; ones sent while you were offline
+  do not arrive later.
+- There are no direct messages over Global. Camillia for Meshtastic users who
+  set their signature policy to Strict do not see messages from this firmware.
+
+To turn it off: **Settings → Connections → Global channel**, or **A** while
+reading it, then **(T)urn off Global**.
 
 ## Writing a message
 
@@ -518,7 +546,9 @@ immediately.
 | **Bandwidth** | 7.8, 10.4, 15.6, 20.8, 31.25, 41.7, 62.5, 125, 250 or 500 kHz. | 62.5 |
 | **Spreading factor** | 5 to 12. | 8 |
 | **Coding rate** | 4/5 to 4/8. | 4/5 |
-| **TX power** | dBm, -9 to 22. Not part of the preset. | 22 |
+| **TX power** | dBm, -9 to 22. Not part of the preset. On a LoRa Pager 1W, -1 to 30. | 22 |
+| **LoRa module** | Mesh Deck with a LoRa Pager only. See [below](#mesh-deck-with-a-lora-pager). | LoRa Pager |
+| **High power** | LoRa Pager 1W only. | On |
 | **Send advert** | **(Z)ero-hop** or **(F)lood**. | |
 | **Channels** | The channel list (same as Channel Actions → Manage channels). | |
 
@@ -548,6 +578,27 @@ Presets:
 | USA: Pacific NW (Community) | 910.525 | 62.5 | 7 | 4/5 |
 | Brazil | 923.125 | 62.5 | 8 | 4/8 |
 
+#### Mesh Deck with a LoRa Pager
+
+The Mesh Deck finds a LoRa Pager by itself when it starts. The Pager adds a
+buzzer (the **Sound** settings), a vibration motor (**Sound → Vibration**: Off,
+Pulse, Gentle, Long or Heartbeat) and a microSD slot, used for maps and for
+exporting settings. Without a Pager those settings are hidden.
+
+**LoRa module** says which Pager is fitted, because the device cannot tell them
+apart. Set it to **LoRa Pager 1W** if you have the 1W. TX power is then shown as
+the power leaving the antenna socket: the radio's own setting plus about 8 dB
+from the amplifier. Changing this does not change what the radio is told, only
+the number shown. If you have a 1W and leave this on **LoRa Pager**, it
+transmits about 8 dB more than the screen says.
+
+**High power** off holds the 1W to 22 dBm, for longer battery life and less
+heat. A higher TX power is lowered to fit; turning it back on does not raise it
+again. Check what your region allows before using 30 dBm.
+
+The MeshCore phone app and exported settings carry the radio's own setting,
+without the 8 dB.
+
 ### Connections
 
 | Row | What it does | Default |
@@ -555,6 +606,7 @@ Presets:
 | **Wi-Fi** | Turns Wi-Fi on or off. | On |
 | **Wi-Fi network** | Picks a saved network, **Device hotspot (web config)**, or **Scan for networks...** to join a new one (WPA passwords are 8 to 63 characters). A new network is saved once the device connects. | None |
 | **IP address** | The address on the Wi-Fi network, when connected. | |
+| **Global channel** | The internet chat room, see [Global](#global). A tick shows it is connected. | On |
 | **Web config** | Starts the web config. Once it runs, Enter offers **(S)how address**, **(F)orget allowed browsers** and **(T)urn off**. See [Web config](#web-config). | Off |
 
 When the battery runs critically low, the device turns Wi-Fi off to save power
@@ -620,6 +672,7 @@ Leave these alone unless your mesh asks you to change them.
 | **Nav bar** | Shows the bar of screen buttons, or hides it for a line of key hints. Not on touch-only boards, which always have the bar. | On for touch boards and the Tanmatsu |
 | **Nav alignment** | **Center** puts the bar along the bottom; **Left** or **Right** makes it a column down that edge. | Center |
 | **Channel panel** | Tanmatsu only. **Locked** keeps the channel list beside the chat; **Unlocked** opens it over the chat. | Locked |
+| **Chat style** | How messages look: **Classic**, **Bubbles**, **Outline** or **IRC**. Applies at once. | Classic |
 
 ### Firmware Update
 
@@ -695,7 +748,7 @@ the battery level and the GPS state.
 
 | Page | What it has |
 | --- | --- |
-| **Config** | The same settings as on the device, in sections: **Radio & identity**, **Location** (including manual latitude and longitude), **Contacts**, **Telemetry**, **Companion**, **MeshCore advanced**, **Wi-Fi**, and **Display** with a theme picker. Press **Save** to apply. The Wi-Fi password field stays empty; leave it empty to keep the saved password. |
+| **Config** | The same settings as on the device, in sections: **Radio & identity**, **Location** (including manual latitude and longitude), **Contacts**, **Telemetry**, **Companion**, **MeshCore advanced**, **Wi-Fi** (with the **Global channel** switch), and **Display** with a theme picker. Press **Save** to apply. The Wi-Fi password field stays empty; leave it empty to keep the saved password. |
 | **Live** | Updates every 2 seconds: stats, charts of channel utilization, SNR and RSSI, and **Recently heard**. |
 | **Chat** | Pick a channel or conversation, read it and send messages. Your messages show the same delivery marks and **↻N** repeats. |
 | **Nodes** | Your contacts and heard nodes on a map and in a list, with search and filters (Chat, Repeater, Room, Sensor, Other, Favourites, With location, Heard, not added). The map needs internet access in the browser. |
@@ -734,8 +787,8 @@ card:
   first unused number.
 
 The file is plain text, one `key: value` per line. It holds the radio, node
-name, location, contacts, telemetry, companion, advanced, Wi-Fi and display
-settings.
+name, location, contacts, telemetry, companion, advanced, Wi-Fi, Global
+switch and display settings.
 
 To include your private key (to move your identity to another device), tick
 **Export private key** (K) in the same popup before choosing the name. It is off
@@ -775,7 +828,7 @@ and settings?**. **Erase everything and restart** then:
 
 - erases the device's own saved settings (the `cmc` and `cmc_id` storage areas),
   including remembered web-config browsers;
-- deletes the identity, contacts, channels and message history stored under
+- deletes the identity, contacts, channels and message history, Global's included, stored under
   `/cmc/` on the device's flash;
 - restarts with a new identity.
 
@@ -825,6 +878,11 @@ The web config map needs internet access on the browser's side.
 
 **Firmware Update says to use Launcher, or that OTA needs the factory image.**
 See [Firmware Update](#firmware-update).
+
+**The Mesh Deck says a microSD card blocks the radio.**
+The LoRa Pager's card shares the radio's wiring, and some cards never let go of
+it. Turn the device off, take the card out and start again. Try another card;
+one that works elsewhere can still fail here.
 
 **Bluetooth won't turn on.**
 Turn Wi-Fi off and try again; both need memory.

@@ -159,6 +159,9 @@ const TypeName kAutoAddTypes[] = {
 
 // Indexed by MC_ALERT_*.
 const char* const kAlertSoundNames[] = {"default", "chirpy", "bass"};
+// In HAPTIC_CFG_* order.
+static const char* const kChatStyleNames[] = {"classic", "bubbles", "outline", "irc"};
+static const char* const kVibrationNames[] = {"off", "pulse", "gentle", "long", "heartbeat"};
 
 // "chat, room" into type bits; false on an unknown name.
 bool parseTypes(const char* v, uint8_t& out) {
@@ -235,11 +238,14 @@ size_t mcCfgWrite(const McCfgSnapshot& s, bool withIdentity, char* out, size_t c
     put(o, "radio_cr: %u\n", (unsigned)s.radio.cr);
     put(o, "radio_tx_power: %d\n", (int)s.radio.tx_power);
   }
+  if (s.has & MC_CFG_PAGER) put(o, "pager_module: %s\n", s.pager_1w ? "pager1w" : "pager");
+  if (s.has & MC_CFG_PAGER_HP) put(o, "pager_high_power: %s\n", boolStr(s.pager_high_power));
   if (s.has & MC_CFG_SHARE_LOC) put(o, "share_location: %s\n", boolStr(s.share_loc));
   if (s.has & MC_CFG_GPS) put(o, "gps_enabled: %s\n", boolStr(s.gps_on));
   if (s.has & MC_CFG_WIFI_ON) put(o, "wifi_enabled: %s\n", boolStr(s.wifi_on));
   if (s.has & MC_CFG_WIFI_SSID) putStr(o, "wifi_ssid", s.wifi_ssid);
   if (s.has & MC_CFG_WIFI_PASS) putStr(o, "wifi_pass", s.wifi_pass);
+  if (s.has & MC_CFG_GLOBAL) put(o, "global_enabled: %s\n", boolStr(s.global_on));
   if (s.has & MC_CFG_BRIGHTNESS) put(o, "brightness: %u\n", (unsigned)s.brightness);
   if (s.has & MC_CFG_SCREEN_ON) put(o, "screen_on_secs: %lu\n", (unsigned long)s.screen_on_secs);
   if (s.has & MC_CFG_THEME) put(o, "ui_theme: %u\n", (unsigned)s.ui_theme);
@@ -256,6 +262,10 @@ size_t mcCfgWrite(const McCfgSnapshot& s, bool withIdentity, char* out, size_t c
     put(o, "alert_sound: %s\n", kAlertSoundNames[s.alert_sound]);
   if (s.has & MC_CFG_ALERT_MUTE) put(o, "alerts_muted: %s\n", boolStr(s.alert_muted));
   if (s.has & MC_CFG_VOLUME) put(o, "volume: %u\n", (unsigned)s.volume_pct);
+  if ((s.has & MC_CFG_VIBRATION) && s.vibration < sizeof kVibrationNames / sizeof *kVibrationNames)
+    put(o, "vibration: %s\n", kVibrationNames[s.vibration]);
+  if ((s.has & MC_CFG_CHAT_STYLE) && s.chat_style < sizeof kChatStyleNames / sizeof *kChatStyleNames)
+    put(o, "chat_style: %s\n", kChatStyleNames[s.chat_style]);
   const McMeshOpts& m = s.opts;
   const uint32_t oh = s.opts_has;
   if (oh & MC_OPT_MANUAL_ADD) put(o, "contacts_auto_add: %s\n", (m.manual_add & 1) ? "selected" : "all");
@@ -364,6 +374,30 @@ bool mcCfgParse(const char* text, size_t len, McCfgSnapshot& s) {
         radio.tx_power = (int8_t)n;
         radio_seen |= 16;
       }
+    } else if (!strcmp(key, "pager_module")) {
+      if (!strcmp(val, "pager") || !strcmp(val, "pager1w")) {
+        s.pager_1w = val[5] != '\0';
+        s.has |= MC_CFG_PAGER;
+      }
+    } else if (!strcmp(key, "pager_high_power")) {
+      if (parseBool(val, b)) {
+        s.pager_high_power = b;
+        s.has |= MC_CFG_PAGER_HP;
+      }
+    } else if (!strcmp(key, "chat_style")) {
+      for (size_t i = 0; i < sizeof kChatStyleNames / sizeof *kChatStyleNames; i++) {
+        if (!strcmp(val, kChatStyleNames[i])) {
+          s.chat_style = (uint8_t)i;
+          s.has |= MC_CFG_CHAT_STYLE;
+        }
+      }
+    } else if (!strcmp(key, "vibration")) {
+      for (size_t i = 0; i < sizeof kVibrationNames / sizeof *kVibrationNames; i++) {
+        if (!strcmp(val, kVibrationNames[i])) {
+          s.vibration = (uint8_t)i;
+          s.has |= MC_CFG_VIBRATION;
+        }
+      }
     } else if (!strcmp(key, "share_location")) {
       if (parseBool(val, b)) {
         s.share_loc = b;
@@ -373,6 +407,11 @@ bool mcCfgParse(const char* text, size_t len, McCfgSnapshot& s) {
       if (parseBool(val, b)) {
         s.gps_on = b;
         s.has |= MC_CFG_GPS;
+      }
+    } else if (!strcmp(key, "global_enabled")) {
+      if (parseBool(val, b)) {
+        s.global_on = b;
+        s.has |= MC_CFG_GLOBAL;
       }
     } else if (!strcmp(key, "wifi_enabled")) {
       if (parseBool(val, b)) {

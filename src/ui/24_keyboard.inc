@@ -137,7 +137,10 @@ static bool handleChanCfgKey(char k) {
 
 // The emoji tray sits on top of the chat, so it takes every key while it is
 // up. Up/down move a row, left/right (and j/k) a cell; Enter picks.
-static void handleEmojiPickerKey(char k, bool navFromJk) {
+// `fromJkLetter` is true only for the letters j and k, which step sideways here.
+// Not navFromJk: that is also raised for the D-pads' Up/Down, which must move a
+// whole row.
+static void handleEmojiPickerKey(char k, bool fromJkLetter) {
     if (isModalCloseKey(k) || k == KEY_EMOJI_PICKER) {
         closeEmojiPicker();
         return;
@@ -160,14 +163,14 @@ static void handleEmojiPickerKey(char k, bool navFromJk) {
 #if defined(DEVICE_TLORA_PAGER_TFT)
     // The wheel is one axis, so the grid reads to it as one long line, in the
     // direction the chat cursor takes (camillia-mt 24_keyboard.inc).
-    const bool invertScrollNav = kPagerWheelChatNav && !navFromJk;
+    const bool invertScrollNav = kPagerWheelChatNav && !fromJkLetter;
     if (k == KEY_SCROLL_UP || k == KEY_SCROLL_DN) {
         const bool forward = (k == KEY_SCROLL_UP) ? invertScrollNav : !invertScrollNav;
         delta = forward ? 1 : -1;
     }
 #else
-    if (navFromJk && k == KEY_SCROLL_UP)       delta = -1;
-    else if (navFromJk && k == KEY_SCROLL_DN)  delta = 1;
+    if (fromJkLetter && k == KEY_SCROLL_UP)       delta = -1;
+    else if (fromJkLetter && k == KEY_SCROLL_DN)  delta = 1;
     else if (k == KEY_SCROLL_UP)               delta = -s_emojiPickerCols;
     else if (k == KEY_SCROLL_DN)               delta = s_emojiPickerCols;
 #endif
@@ -653,7 +656,7 @@ static void pumpKeyboardInput() {
         if (handleChanCfgKey(k)) continue;
 
         if (s_emojiPickerModal) {
-            handleEmojiPickerKey(k, navFromJk);
+            handleEmojiPickerKey(k, jkDirectionInvert);
             continue;
         }
 
@@ -766,6 +769,5 @@ static void pumpKeyboardInput() {
             }
         }
         (void)rawKey;
-        (void)jkDirectionInvert;
     }
 }

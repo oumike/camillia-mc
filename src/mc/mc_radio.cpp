@@ -34,6 +34,15 @@ const float kMcRadioBandwidths[] = {7.8f, 10.4f, 15.6f, 20.8f, 31.25f, 41.7f, 62
 const int kMcRadioBandwidthCount =
     (int)(sizeof(kMcRadioBandwidths) / sizeof(kMcRadioBandwidths[0]));
 
+McTxStage mcTxStage(bool amplifier, bool high_power, int8_t gain_db) {
+  if (!amplifier) return McTxStage{0, kMcTxPowerMax};
+  return McTxStage{gain_db, high_power ? kMcTxPowerMax : (int8_t)(kMcTxPowerMax - gain_db)};
+}
+
+int8_t mcTxChipDbm(const McTxStage& st, int8_t chip_dbm) {
+  return chip_dbm > st.chip_max ? st.chip_max : chip_dbm;
+}
+
 int mcRadioBwIndex(float bw) {
   for (int i = 0; i < kMcRadioBandwidthCount; i++) {
     if (fabsf(bw - kMcRadioBandwidths[i]) <= 0.02f) return i;

@@ -26,6 +26,12 @@ struct McPrefs {
   // 6-digit BLE pairing PIN; 0 = not chosen yet (the companion picks a random
   // one on first use and saves it).
   uint32_t ble_pin;
+  // Mesh Deck with a LoRa Pager: which one (the radio cannot tell them apart),
+  // and whether the 1W may use its full output.
+  bool pager_1w;
+  bool pager_high_power;
+  // The internet-only Global channel (src/global/gc_chat.h).
+  bool global_on;
   // Contacts, telemetry and advanced mesh options (stock NodePrefs).
   McMeshOpts opts;
 };

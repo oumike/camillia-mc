@@ -35,7 +35,7 @@ bool McDataStore::begin() {
   if (mounted_ && !LittleFS.exists("/cmc")) LittleFS.mkdir("/cmc");
   // A save interrupted after its .tmp was written but before the rename.
   if (mounted_) {
-    const char* files[] = {kIdentity, kContacts, kChannels, "/cmc/history.bin"};
+    const char* files[] = {kIdentity, kContacts, kChannels, "/cmc/history.bin", "/cmc/global.bin"};
     for (const char* f : files) {
       char tmp[48];
       snprintf(tmp, sizeof tmp, "%s.tmp", f);

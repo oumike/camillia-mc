@@ -24,6 +24,9 @@ void mcPrefsLoad(McPrefs& out, const char* default_name) {
   out.ble_on = false;
   out.usb_companion = false;
   out.ble_pin = 0;
+  out.pager_1w = false;
+  out.pager_high_power = true;
+  out.global_on = true;
   mcOptsDefaults(out.opts);
 
   Preferences p;
@@ -40,6 +43,9 @@ void mcPrefsLoad(McPrefs& out, const char* default_name) {
   out.usb_companion = p.getBool("usb_comp", out.usb_companion);
   out.ble_pin = p.getUInt("ble_pin", out.ble_pin);
   if (out.ble_pin != 0 && (out.ble_pin < 100000 || out.ble_pin > 999999)) out.ble_pin = 0;
+  out.pager_1w = p.getBool("pgr_1w", out.pager_1w);
+  out.pager_high_power = p.getBool("pgr_hp", out.pager_high_power);
+  out.global_on = p.getBool("global_on", out.global_on);
   McMeshOpts& o = out.opts;
   o.manual_add = p.getUChar("man_add", o.manual_add);
   o.autoadd_config = p.getUChar("aa_cfg", o.autoadd_config);
@@ -76,6 +82,9 @@ bool mcPrefsSave(const McPrefs& in) {
   ok = p.putBool("ble_on", in.ble_on) > 0 && ok;
   ok = p.putBool("usb_comp", in.usb_companion) > 0 && ok;
   ok = p.putUInt("ble_pin", in.ble_pin) > 0 && ok;
+  ok = p.putBool("pgr_1w", in.pager_1w) > 0 && ok;
+  ok = p.putBool("pgr_hp", in.pager_high_power) > 0 && ok;
+  ok = p.putBool("global_on", in.global_on) > 0 && ok;
   const McMeshOpts& o = in.opts;
   ok = p.putUChar("man_add", o.manual_add) > 0 && ok;
   ok = p.putUChar("aa_cfg", o.autoadd_config) > 0 && ok;

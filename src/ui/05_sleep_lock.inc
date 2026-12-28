@@ -38,7 +38,7 @@ static uint32_t tdeckProSleepClockMinuteKey() {
 // collide with an unread state that happens to hash the same way.
 static uint64_t tdeckProSleepUnreadKey() {
     uint32_t chanMask = 0;
-    for (int i = 0; i < MESH_CHANNELS; i++) {
+    for (int i = 0; i < MAX_CHANNELS; i++) {
         if (s_channelNeedsAttention[i]) chanMask |= (1u << (i % 24));
     }
     int dm = mcDmUnreadCount();
@@ -52,7 +52,7 @@ static uint64_t tdeckProSleepUnreadKey() {
 // something is unread, which is what the count line did before them.
 static bool tdeckProSleepHasUnread() {
     if (mcDmUnreadCount() > 0) return true;
-    for (int i = 0; i < MESH_CHANNELS; i++) {
+    for (int i = 0; i < MAX_CHANNELS; i++) {
         if (s_channelNeedsAttention[i]) return true;
     }
     return false;
@@ -139,7 +139,7 @@ static size_t tdeckProBreakAt(const char *txt, const lv_font_t *font, int maxW,
 // The channel a preview row belongs to, as it should read on the panel.
 static void tdeckProSleepChannelLabel(int chanIdx, char *out, size_t outLen) {
     if (!out || outLen == 0) return;
-    if (chanIdx < 0 || chanIdx >= MESH_CHANNELS) {
+    if (chanIdx < 0 || chanIdx >= MAX_CHANNELS) {
         snprintf(out, outLen, "DM");
         return;
     }
@@ -160,7 +160,7 @@ static int tdeckProCollectSleepMsgs(const TdeckProRecentMsg *out[kTdeckProSleepM
         const TdeckProRecentMsg &m = s_tdeckProRecentMsgs[idx];
         const bool live = (m.chanIdx < 0)
                               ? dmUnread
-                              : (m.chanIdx < MESH_CHANNELS && s_channelNeedsAttention[m.chanIdx]);
+                              : (m.chanIdx < MAX_CHANNELS && s_channelNeedsAttention[m.chanIdx]);
         if (live) out[found++] = &m;
     }
     return found;
@@ -1847,6 +1847,85 @@ static bool serviceWakeButton(WakeButtonPoll &st, bool pressed, uint32_t nowMs,
 #endif  // HAS_WAKE_BUTTON
 
 #if defined(DEVICE_MESH_DECK)
+// ── LoRa Pager vibration motor ──────────────────────────────────────────────
+// On expander 0x59 P14, the same port as the LED (P10-12) and the touch reset
+// (P13), so every write goes through the shared handle and is read-modify-write,
+// masked to its own bit. A plain on/off driver, so the styles are the P4's
+// timings (tdisplay_p4_haptic.cpp) without its gain; Gentle is softer only by
+// being shorter. Non-blocking: play() queues steps and meshDeckHapticService()
+// advances them from the loop.
+static bool meshDeckMotorWrite(bool on) {
+    if (!s_mdButtonsReady || !meshDeckPagerPresent()) return false;
+    const bool level = MESH_DECK_PAGER_MOTOR_ON_HIGH ? on : !on;
+    uint8_t out = 0;
+    if (!s_mdButtons.readReg(Aw9523::REG_OUTPUT1, out)) return false;
+    out = level ? (uint8_t)(out | MESH_DECK_PAGER_MOTOR_BIT)
+                : (uint8_t)(out & ~MESH_DECK_PAGER_MOTOR_BIT);
+    if (!s_mdButtons.writeReg(Aw9523::REG_OUTPUT1, out)) return false;
+    static bool configured = false;
+    if (!configured) {
+        // Output level first, then direction, so the pin never drives "on"
+        // for a moment while it changes over.
+        uint8_t cfg = 0xFF;
+        if (!s_mdButtons.readReg(Aw9523::REG_CONFIG1, cfg)) return false;
+        if (!s_mdButtons.writeReg(Aw9523::REG_CONFIG1,
+                                  (uint8_t)(cfg & ~MESH_DECK_PAGER_MOTOR_BIT))) return false;
+        configured = true;
+    }
+    return true;
+}
+
+struct MdHapStep { uint16_t ms; bool on; };
+static MdHapStep s_mdHapSteps[8];
+static uint8_t   s_mdHapCount = 0;
+static uint8_t   s_mdHapIdx = 0;
+static uint32_t  s_mdHapNextMs = 0;
+// {on1, gap1, on2, beatGap} per style, Off first; on2 == 0 is a single buzz.
+static constexpr uint16_t kMdHapStyles[HAPTIC_CFG_COUNT][4] = {
+    {  0,  0,   0,   0},   // Off
+    {120,  0,   0, 120},   // Pulse
+    { 60,  0,   0, 140},   // Gentle
+    {350,  0,   0, 200},   // Long
+    { 60, 90, 120, 300},   // Heartbeat: lub-dub
+};
+
+static void meshDeckHapticStart() {
+    s_mdHapIdx = 0;
+    meshDeckMotorWrite(s_mdHapSteps[0].on);
+    s_mdHapNextMs = millis() + s_mdHapSteps[0].ms;
+}
+
+static void meshDeckHapticPlay(uint8_t style, uint8_t beats) {
+    if (s_mdHapIdx < s_mdHapCount) return;   // one buzz for a burst, as on the P4
+    if (style == HAPTIC_CFG_OFF || style >= HAPTIC_CFG_COUNT || !meshDeckPagerPresent()) return;
+    const uint16_t *st = kMdHapStyles[style];
+    if (beats < 1) beats = 1;
+    if (beats > 2) beats = 2;
+    uint8_t n = 0;
+    for (uint8_t b = 0; b < beats; b++) {
+        s_mdHapSteps[n++] = {st[0], true};
+        if (st[2]) {
+            s_mdHapSteps[n++] = {st[1], false};
+            s_mdHapSteps[n++] = {st[2], true};
+        }
+        if (b + 1 < beats) s_mdHapSteps[n++] = {st[3], false};
+    }
+    s_mdHapCount = n;
+    meshDeckHapticStart();
+}
+
+static void meshDeckHapticService() {
+    if (s_mdHapIdx >= s_mdHapCount) return;
+    const uint32_t now = millis();
+    if ((int32_t)(now - s_mdHapNextMs) < 0) return;
+    if (++s_mdHapIdx < s_mdHapCount) {
+        meshDeckMotorWrite(s_mdHapSteps[s_mdHapIdx].on);
+        s_mdHapNextMs = now + s_mdHapSteps[s_mdHapIdx].ms;
+    } else {
+        meshDeckMotorWrite(false);
+    }
+}
+
 // The front buttons hang off expander 0x59, not GPIO, so they are polled rather
 // than interrupt-driven. Per the Attaky docs the right shoulder is R1 = P06 and
 // Power = P07. P06 is bound here; P07 is left alone so Power keeps the meaning
@@ -1865,7 +1944,7 @@ static void meshDeckPollButtons() {
     lastPollMs = now;
 
     uint8_t p0 = 0xFF;
-    if (!s_mdButtons.readPort(0, p0)) return;
+    if (!meshDeckReadButtons(p0)) return;
 
     // Same reasoning as the matrix scan: every button reading pressed at once
     // is a bad read, not a hand. Acting on it would inject D-pad keys, and any

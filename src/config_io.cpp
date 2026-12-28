@@ -6,6 +6,7 @@
 #include "utf8_utils.h"
 #include "i18n.h"
 #include "storage.h"
+#include "hal/mesh_deck_pager.h"
 #include <Preferences.h>
 #include <nvs.h>
 #include <nvs_flash.h>
@@ -718,7 +719,8 @@ static bool sdBeginProbe() {
         sdReady = true;
         return true;
     }
-#if (defined(HAS_SD_MMC) && HAS_SD_MMC) || (defined(HAS_SD_SOFT_SPI) && HAS_SD_SOFT_SPI)
+#if (defined(HAS_SD_MMC) && HAS_SD_MMC) || (defined(HAS_SD_SOFT_SPI) && HAS_SD_SOFT_SPI) \
+    || HAS_PAGER_SD
     sdReady = storageBegin();
     return sdReady;
 #elif (SD_CS < 0)
@@ -967,6 +969,8 @@ void sdGetProbeStatus(SdProbeStatus &out) {
     out = SdProbeStatus{};
 #if (defined(HAS_SD_MMC) && HAS_SD_MMC) || (defined(HAS_SD_SOFT_SPI) && HAS_SD_SOFT_SPI)
     out.hasSlot = true;
+#elif HAS_PAGER_SD
+    out.hasSlot = meshDeckPagerPresent();
 #elif HAS_SD_CARD && (SD_CS >= 0)
     out.hasSlot = true;
 #else
