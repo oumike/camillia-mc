@@ -731,6 +731,7 @@ Spell Check: %s%s	Correcteur orthographique : %s%s
 Splash Melody: %s	Mélodie de démarrage : %s
 Splash melody: %s	Mélodie de démarrage : %s
 Stale - 	Périmé - 
+Startup sound	Mélodie de démarrage
 State Map	Carte d'état
 State map disabled	Carte des états désactivée
 State map unavailable	Carte d'état indisponible

@@ -700,6 +700,7 @@ silent. The Mesh Deck needs a LoRa Pager for both.
 | --- | --- | --- |
 | **Mute alerts** | Silences the alert sound. Vibration has its own setting. | Off |
 | **Alert sound** | **Default**, **Chirpy** or **Bass**. | Default |
+| **Startup sound** | The tune played while the device starts. | On |
 | **Volume** | How loud, in steps of 10%. Plays a sample. | |
 | **Vibration** | Mesh Deck with a LoRa Pager only. **Off**, **Pulse**, **Gentle**, **Long** or **Heartbeat**. | Pulse |
 | **Keyboard blink** | T-Deck only. Blinks the keyboard light while the screen is off and something is unread. Any key press stops it until the next message. | On |

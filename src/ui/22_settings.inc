@@ -312,6 +312,7 @@ enum SetRowId : int8_t {
     SET_PATH_HASH,
     SET_SCOPE,
     SET_ALERT_MUTE,
+    SET_STARTUP_SOUND,
     SET_ALERT_SOUND,
     SET_VOLUME,
     SET_VIBRATION,
@@ -405,6 +406,7 @@ static const SetRowSpec kSetRows[] = {
     {SET_HEADER,      TR_NOOP("Sound"), LV_SYMBOL_BELL},
     {SET_ALERT_MUTE,  TR_NOOP("Mute alerts")},
     {SET_ALERT_SOUND, TR_NOOP("Alert sound")},
+    {SET_STARTUP_SOUND, TR_NOOP("Startup sound")},
 #if HAS_VOLUME_CONTROL
     {SET_VOLUME,      TR_NOOP("Volume")},
 #endif
@@ -438,7 +440,7 @@ static bool setRowShown(SetRowId id) {
         case SET_LORA_MODULE: return meshDeckPagerPresent();
         case SET_HIGH_POWER:  return meshDeckPagerPresent() && the_mesh.pager1w();
 #endif
-        case SET_ALERT_MUTE: case SET_ALERT_SOUND: case SET_VOLUME:
+        case SET_ALERT_MUTE: case SET_ALERT_SOUND: case SET_STARTUP_SOUND: case SET_VOLUME:
             return boardAudioPresent();
         case SET_VIBRATION:   return boardHapticPresent();
         default:              return true;
@@ -668,6 +670,9 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             break;
         case SET_ALERT_MUTE:
             snprintf(out, cap, "%s", onOff(cfgAlertMuted(s_cfg.msgAlertSound)));
+            break;
+        case SET_STARTUP_SOUND:
+            snprintf(out, cap, "%s", onOff(s_cfg.splashMelodyEnabled));
             break;
         case SET_ALERT_SOUND:
             snprintf(out, cap, "%s", msgAlertSoundName(cfgAlertStyle(s_cfg.msgAlertSound)));
@@ -1527,6 +1532,11 @@ static void setToggleAlertMute() {
     markConfigDirty();
 }
 
+static void setToggleStartupSound() {
+    s_cfg.splashMelodyEnabled = !s_cfg.splashMelodyEnabled;
+    markConfigDirty();
+}
+
 static void setToggleKbBlink() {
     s_cfg.kbBlinkEnabled = !s_cfg.kbBlinkEnabled;   // serviceKbBlink() ends one under way
     markConfigDirty();
@@ -1704,7 +1714,8 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
     if (boardAudioPresent()) {
         s.alert_sound = cfgAlertStyle(s_cfg.msgAlertSound);
         s.alert_muted = cfgAlertMuted(s_cfg.msgAlertSound);
-        s.has |= MC_CFG_ALERT_SOUND | MC_CFG_ALERT_MUTE;
+        s.startup_sound = s_cfg.splashMelodyEnabled;
+        s.has |= MC_CFG_ALERT_SOUND | MC_CFG_ALERT_MUTE | MC_CFG_STARTUP_SOUND;
 #if HAS_VOLUME_CONTROL
         s.volume_pct = s_cfg.volumePct;
         s.has |= MC_CFG_VOLUME;
@@ -1944,8 +1955,9 @@ static void applyImport() {
             (s.has & MC_CFG_ALERT_SOUND) ? s.alert_sound : cfgAlertStyle(s_cfg.msgAlertSound),
             (s.has & MC_CFG_ALERT_MUTE) ? s.alert_muted : cfgAlertMuted(s_cfg.msgAlertSound));
     }
-#if HAS_HAPTIC
+    if (s.has & MC_CFG_STARTUP_SOUND) s_cfg.splashMelodyEnabled = s.startup_sound;
     if (s.has & MC_CFG_KB_BLINK) s_cfg.kbBlinkEnabled = s.kb_blink;
+#if HAS_HAPTIC
     if (s.has & MC_CFG_VIBRATION) cfgSetHapticStyle(s_cfg, s.vibration);
 #endif
     if (s.has & MC_CFG_VOLUME) s_cfg.volumePct = cfgCoerceVolume(s.volume_pct);
@@ -2712,6 +2724,7 @@ static void setActivateRow(int rowIdx) {
             markConfigDirty();
             break;
         case SET_ALERT_MUTE:  setToggleAlertMute(); break;
+        case SET_STARTUP_SOUND: setToggleStartupSound(); break;
         case SET_ALERT_SOUND: openAlertSoundMenu(); break;
         case SET_KB_BLINK:    setToggleKbBlink(); break;
         case SET_VOLUME:      setStepVolume(1, /*wrap=*/true); break;
@@ -2779,6 +2792,7 @@ static void setAdjustRow(int rowIdx, int dir) {
         case SET_NAV_ALIGN: setStepNavAlign(dir); break;
         case SET_CHAN_PANEL: setToggleChannelPanel(); break;
         case SET_ALERT_MUTE:  setToggleAlertMute(); break;
+        case SET_STARTUP_SOUND: setToggleStartupSound(); break;
         case SET_ALERT_SOUND: setStepAlertSound(dir); break;
         case SET_KB_BLINK:    setToggleKbBlink(); break;
         case SET_VOLUME:      setStepVolume(dir, /*wrap=*/false); break;

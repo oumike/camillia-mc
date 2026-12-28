@@ -628,6 +628,7 @@ static void appendConfigForm(String &out) {
     if (boardAudioPresent()) {
     sectionOpen(out, "sound", "Sound", nullptr);
     appendCheckbox(out, "amute", "Mute alerts", cfgAlertMuted(s_cfg.msgAlertSound));
+    appendCheckbox(out, "ssnd", "Startup sound", s_cfg.splashMelodyEnabled);
     out += "<label>Alert sound<select name=asound>";
     {
         static const char *const kNames[] = {"Default", "Chirpy", "Bass"};
@@ -1160,6 +1161,10 @@ static void handleSave() {
         long style = cfgAlertStyle(s_cfg.msgAlertSound);
         argInt("asound", style);
         if (style < 0 || style >= MSG_ALERT_SOUND_OFF) style = cfgAlertStyle(s_cfg.msgAlertSound);
+        if (sServer.hasArg("ssnd") != s_cfg.splashMelodyEnabled) {
+            s_cfg.splashMelodyEnabled = !s_cfg.splashMelodyEnabled;
+            uiDirty = true;
+        }
         const uint8_t packed = cfgAlertSoundPack((uint8_t)style, sServer.hasArg("amute"));
         if (packed != s_cfg.msgAlertSound) {
             s_cfg.msgAlertSound = packed;

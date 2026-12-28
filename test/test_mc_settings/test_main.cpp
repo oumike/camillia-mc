@@ -315,9 +315,10 @@ static void test_opts_out_of_range_dropped() {
 static void test_sound_roundtrip_and_bounds() {
   McCfgSnapshot s;
   memset(&s, 0, sizeof s);
-  s.has = MC_CFG_ALERT_SOUND | MC_CFG_ALERT_MUTE | MC_CFG_VOLUME;
+  s.has = MC_CFG_ALERT_SOUND | MC_CFG_ALERT_MUTE | MC_CFG_STARTUP_SOUND | MC_CFG_VOLUME;
   s.alert_sound = MC_ALERT_BASS;
   s.alert_muted = true;
+  s.startup_sound = true;
   s.volume_pct = 30;
   char buf[512];
   size_t n = mcCfgWrite(s, false, buf, sizeof buf);
@@ -327,10 +328,11 @@ static void test_sound_roundtrip_and_bounds() {
   TEST_ASSERT_EQUAL_HEX32(s.has, r.has);
   TEST_ASSERT_EQUAL(MC_ALERT_BASS, r.alert_sound);
   TEST_ASSERT_TRUE(r.alert_muted);
+  TEST_ASSERT_TRUE(r.startup_sound);
   TEST_ASSERT_EQUAL(30, r.volume_pct);
 
   const char* bad = "format: \"camillia-mc 1\"\nalert_sound: off\nvolume: 101\n"
-                    "alerts_muted: perhaps\n# end of Camillia settings\n";
+                    "alerts_muted: perhaps\nstartup_sound: maybe\n# end of Camillia settings\n";
   TEST_ASSERT_TRUE(mcCfgParse(bad, strlen(bad), r));
   TEST_ASSERT_EQUAL_HEX32(0, r.has);
 }
