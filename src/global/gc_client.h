@@ -14,6 +14,7 @@ void gcClientConfigure(bool run, uint32_t node, const char* name);
 bool gcClientConnected();
 // Queues a text (at most kGcSendCap bytes). False when offline or full. One
 // that a dropped connection interrupts goes out when it is back.
-bool gcClientSend(uint32_t id, const char* text);
+// react_to: see gcEncodeText().
+bool gcClientSend(uint32_t id, const char* text, uint32_t react_to = 0);
 // The next message or name received; false when there is none.
 bool gcClientPoll(GcIncoming& out);

@@ -86,6 +86,8 @@ int chatMsgCount(const McThreadKey& key) {
 
 bool chatMsgAt(const McThreadKey& key, int idx, ChatMsg& out) {
   out.global = chatIsGlobal(key);
+  out.global_id = 0;
+  out.reaction_n = 0;
   if (!out.global) return the_mesh.msgAt(key, idx, out);
   const GcMsg* m = s_store.at(idx);
   if (!m) return false;
@@ -97,6 +99,8 @@ bool chatMsgAt(const McThreadKey& key, int idx, ChatMsg& out) {
   out.hops = 0xFF;
   strlcpy(out.sender, m->sender, sizeof out.sender);
   strlcpy(out.long_text, m->text, sizeof out.long_text);
+  out.global_id = m->id;
+  out.reaction_n = s_store.reactions(m->id, out.reaction, ChatMsg::kMaxReactions);
   return true;
 }
 
@@ -113,12 +117,23 @@ size_t chatTextCap(const McThreadKey& key) {
   return chatIsGlobal(key) ? kGcSendCap : the_mesh.channelTextCap();
 }
 
+static uint32_t newId() {
+  const uint32_t id = esp_random();
+  return id ? id : 1;
+}
+
 bool chatSend(const McThreadKey& key, const char* text) {
   if (!chatIsGlobal(key)) return the_mesh.sendChannelText(key.channel_idx, text);
   if (!gcEnabled()) return false;
-  uint32_t id = esp_random();
-  if (!id) id = 1;
+  const uint32_t id = newId();
   if (!gcClientSend(id, text)) return false;
   s_store.addOutgoing(s_node, id, text, the_mesh.rtcNow());
+  return true;
+}
+
+bool chatReact(uint32_t global_id, const char* emoji) {
+  if (!gcEnabled() || !global_id) return false;
+  if (!gcClientSend(newId(), emoji, global_id)) return false;
+  s_store.addReaction(s_node, global_id, emoji);
   return true;
 }

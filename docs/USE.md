@@ -303,6 +303,9 @@ Global is where they meet.
 - A message carries up to 200 bytes. A sent message gets no delivery mark. The
   last 64 messages are kept through a restart; ones sent while you were offline
   do not arrive later.
+- **Reactions** show under the message they answer, with a count when more than
+  one person picked the same emoji. To send one, select a message and press
+  **E**.
 - There are no direct messages over Global. Camillia for Meshtastic users who
   set their signature policy to Strict do not see messages from this firmware.
 
@@ -336,7 +339,8 @@ press Enter to try again.
   you pick is inserted at the cursor. The button isn't shown when you write a
   repeater command.
 - On the chat screen, **E** opens the tray in send mode: the emoji you pick is
-  sent on its own.
+  sent on its own. On **Global**, with a message selected, it goes out as a
+  reaction to that message instead.
 
 In the tray, move with the trackball and press Enter; Backspace closes it.
 

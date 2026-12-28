@@ -6,6 +6,7 @@
 #pragma once
 
 #include "global/gc_proto.h"
+#include "global/gc_store.h"
 #include "mc/mc_store.h"
 
 // A message of either kind. Global's text is longer than McMsg::text holds, so
@@ -13,6 +14,11 @@
 struct ChatMsg : McMsg {
   bool global = false;
   char long_text[kGcTextMax + 1];
+  // Global only: what a reaction names the message by, and those it has.
+  static constexpr int kMaxReactions = 6;
+  uint32_t global_id = 0;
+  int reaction_n = 0;
+  GcReactionCount reaction[kMaxReactions];
   const char* body() const { return global ? long_text : text; }
 };
 
@@ -32,3 +38,5 @@ void chatMarkRead(const McThreadKey& key);
 // Channels and Global only; the most bytes one message may carry.
 size_t chatTextCap(const McThreadKey& key);
 bool chatSend(const McThreadKey& key, const char* text);
+// Sends an emoji on Global as a reaction to a message (ChatMsg::global_id).
+bool chatReact(uint32_t global_id, const char* emoji);

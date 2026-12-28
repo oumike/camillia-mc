@@ -33,6 +33,14 @@ static const uint8_t kMtName[] = {  // id 0x01020305, "Base Camp"
     0x34,
 };
 
+static const uint8_t kMtReaction[] = {  // id 0x01020306, thumbs up to 0x0A0B0C0D
+    0x0a, 0x34, 0x0d, 0xd4, 0xc3, 0xb2, 0xa1, 0x15, 0xff, 0xff, 0xff, 0xff, 0x18, 0x40, 0x2a, 0x14,
+    0xcb, 0x68, 0x1b, 0xba, 0x3f, 0xad, 0x02, 0xde, 0x08, 0xc4, 0x2b, 0xf4, 0x3f, 0x28, 0x4d, 0xa5,
+    0x2b, 0x15, 0x53, 0xe5, 0x35, 0x06, 0x03, 0x02, 0x01, 0x45, 0x00, 0x00, 0x00, 0x00, 0x48, 0x00,
+    0x78, 0x00, 0x98, 0x01, 0xd4, 0x01, 0x12, 0x06, 0x47, 0x6c, 0x6f, 0x62, 0x61, 0x6c, 0x1a, 0x09,
+    0x21, 0x61, 0x31, 0x62, 0x32, 0x63, 0x33, 0x64, 0x34,
+};
+
 static void test_aes256_ctr_nist() {
   // NIST SP 800-38A F.5.5, all four blocks.
   const uint8_t key[32] = {0x60, 0x3d, 0xeb, 0x10, 0x15, 0xca, 0x71, 0xbe, 0x2b, 0x73, 0xae,
@@ -74,6 +82,21 @@ static void test_text_is_byte_identical_to_camillia_mt() {
   TEST_ASSERT_EQUAL(sizeof kMtText,
                     gcEncodeText(kFrom, 0x01020304, kMtTextBody, out, sizeof out));
   TEST_ASSERT_EQUAL_MEMORY(kMtText, out, sizeof kMtText);
+}
+
+static void test_reaction_like_camillia_mt() {
+  static const char kThumb[] = "\xF0\x9F\x91\x8D";
+  GcIncoming in;
+  TEST_ASSERT_TRUE(gcDecode(kMtReaction, sizeof kMtReaction, kMe, in));
+  TEST_ASSERT_TRUE(in.kind == GcIncoming::Kind::Text);
+  TEST_ASSERT_EQUAL_HEX32(0x0A0B0C0D, in.react_to);
+  TEST_ASSERT_EQUAL_STRING(kThumb, in.text);
+  uint8_t out[kGcEnvelopeMax];
+  TEST_ASSERT_EQUAL(sizeof kMtReaction,
+                    gcEncodeText(kFrom, 0x01020306, kThumb, out, sizeof out, 0x0A0B0C0D));
+  TEST_ASSERT_EQUAL_MEMORY(kMtReaction, out, sizeof kMtReaction);
+  TEST_ASSERT_TRUE(gcDecode(kMtText, sizeof kMtText, kMe, in));
+  TEST_ASSERT_EQUAL(0, in.react_to);
 }
 
 static void test_name_round_trip() {
@@ -214,6 +237,57 @@ static void test_store_wraps() {
   TEST_ASSERT_EQUAL(GcStore::kMaxMsgs + 5, s.at(s.count() - 1)->ts);
 }
 
+static GcIncoming reaction(uint32_t from, uint32_t target, const char* emoji) {
+  static uint32_t id = 9000;
+  GcIncoming in = text(from, id++, emoji);
+  in.react_to = target;
+  return in;
+}
+
+static void test_store_reactions() {
+  GcStore s;
+  GcReactionCount r[3];
+  s.receive(text(5, 100, "hi"), 1);
+  s.markRead();
+  TEST_ASSERT_EQUAL(0, s.reactions(100, r, 3));
+  TEST_ASSERT_FALSE(s.receive(reaction(6, 100, "A"), 2));
+  s.receive(reaction(7, 100, "B"), 2);
+  s.receive(reaction(8, 100, "A"), 2);
+  s.receive(reaction(8, 100, "A"), 2);  // the same person again
+  s.addReaction(kMe, 100, "A");
+  s.receive(reaction(6, 101, "C"), 2);  // another message
+  TEST_ASSERT_EQUAL(1, s.count());      // none is a message of its own
+  TEST_ASSERT_EQUAL(0, s.unread());
+  TEST_ASSERT_EQUAL(2, s.reactions(100, r, 3));
+  TEST_ASSERT_EQUAL_STRING("A", r[0].emoji);
+  TEST_ASSERT_EQUAL(3, r[0].n);
+  TEST_ASSERT_EQUAL_STRING("B", r[1].emoji);
+  TEST_ASSERT_EQUAL(1, r[1].n);
+  TEST_ASSERT_EQUAL(1, s.reactions(100, r, 1));
+  TEST_ASSERT_EQUAL(3, r[0].n);
+  TEST_ASSERT_EQUAL(0, s.reactions(0, r, 3));
+
+  for (uint32_t i = 0; i < GcStore::kMaxReactions; i++) s.receive(reaction(i + 1, 200, "D"), 3);
+  TEST_ASSERT_EQUAL(0, s.reactions(100, r, 3));  // the oldest went
+  TEST_ASSERT_EQUAL(1, s.reactions(200, r, 3));
+  TEST_ASSERT_EQUAL(GcStore::kMaxReactions, r[0].n);
+}
+
+// v0.2.0 test builds saved a history without reactions.
+static void test_store_loads_version_1() {
+  GcStore s, t;
+  s.receive(text(5, 1, "old"), 1);
+  std::vector<uint8_t> b(GcStore::kMaxBlob);
+  b.resize(s.serialize(b.data(), b.size()));
+  b[3] = 1;
+  b.erase(b.begin() + 10, b.begin() + 12);  // the reaction count
+  uint32_t h = 2166136261u;
+  for (size_t i = 0; i < b.size() - 4; i++) h = (h ^ b[i]) * 16777619u;
+  for (int i = 0; i < 4; i++) b[b.size() - 4 + i] = (uint8_t)(h >> (8 * i));
+  TEST_ASSERT_TRUE(t.deserialize(b.data(), b.size()));
+  TEST_ASSERT_EQUAL_STRING("old", t.at(0)->text);
+}
+
 static void test_store_save_and_load() {
   GcStore s, t;
   const std::string longest(kGcTextMax, 'z');
@@ -221,6 +295,7 @@ static void test_store_save_and_load() {
   for (uint32_t i = 1; i <= GcStore::kMaxNames; i++) s.receive(name(i, "Name"), 0);
   s.markRead();
   s.receive(text(77, 1, "new"), 9);
+  for (uint32_t i = 1; i <= GcStore::kMaxReactions; i++) s.receive(reaction(i, 77, "E"), 0);
   TEST_ASSERT_TRUE(s.dirty());
   std::vector<uint8_t> b(GcStore::kMaxBlob);
   const size_t n = s.serialize(b.data(), b.size());
@@ -232,6 +307,10 @@ static void test_store_save_and_load() {
   TEST_ASSERT_EQUAL(1, t.unread());
   TEST_ASSERT_EQUAL_STRING(longest.c_str(), t.at(0)->text);
   TEST_ASSERT_EQUAL_STRING("new", t.at(t.count() - 1)->text);
+  GcReactionCount rc;
+  TEST_ASSERT_EQUAL(1, t.reactions(77, &rc, 1));
+  TEST_ASSERT_EQUAL_STRING("E", rc.emoji);
+  TEST_ASSERT_EQUAL(GcStore::kMaxReactions, rc.n);
   TEST_ASSERT_FALSE(t.receive(text(77, 1, "new"), 9));  // still known after a restart
   char out[kGcNameMax + 1];
   t.nameOf(1, out, sizeof out);
@@ -249,6 +328,7 @@ int main() {
   RUN_TEST(test_aes256_ctr_nist);
   RUN_TEST(test_reads_camillia_mt);
   RUN_TEST(test_text_is_byte_identical_to_camillia_mt);
+  RUN_TEST(test_reaction_like_camillia_mt);
   RUN_TEST(test_name_round_trip);
   RUN_TEST(test_send_limits);
   RUN_TEST(test_drops_what_is_not_ours_to_show);
@@ -258,6 +338,8 @@ int main() {
   RUN_TEST(test_store_messages);
   RUN_TEST(test_store_names);
   RUN_TEST(test_store_wraps);
+  RUN_TEST(test_store_reactions);
+  RUN_TEST(test_store_loads_version_1);
   RUN_TEST(test_store_save_and_load);
   return UNITY_END();
 }

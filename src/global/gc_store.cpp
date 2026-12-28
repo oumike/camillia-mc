@@ -13,7 +13,8 @@
 
 namespace {
 
-constexpr uint8_t kMagic[4] = {'G', 'C', 'H', 1};  // last byte: version
+// The last byte is the version. 1 had no reactions; it still loads.
+constexpr uint8_t kMagic[4] = {'G', 'C', 'H', 2};
 
 // PSRAM when there is some: about 20 KB.
 void* allocZeroed(size_t n, size_t size) {
@@ -57,16 +58,18 @@ void copyCapped(char* out, size_t cap, const char* in) {
 GcStore::~GcStore() {
   free(msgs_);
   free(names_);
+  free(reactions_);
 }
 
 bool GcStore::ensureAlloc() {
   if (!msgs_) msgs_ = (GcMsg*)allocZeroed(kMaxMsgs, sizeof(GcMsg));
   if (!names_) names_ = (Name*)allocZeroed(kMaxNames, sizeof(Name));
-  return msgs_ && names_;
+  if (!reactions_) reactions_ = (Reaction*)allocZeroed(kMaxReactions, sizeof(Reaction));
+  return msgs_ && names_ && reactions_;
 }
 
 void GcStore::clear() {
-  head_ = count_ = unread_ = 0;
+  head_ = count_ = unread_ = reaction_count_ = 0;
   if (names_) memset(names_, 0, sizeof(Name) * kMaxNames);
 }
 
@@ -126,6 +129,10 @@ bool GcStore::receive(const GcIncoming& in, uint32_t ts) {
     setName(in.from, in.text);
     return false;
   }
+  if (in.react_to) {
+    addReaction(in.from, in.react_to, in.text);
+    return false;
+  }
   for (int i = 0; i < count_; i++) {
     const GcMsg* m = at(i);
     if (m->from == in.from && m->id == in.id) return false;
@@ -154,6 +161,42 @@ bool GcStore::addOutgoing(uint32_t from, uint32_t id, const char* text, uint32_t
   return true;
 }
 
+void GcStore::addReaction(uint32_t from, uint32_t target, const char* emoji) {
+  if (!ensureAlloc() || !target) return;
+  Reaction r = {};
+  r.target = target;
+  r.from = from;
+  copyCapped(r.emoji, sizeof r.emoji, emoji);
+  if (!r.emoji[0]) return;
+  for (int i = 0; i < reaction_count_; i++) {
+    const Reaction& o = reactions_[i];
+    if (o.target == target && o.from == from && !strcmp(o.emoji, r.emoji)) return;
+  }
+  if (reaction_count_ == kMaxReactions) {
+    memmove(reactions_, reactions_ + 1, sizeof(Reaction) * (kMaxReactions - 1));
+    reaction_count_--;
+  }
+  reactions_[reaction_count_++] = r;
+  dirty_ = true;
+}
+
+int GcStore::reactions(uint32_t target, GcReactionCount* out, int max) const {
+  int n = 0;
+  for (int i = 0; target && i < reaction_count_; i++) {
+    const Reaction& r = reactions_[i];
+    if (r.target != target) continue;
+    int k = 0;
+    while (k < n && strcmp(out[k].emoji, r.emoji)) k++;
+    if (k < n) {
+      out[k].n++;
+    } else if (n < max) {
+      memcpy(out[n].emoji, r.emoji, sizeof r.emoji);
+      out[n++].n = 1;
+    }
+  }
+  return n;
+}
+
 void GcStore::markRead() {
   if (!unread_) return;
   unread_ = 0;
@@ -163,13 +206,15 @@ void GcStore::markRead() {
 size_t GcStore::serialize(uint8_t* out, size_t cap) {
   int names = 0;
   for (int i = 0; names_ && i < kMaxNames; i++) names += names_[i].node != 0;
-  const size_t need = 4 + 2 + 2 + 2 + count_ * kMsgBlob + names * kNameBlob + 4;
+  const size_t need = 4 + 4 * 2 + count_ * kMsgBlob + names * kNameBlob +
+                      reaction_count_ * kReactionBlob + 4;
   if (!out || cap < need) return 0;
   Out o{out};
   o.raw(kMagic, 4);
   o.u16((uint16_t)count_);
   o.u16((uint16_t)unread_);
   o.u16((uint16_t)names);
+  o.u16((uint16_t)reaction_count_);
   for (int i = 0; i < count_; i++) {
     const GcMsg* m = at(i);
     o.u32(m->ts);
@@ -184,6 +229,11 @@ size_t GcStore::serialize(uint8_t* out, size_t cap) {
     o.u32(names_[i].node);
     o.raw(names_[i].name, sizeof names_[i].name);
   }
+  for (int i = 0; i < reaction_count_; i++) {
+    o.u32(reactions_[i].target);
+    o.u32(reactions_[i].from);
+    o.raw(reactions_[i].emoji, kGcEmojiCap);
+  }
   o.u32(fnv1a(out, need - 4));
   dirty_ = false;
   return need;
@@ -193,11 +243,20 @@ bool GcStore::deserialize(const uint8_t* in, size_t len) {
   if (!ensureAlloc()) return false;
   clear();
   dirty_ = false;
-  if (!in || len < 14 || memcmp(in, kMagic, 4)) return false;
+  if (!in || len < 16 || memcmp(in, kMagic, 3)) return false;
+  const int version = in[3];
+  if (version != 1 && version != kMagic[3]) return false;
   In r{in + 4};
   const int count = r.u16(), unread = r.u16(), names = r.u16();
-  if (count > kMaxMsgs || unread > count || names > kMaxNames) return false;
-  if (len != 4 + 2 + 2 + 2 + count * kMsgBlob + names * kNameBlob + 4) return false;
+  const int reactions = version == 1 ? 0 : r.u16();
+  if (count > kMaxMsgs || unread > count || names > kMaxNames ||
+      reactions > kMaxReactions) {
+    return false;
+  }
+  if (len != (size_t)(r.p - in) + count * kMsgBlob + names * kNameBlob +
+                 reactions * kReactionBlob + 4) {
+    return false;
+  }
   In sum{in + len - 4};
   if (sum.u32() != fnv1a(in, len - 4)) return false;
   for (int i = 0; i < count; i++) {
@@ -216,6 +275,13 @@ bool GcStore::deserialize(const uint8_t* in, size_t len) {
     r.raw(names_[i].name, sizeof names_[i].name);
     names_[i].name[sizeof names_[i].name - 1] = '\0';
     names_[i].used = ++name_clock_;
+  }
+  for (int i = 0; i < reactions; i++) {
+    Reaction& o = reactions_[reaction_count_++];
+    o.target = r.u32();
+    o.from = r.u32();
+    r.raw(o.emoji, sizeof o.emoji);
+    o.emoji[sizeof o.emoji - 1] = '\0';
   }
   unread_ = unread;
   dirty_ = false;

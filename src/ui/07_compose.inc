@@ -157,9 +157,23 @@ static void refreshEmojiPickerSelection() {
 }
 
 // One glyph, sent on its own to the open channel.
-static void sendQuickEmoji(const char *emoji) {
+// The Global message under the chat cursor, which an emoji sent now reacts to;
+// 0 when there is none. MeshCore's own channels have no reactions.
+static uint32_t chatCursorReactionTarget() {
+    if (!isGlobalTab(s_activeChannel) || !s_pagerChatCursorMode
+        || s_pagerChatCursorDisplayIndex < 0) {
+        return 0;
+    }
+    ChatMsg m;
+    return chatMsgAt(McMesh::channelKey((uint8_t)s_activeChannel),
+                     s_pagerChatCursorDisplayIndex, m) ? m.global_id : 0;
+}
+
+static void sendQuickEmoji(const char *emoji, uint32_t reactTo) {
     if (!emoji || !emoji[0] || !isChatTab(s_activeChannel)) return;
-    if (!chatSend(McMesh::channelKey((uint8_t)s_activeChannel), emoji)) {
+    const bool sent = reactTo ? chatReact(reactTo, emoji)
+                              : chatSend(McMesh::channelKey((uint8_t)s_activeChannel), emoji);
+    if (!sent) {
         openCfgActionMessageModal(isGlobalTab(s_activeChannel) && !gcConnected()
                                       ? TR("Offline: Global needs internet")
                                       : TR("Message could not be sent."),
@@ -235,8 +249,9 @@ static void showEmojiInsertToast(const char *glyph) {
 static void emojiPickerActivate(int idx) {
     if (idx < 0 || idx >= s_pickerCount) return;
     if (s_emojiPickerSendMode) {
+        const uint32_t reactTo = s_emojiPickerTapbackId;   // closing clears it
         closeEmojiPicker();   // one-shot: tear the tray down before the send refresh
-        sendQuickEmoji(s_pickerTray[idx]);
+        sendQuickEmoji(s_pickerTray[idx], reactTo);
         return;
     }
     if (s_composeInput) {
@@ -284,7 +299,7 @@ static void openEmojiPicker(bool sendMode, bool symbolTray) {
     s_emojiPickerSendMode = sendMode;
     s_emojiPickerSelection = 0;
     s_emojiPickerWrap = false;
-    s_emojiPickerTapbackId = 0;
+    s_emojiPickerTapbackId = sendMode ? chatCursorReactionTarget() : 0;
 
     const int w = lv_disp_get_hor_res(NULL);
     const int h = lv_disp_get_ver_res(NULL);
@@ -337,6 +352,7 @@ static void openEmojiPicker(bool sendMode, bool symbolTray) {
     lv_obj_set_style_text_color(hint, lv_color_hex(0xA7C7FF), 0);
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text_fmt(hint, symbolTray ? TR("Move • Enter=Insert • %s=Close")
+                                : s_emojiPickerTapbackId ? TR("Move • Enter=React • %s=Close")
                                 : sendMode ? TR("Move • Enter=Send • %s=Close")
                                            : TR("Move • Enter=Add • %s=Close"),
                           modalCloseKeyLabel());
@@ -643,8 +659,9 @@ static void composeStyleButton(lv_obj_t *btn, bool primary) {
 }
 
 // The bottom of a touch text box (channel fields, settings text): a
-// Cancel/OK row and an on-screen keyboard bound to `ta`. The keyboard's own OK
-// and hide keys do the same as the buttons. Returns the keyboard.
+// Cancel/OK row and, unless a physical keyboard is attached, an on-screen one
+// bound to `ta`, whose OK and hide keys do the same as the buttons. Returns the
+// on-screen keyboard, or null.
 static lv_obj_t *appendTouchTextEntry(lv_obj_t *modal, lv_obj_t *ta,
                                       lv_event_cb_t onOk, lv_event_cb_t onCancel) {
     lv_obj_t *btnRow = lv_obj_create(modal);
@@ -679,6 +696,7 @@ static lv_obj_t *appendTouchTextEntry(lv_obj_t *modal, lv_obj_t *ta,
     lv_label_set_text(okLbl, TR("OK"));
     lv_obj_center(okLbl);
 
+    if (keyboardAttached()) return nullptr;
     lv_obj_t *kb = lv_keyboard_create(modal);
     configureOnScreenKeyboard(kb);
     lv_keyboard_set_textarea(kb, ta);
@@ -714,7 +732,9 @@ static void composeKeyboardCapInsert(lv_event_t *e) {
 }
 
 // Full screen: title, message box, count, a row of Emoji/Cancel/Send, and the
-// on-screen keyboard filling the rest.
+// on-screen keyboard filling the rest. With a physical keyboard attached there
+// is no on-screen one and the message box takes its room. Checked as compose
+// opens; attaching or removing one mid-message takes effect on the next.
 static void composeBuildTouchModal(bool isReply, const char *mention) {
 #if UI_EDGE_TO_EDGE_TEXT_ENTRY
     int modalW = lv_disp_get_hor_res(NULL);
@@ -755,9 +775,11 @@ static void composeBuildTouchModal(bool isReply, const char *mention) {
         return;
     }
     lv_obj_set_width(s_composeInput, lv_pct(100));
-    lv_obj_set_height(s_composeInput, 44);
+    const bool physicalKeys = keyboardAttached();
+    if (physicalKeys) lv_obj_set_flex_grow(s_composeInput, 1);
+    else              lv_obj_set_height(s_composeInput, 44);
     lv_obj_set_style_text_font(s_composeInput, emojiFont(&lv_font_montserrat_14), 0);
-    lv_textarea_set_one_line(s_composeInput, true);
+    lv_textarea_set_one_line(s_composeInput, !physicalKeys);
     lv_textarea_set_max_length(s_composeInput, (uint32_t)composeTextCap());
     lv_textarea_set_placeholder_text(s_composeInput, TR("Type message..."));
     showTextareaCursor(s_composeInput);
@@ -830,11 +852,13 @@ static void composeBuildTouchModal(bool isReply, const char *mention) {
     lv_label_set_text_fmt(sendLbl, "%s  %s", TR("Send"), LV_SYMBOL_RIGHT);
     lv_obj_center(sendLbl);
 
-    s_composeKeyboard = lv_keyboard_create(s_composeModal);
-    configureOnScreenKeyboard(s_composeKeyboard);
-    lv_keyboard_set_textarea(s_composeKeyboard, s_composeInput);
-    lv_obj_add_event_cb(s_composeKeyboard, onComposeKeyboardEvent, LV_EVENT_READY, nullptr);
-    lv_obj_add_event_cb(s_composeKeyboard, onComposeKeyboardEvent, LV_EVENT_CANCEL, nullptr);
+    if (!physicalKeys) {
+        s_composeKeyboard = lv_keyboard_create(s_composeModal);
+        configureOnScreenKeyboard(s_composeKeyboard);
+        lv_keyboard_set_textarea(s_composeKeyboard, s_composeInput);
+        lv_obj_add_event_cb(s_composeKeyboard, onComposeKeyboardEvent, LV_EVENT_READY, nullptr);
+        lv_obj_add_event_cb(s_composeKeyboard, onComposeKeyboardEvent, LV_EVENT_CANCEL, nullptr);
+    }
 
     updateComposeCharCount();
 }

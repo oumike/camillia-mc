@@ -1465,6 +1465,16 @@ static void handleApiMsgs() {
             }
             js.out() += ']';
         }
+        if (m.reaction_n > 0) {
+            js.out() += ",\"x\":[";
+            for (int r = 0; r < m.reaction_n; r++) {
+                js.out() += r ? ",[" : "[";
+                appendJsonStr(js.out(), m.reaction[r].emoji);
+                snprintf(b, sizeof b, ",%u]", (unsigned)m.reaction[r].n);
+                js.out() += b;
+            }
+            js.out() += ']';
+        }
         js.out() += '}';
         first = false;
         js.maybeFlush();

@@ -202,11 +202,15 @@ struct Reader {
 };
 
 size_t encodeEnvelope(uint32_t from, uint32_t id, uint32_t port, const void* payload, size_t len,
-                      uint8_t* out, size_t cap) {
+                      uint8_t* out, size_t cap, uint32_t react_to = 0) {
   uint8_t data[kDataMax];
   Writer d{data, sizeof data};
   d.uint(1, port);
   d.bytes(2, payload, len);
+  if (react_to) {
+    d.fixed32(7, react_to);  // Data.reply_id
+    d.fixed32(8, 1);         // Data.emoji: a reaction, not a reply
+  }
   // Data.bitfield, OK_TO_MQTT set: receivers may drop a packet without it.
   d.uint(9, 1);
   if (!d.ok) return 0;
@@ -291,10 +295,11 @@ bool gcSubscribeTopic(char* out, size_t cap) {
   return n > 0 && (size_t)n < cap;
 }
 
-size_t gcEncodeText(uint32_t from, uint32_t id, const char* text, uint8_t* out, size_t cap) {
+size_t gcEncodeText(uint32_t from, uint32_t id, const char* text, uint8_t* out, size_t cap,
+                    uint32_t react_to) {
   const size_t len = text ? strlen(text) : 0;
   if (len == 0 || len > kGcSendCap) return 0;
-  return encodeEnvelope(from, id, kPortText, text, len, out, cap);
+  return encodeEnvelope(from, id, kPortText, text, len, out, cap, react_to);
 }
 
 size_t gcEncodeName(uint32_t from, uint32_t id, const char* name, uint8_t* out, size_t cap) {
@@ -354,12 +359,14 @@ bool gcDecode(const uint8_t* buf, size_t len, uint32_t my_node, GcIncoming& out)
   if (cipher_len > sizeof data) return false;
   cryptPacket(id, from, cipher, data, cipher_len);
 
-  uint32_t port = 0;
+  uint32_t port = 0, reply_to = 0, emoji = 0;
   const uint8_t* payload = nullptr;
   size_t payload_len = 0;
   Reader d{data, cipher_len};
   while (d.next()) {
     if (d.wire == 0 && d.field == 1) port = (uint32_t)d.num;
+    else if (d.wire == 5 && d.field == 7) reply_to = (uint32_t)d.num;
+    else if (d.wire == 5 && d.field == 8) emoji = (uint32_t)d.num;
     else if (d.wire == 2 && d.field == 2) {
       payload = d.data;
       payload_len = d.data_len;
@@ -371,6 +378,7 @@ bool gcDecode(const uint8_t* buf, size_t len, uint32_t my_node, GcIncoming& out)
   out.id = id;
   if (port == kPortText) {
     out.kind = GcIncoming::Kind::Text;
+    if (emoji) out.react_to = reply_to;
     copyText(out.text, kGcTextMax, payload, payload_len);
   } else if (port == kPortNodeInfo) {
     out.kind = GcIncoming::Kind::Name;

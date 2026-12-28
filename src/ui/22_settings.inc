@@ -213,10 +213,12 @@ static void openSetTextModal(const char *title, const char *initial, uint32_t ma
 #if UI_TOUCH_ONLY_PROFILE
     // Left empty for a refusal reason; the keyboard's OK and Cancel speak for themselves.
     lv_label_set_text(s_setTextStatus, "");
-    // Full screen, keyboard below: the box is a fixed size, not its content's.
+    // Full screen, on-screen keyboard below: the box is a fixed size, not its
+    // content's. With a physical keyboard there is nothing to make room for.
     const int w = lv_disp_get_hor_res(NULL);
     const int h = lv_disp_get_ver_res(NULL);
-    lv_obj_set_size(modal, UI_EDGE_TO_EDGE_TEXT_ENTRY ? w : w - 8, h - 18);
+    lv_obj_set_size(modal, UI_EDGE_TO_EDGE_TEXT_ENTRY ? w : w - 8,
+                    keyboardAttached() ? LV_SIZE_CONTENT : h - 18);
     lv_obj_clear_flag(modal, LV_OBJ_FLAG_SCROLLABLE);
 #if UI_EDGE_TO_EDGE_TEXT_ENTRY
     lv_obj_set_style_pad_left(modal, 2, 0);

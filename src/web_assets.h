@@ -205,6 +205,7 @@ cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chat-chips{margin-top:.3em;display:flex;flex-wrap:wrap;gap:.6em}
 .chat-chip{font-size:.8em}
 .chat-body{font-size:.92em;white-space:pre-wrap;word-break:break-word}
+.chat-react{font-size:.85em;margin-top:.2em;white-space:pre-wrap}
 .chat-actions{margin-top:.3em;display:flex;flex-wrap:wrap;gap:.25em;align-items:center}
 .chat-tap,.chat-mini{margin:0;padding:.1em .5em;font-size:.8em;font-weight:400;background:var(--panel-2);color:var(--text);
 border-color:var(--line);border-radius:999px}
@@ -490,7 +491,7 @@ var feed=byId('chat-feed'),k=chat.k;
 api('/api/msgs?k='+encodeURIComponent(k)).then(function(j){
 if(k!==chat.k)return;
 byId('chat-cap').setAttribute('data-cap',j.cap);byId('chat-text').maxLength=j.cap;chatCount();
-var sig=k+':'+j.m.map(function(m){return m.q+'/'+m.a+'/'+(m.r||0);}).join(',');
+var sig=k+':'+j.m.map(function(m){return m.q+'/'+m.a+'/'+(m.r||0)+'/'+(m.x||[]).join('/');}).join(',');
 if(sig===chat.sig)return;chat.sig=sig;
 var atEnd=feed.scrollTop+feed.clientHeight>=feed.scrollHeight-30;feed.textContent='';
 if(!j.m.length)feed.appendChild(el('div','chat-sys','No messages yet.'));
@@ -500,7 +501,9 @@ who.appendChild(D.createTextNode(' '+(m.ts?new Date(m.ts*1000).toLocaleString():
 if(m.o){var a=el('span','ack'+(m.a===2?' ack-ok':m.a===3?' ack-bad':''),m.a===2?'✓':m.a===3?'✗':m.a===1?'…':'');who.appendChild(a);}
 if(m.o&&m.r){var rp=el('span','rpt',' ↻'+m.r);var more=m.r-(m.rn||[]).length;rp.title='Repeaters heard: '+(m.rn||[]).join(', ')+(more>0?' and '+more+' more':'');who.appendChild(rp);}
 if(m.h>0&&!m.o)who.appendChild(D.createTextNode(' · '+hopsText(m.h)));
-c.appendChild(who);c.appendChild(el('div','chat-body',m.t));feed.appendChild(c);});
+c.appendChild(who);c.appendChild(el('div','chat-body',m.t));
+if(m.x)c.appendChild(el('div','chat-react',m.x.map(function(r){return r[1]>1?r[0]+' '+r[1]:r[0];}).join('  ')));
+feed.appendChild(c);});
 if(atEnd||chat.shown!==k)feed.scrollTop=feed.scrollHeight;chat.shown=k;
 }).catch(function(){});
 }
