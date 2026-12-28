@@ -359,7 +359,7 @@ static const SetRowSpec kSetRows[] = {
     {SET_WIFI_IP,     TR_NOOP("IP address")},
     {SET_GLOBAL,      TR_NOOP("Global channel")},
     {SET_WEBCFG,      TR_NOOP("Web config")},
-    {SET_HEADER,      TR_NOOP("Companion (phone app)"), LV_SYMBOL_BLUETOOTH},
+    {SET_HEADER,      TR_NOOP("Companion"), LV_SYMBOL_BLUETOOTH},
     {SET_BLE,         TR_NOOP("Bluetooth")},
     {SET_BLE_PIN,     TR_NOOP("Bluetooth PIN")},
     {SET_USB_COMP,    TR_NOOP("USB companion")},

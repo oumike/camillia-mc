@@ -627,7 +627,7 @@ See [Adding and editing channels](#adding-and-editing-channels).
 When the battery runs critically low, the device turns Wi-Fi off to save power
 (**Wi-Fi is off to save the battery.**). It comes back after a restart.
 
-### Companion (phone app)
+### Companion
 
 | Row | What it does | Default |
 | --- | --- | --- |
@@ -794,7 +794,7 @@ The device can act as a companion radio for the official MeshCore app.
 
 **Over Bluetooth:**
 
-1. Turn on **Settings → Companion (phone app) → Bluetooth**.
+1. Turn on **Settings → Companion → Bluetooth**.
 2. Note the **Bluetooth PIN**.
 3. In the MeshCore app, connect to the device. Its Bluetooth name starts with
    `MeshCore-`. Enter the PIN when asked.
@@ -802,7 +802,7 @@ The device can act as a companion radio for the official MeshCore app.
 If Bluetooth won't start (**Not enough free memory to start Bluetooth. Turn
 Wi-Fi off and try again.**), turn Wi-Fi off and try again.
 
-**Over USB:** turn on **Settings → Companion (phone app) → USB companion** and connect the app over USB
+**Over USB:** turn on **Settings → Companion → USB companion** and connect the app over USB
 serial. While it is on, the serial console stops taking commands.
 
 The app sees the same channel slots as the device.
