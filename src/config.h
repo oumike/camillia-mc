@@ -331,7 +331,7 @@
 #define HAS_UI_COLOR_OPTIONS 1
 #endif
 
-// Chat rendering style (applied at boot; change requires a reboot)
+// Chat rendering style (Settings, Display; applied at once)
 #define CHAT_STYLE_CLASSIC  0      // legacy flat colored text lines
 #define CHAT_STYLE_BUBBLES  1      // per-node colored (filled) message bubbles
 #define CHAT_STYLE_OUTLINE  2      // per-node colored outlined bubbles (transparent fill)

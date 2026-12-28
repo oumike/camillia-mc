@@ -318,6 +318,7 @@ enum SetRowId : int8_t {
     SET_NAV_ALIGN,
     SET_CHAN_PANEL,
     SET_GLOBAL,
+    SET_CHAT_STYLE,
 };
 
 static void openAboutModal();
@@ -385,6 +386,7 @@ static const SetRowSpec kSetRows[] = {
     {SET_CLOCK,       TR_NOOP("Clock")},
     {SET_UNITS,       TR_NOOP("Units")},
     {SET_TEXT_SIZE,   TR_NOOP("Text size")},
+    {SET_CHAT_STYLE,  TR_NOOP("Chat style")},
 #if HAS_NAV_BAR_TOGGLE
     {SET_NAV_BAR,     TR_NOOP("Nav bar")},
 #endif
@@ -640,6 +642,9 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             break;
         case SET_UNITS:
             snprintf(out, cap, "%s", s_cfg.displayUnits ? TR("Imperial") : TR("Metric"));
+            break;
+        case SET_CHAT_STYLE:
+            snprintf(out, cap, "%s", chatStyleName(s_cfg.chatStyle));
             break;
         case SET_TEXT_SIZE:
             snprintf(out, cap, "%s", fontSizeName(s_cfg.fontSize));
@@ -1222,9 +1227,11 @@ static void refreshCfgWifiPickerModal() { refreshCfgRows(); }
 
 // ── Web config ───────────────────────────────────────────────────────────────
 static void applyTextSize(int size);
+static void applyChatStyle(int style);
 static void webHookDisplayChanged() {
     applyBrightness();
     applyTextSize(s_cfg.fontSize);
+    applyChatStyle(s_cfg.chatStyle);
     refreshCfgRows();
 }
 
@@ -1620,6 +1627,29 @@ static void setStepTextSize(int dir) {
     onTextSizePicked(i);
 }
 
+// How messages are drawn, on the channel, DM and room screens. All three
+// compare the style with what they last drew, so this redraws only on a change.
+static void applyChatStyle(int style) {
+    s_cfg.chatStyle = cfgCoerceChatStyle(style);
+    refreshChatView(false);
+    refreshDmModal(false);
+}
+
+static void onChatStylePicked(int idx) {
+    if (idx == s_cfg.chatStyle || !cfgChatStyleAllowed(idx)) return;
+    applyChatStyle(idx);
+    markConfigDirty();
+    refreshCfgRows();
+}
+
+static void openChatStyleMenu() {
+    // A row's index is its style, so no style may be missing.
+    static_assert(HAS_CHAT_BUBBLE_STYLE_OPTION && HAS_CHAT_IRC_STYLE_OPTION, "map rows to styles");
+    static const char *labels[CHAT_STYLE_MAX + 1];
+    for (int i = 0; i <= CHAT_STYLE_MAX; i++) labels[i] = chatStyleName((uint8_t)i);
+    openPickMenu(TR("Chat style"), labels, CHAT_STYLE_MAX + 1, "", onChatStylePicked, s_cfg.chatStyle);
+}
+
 // ── Export / import ──────────────────────────────────────────────────────────
 static constexpr size_t kSetCfgTextCap = 4096;
 
@@ -1645,12 +1675,13 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
     s.clock_format = s_cfg.clockFormat;
     s.display_units = s_cfg.displayUnits;
     s.text_size = s_cfg.fontSize;
+    s.chat_style = s_cfg.chatStyle;
     utf8util::copyTruncate(s.tz, sizeof s.tz, s_cfg.tzDef);
     utf8util::copyTruncate(s.ntp, sizeof s.ntp, s_cfg.ntpServer);
     s.has = MC_CFG_NAME | MC_CFG_RADIO | MC_CFG_SHARE_LOC | MC_CFG_GPS | MC_CFG_WIFI_ON
           | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS | MC_CFG_BRIGHTNESS | MC_CFG_SCREEN_ON
           | MC_CFG_THEME | MC_CFG_UI_MODE | MC_CFG_CLOCK | MC_CFG_UNITS | MC_CFG_TZ | MC_CFG_NTP
-          | MC_CFG_TEXT_SIZE | MC_CFG_GLOBAL;
+          | MC_CFG_TEXT_SIZE | MC_CFG_GLOBAL | MC_CFG_CHAT_STYLE;
 #if HAS_AUDIO_ALERTS
     if (boardAudioPresent()) {
         s.alert_sound = cfgAlertStyle(s_cfg.msgAlertSound);
@@ -1911,6 +1942,7 @@ static void applyImport() {
     if (s.has & MC_CFG_CLOCK) s_cfg.clockFormat = cfgCoerceClockFormat(s.clock_format);
     if (s.has & MC_CFG_UNITS) s_cfg.displayUnits = s.display_units ? 1 : 0;
     if (s.has & MC_CFG_TEXT_SIZE) applyTextSize(s.text_size);
+    if (s.has & MC_CFG_CHAT_STYLE) onChatStylePicked(s.chat_style);
     if (s.has & MC_CFG_TZ) {
         utf8util::copyTruncate(s_cfg.tzDef, sizeof s_cfg.tzDef, s.tz);
         applyTimezoneFromConfig();
@@ -2647,6 +2679,7 @@ static void setActivateRow(int rowIdx) {
             break;
         case SET_SCREEN_TO: openScreenTimeoutMenu(); break;
         case SET_TEXT_SIZE: openTextSizeMenu(); break;
+        case SET_CHAT_STYLE: openChatStyleMenu(); break;
         case SET_NAV_BAR:   setToggleNavBar(); break;
         case SET_NAV_ALIGN: openNavAlignMenu(); break;
         case SET_CHAN_PANEL: setToggleChannelPanel(); break;
@@ -2722,6 +2755,7 @@ static void setAdjustRow(int rowIdx, int dir) {
         case SET_BRIGHT:    setStepBrightness(dir); break;
         case SET_SCREEN_TO: setStepScreenTimeout(dir); break;
         case SET_TEXT_SIZE: setStepTextSize(dir); break;
+        case SET_CHAT_STYLE: onChatStylePicked(chatStyleStepSelection(s_cfg.chatStyle, dir)); break;
         case SET_NAV_BAR:   setToggleNavBar(); break;
         case SET_NAV_ALIGN: setStepNavAlign(dir); break;
         case SET_CHAN_PANEL: setToggleChannelPanel(); break;

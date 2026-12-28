@@ -605,6 +605,16 @@ static void appendConfigForm(String &out) {
             appendOption(out, val, kNames[i], i == s_cfg.fontSize);
         }
     }
+    out += "</select></label><label>Chat style<select name=cstyle>";
+    {
+        static const char *const kNames[CHAT_STYLE_MAX + 1] = {"Classic", "Bubbles", "Outline", "IRC"};
+        for (uint8_t i = 0; i <= CHAT_STYLE_MAX; i++) {
+            if (!cfgChatStyleAllowed(i)) continue;
+            char val[4];
+            snprintf(val, sizeof val, "%u", (unsigned)i);
+            appendOption(out, val, kNames[i], i == s_cfg.chatStyle);
+        }
+    }
     char key[8];
     currentThemeKey(key, sizeof key);
     out += "</select></label><h3>Theme</h3><input type=hidden id=theme-in name=theme value=";
@@ -1114,11 +1124,15 @@ static void handleSave() {
     long tsize = s_cfg.fontSize;
     argInt("tsize", tsize);
     if (tsize < 0 || tsize > FONT_SIZE_MAX) tsize = s_cfg.fontSize;
+    long cstyle = s_cfg.chatStyle;
+    argInt("cstyle", cstyle);
+    if (!cfgChatStyleAllowed((int)cstyle)) cstyle = s_cfg.chatStyle;
     if (brightPct != s_cfg.brightness || (uint32_t)scr != s_cfg.screenOnSecs
-        || (uint8_t)tsize != s_cfg.fontSize) {
+        || (uint8_t)tsize != s_cfg.fontSize || (uint8_t)cstyle != s_cfg.chatStyle) {
         s_cfg.brightness = brightPct;
         s_cfg.screenOnSecs = (uint32_t)scr;
         s_cfg.fontSize = (uint8_t)tsize;
+        s_cfg.chatStyle = (uint8_t)cstyle;
         uiDirty = true;
         if (sHooks.displayChanged) sHooks.displayChanged();
     }

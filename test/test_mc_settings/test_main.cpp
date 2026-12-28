@@ -105,6 +105,23 @@ static void test_global_round_trip() {
   TEST_ASSERT_FALSE(r.global_on);
 }
 
+static void test_chat_style_round_trip() {
+  for (uint8_t style = 0; style < 4; style++) {
+    McCfgSnapshot s{}, r;
+    s.has = MC_CFG_CHAT_STYLE;
+    s.chat_style = style;
+    char buf[256];
+    size_t n = mcCfgWrite(s, false, buf, sizeof buf);
+    TEST_ASSERT_TRUE(mcCfgParse(buf, n, r));
+    TEST_ASSERT_EQUAL_HEX32(MC_CFG_CHAT_STYLE, r.has);
+    TEST_ASSERT_EQUAL(style, r.chat_style);
+  }
+  McCfgSnapshot r;
+  const char* bad = "format: \"camillia-mc 1\"\nchat_style: fancy\n# end of Camillia settings\n";
+  TEST_ASSERT_TRUE(mcCfgParse(bad, strlen(bad), r));
+  TEST_ASSERT_EQUAL_HEX32(0, r.has);
+}
+
 static McCfgSnapshot sample() {
   McCfgSnapshot s{};
   s.has = MC_CFG_NAME | MC_CFG_RADIO | MC_CFG_GPS | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS |
@@ -330,6 +347,7 @@ int main(int, char**) {
   RUN_TEST(test_tx_stage);
   RUN_TEST(test_pager_and_vibration_round_trip);
   RUN_TEST(test_global_round_trip);
+  RUN_TEST(test_chat_style_round_trip);
   RUN_TEST(test_round_trip_without_key);
   RUN_TEST(test_round_trip_with_key);
   RUN_TEST(test_truncated_or_foreign_file_refused);

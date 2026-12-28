@@ -215,7 +215,8 @@ selects **Advert**.
 
 The chat screen shows one channel at a time, with the channel name in the
 header. Messages from others read `HH:MM [Name] text`; yours read
-`HH:MM <me> text`. Dividers such as "June 24th 2026" separate days. A channel
+`HH:MM <me> text`. That is the **Classic** style; **Settings → Display → Chat
+style** also has **Bubbles**, **Outline** and **IRC**. Dividers such as "June 24th 2026" separate days. A channel
 with unread messages pulses in the channel list.
 
 **Switching channels:** press **C** on the chat screen, tap the channel name in
@@ -671,6 +672,7 @@ Leave these alone unless your mesh asks you to change them.
 | **Nav bar** | Shows the bar of screen buttons, or hides it for a line of key hints. Not on touch-only boards, which always have the bar. | On for touch boards and the Tanmatsu |
 | **Nav alignment** | **Center** puts the bar along the bottom; **Left** or **Right** makes it a column down that edge. | Center |
 | **Channel panel** | Tanmatsu only. **Locked** keeps the channel list beside the chat; **Unlocked** opens it over the chat. | Locked |
+| **Chat style** | How messages look: **Classic**, **Bubbles**, **Outline** or **IRC**. Applies at once. | Classic |
 
 ### Firmware Update
 
