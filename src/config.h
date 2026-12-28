@@ -737,8 +737,9 @@
 #define MY_NAV_BAR_ENABLED 0
 #endif
 
-// Config opens on a grid of section buttons (Radio & Identity, Connections,
-// Display, ...), and a tap or Enter lists that section's rows, on every board.
+// Config opens on a grid of section buttons (Radio & Identity, Channels,
+// Connections, ...), and a tap or Enter lists that section's rows, on every
+// board; Channels opens the channel list.
 // Two columns, three where the screen is wide enough (see buildCfgGrid()).
 // Keys walk the grid the way they walk the rows, and the close key steps back
 // out of a section before it closes Config.

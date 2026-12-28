@@ -349,6 +349,8 @@ static const SetRowSpec kSetRows[] = {
     {SET_HIGH_POWER,  TR_NOOP("High power")},
 #endif
     {SET_ADVERT,      TR_NOOP("Send advert")},
+    // Its button opens the channel list itself (cfgOpenSection()).
+    {SET_HEADER,      TR_NOOP("Channels"), "#"},
     {SET_CHANNELS,    TR_NOOP("Channels")},
     {SET_HEADER,      TR_NOOP("Connections"), LV_SYMBOL_WIFI},
     {SET_WIFI,        TR_NOOP("Wi-Fi")},
@@ -2673,7 +2675,6 @@ static void setActivateRow(int rowIdx) {
         case SET_HIGH_POWER:  setTogglePagerHighPower(); break;
 #endif
         case SET_ADVERT:    openSendAdvertMenu(); break;
-        case SET_CHANNELS:  openChanCfgModal(); break;
         case SET_WIFI:      setWifiEnabled(!s_cfg.wifiEnabled); break;
         case SET_WIFI_NET:  openWifiNetMenu(); break;
         case SET_WEBCFG:    activateWebCfgRow(); break;
@@ -3017,9 +3018,17 @@ static void buildCfgBody() {
 }
 
 static void cfgOpenSection(int sec) {
-    if (setSectionHeader(sec) < 0) return;
-    s_cfgSection = sec;
+    const int head = setSectionHeader(sec);
+    if (head < 0) return;
     s_cfgGridSelection = sec;   // where the close key goes back to
+    // Channels has a screen of its own, so it opens over the grid instead of
+    // behind a list of one row.
+    if (kSetRows[head + 1].id == SET_CHANNELS) {
+        refreshCfgGridSelection();
+        openChanCfgModal();
+        return;
+    }
+    s_cfgSection = sec;
     s_cfgSelection = -1;        // the first row
     buildCfgBody();
 }

@@ -247,7 +247,7 @@ Press **A** for **Channel Actions**:
 **(M)anage channels** shows 40 slots, empty ones as
 `N  (empty)`. Pick a slot
 with the trackball and press Enter to edit it. The same list is in **Settings →
-Radio & Identity → Channels**.
+Channels**.
 
 The channel editor has these rows:
 
@@ -554,7 +554,6 @@ immediately.
 | **LoRa module** | Mesh Deck with a LoRa Pager only. See [below](#mesh-deck-with-a-lora-pager). | LoRa Pager |
 | **High power** | LoRa Pager 1W only. | On |
 | **Send advert** | **(Z)ero-hop** or **(F)lood**. | |
-| **Channels** | The channel list (same as Channel Actions → Manage channels). | |
 
 Presets:
 
@@ -602,6 +601,11 @@ again. Check what your region allows before using 30 dBm.
 
 The MeshCore phone app and exported settings carry the radio's own setting,
 without the 8 dB.
+
+### Channels
+
+Opens the channel list, the same one as **Channel Actions → Manage channels**.
+See [Adding and editing channels](#adding-and-editing-channels).
 
 ### Connections
 
