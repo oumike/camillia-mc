@@ -650,11 +650,27 @@ static void installOnScreenKeyboardShift(lv_obj_t *keyboard) {
     lv_obj_add_event_cb(keyboard, onScreenKeyboardEvent, LV_EVENT_VALUE_CHANGED, nullptr);
 }
 
+// Whether the on-screen keyboard is a fixed height on the bottom edge rather
+// than filling what the screen has left: the CrowPanel 3.5" upright, where that
+// would be most of its 480 px (camillia-mt).
+static inline bool oskFixedHeight() {
+#if defined(DEVICE_CROWPANEL_35)
+    return uiPortrait();
+#else
+    return false;
+#endif
+}
+
 static void configureOnScreenKeyboard(lv_obj_t *keyboard) {
     if (!keyboard) return;
     installOnScreenKeyboardShift(keyboard);
     lv_obj_set_width(keyboard, lv_pct(100));
-    lv_obj_set_flex_grow(keyboard, 1);
+    if (oskFixedHeight()) {
+        lv_obj_set_flex_grow(keyboard, 0);
+        lv_obj_set_height(keyboard, 150);   // about 24 mm
+    } else {
+        lv_obj_set_flex_grow(keyboard, 1);
+    }
 #if UI_EDGE_TO_EDGE_TEXT_ENTRY
     // Text entry owns the screen (Wio Tracker L2). Remove keyboard chrome
     // and keep only a one-pixel key gap so the narrow QWERTY rows spend their
@@ -723,6 +739,12 @@ static lv_obj_t *appendTouchTextEntry(lv_obj_t *modal, lv_obj_t *ta,
     lv_obj_center(okLbl);
 
     if (keyboardAttached()) return nullptr;
+    if (oskFixedHeight()) {   // takes up the slack, so the keyboard sits at the bottom
+        lv_obj_t *spacer = lv_obj_create(modal);
+        lv_obj_remove_style_all(spacer);
+        lv_obj_set_size(spacer, 1, 0);
+        lv_obj_set_flex_grow(spacer, 1);
+    }
     lv_obj_t *kb = lv_keyboard_create(modal);
     configureOnScreenKeyboard(kb);
     lv_keyboard_set_textarea(kb, ta);
@@ -772,8 +794,14 @@ static void composeBuildTouchModal(bool isReply, const char *mention) {
     if (modalH < 120) modalH = lv_disp_get_ver_res(NULL);
 
     s_composeModal = lv_obj_create(s_rootScreen);
-    lv_obj_set_size(s_composeModal, modalW, modalH);
-    lv_obj_align(s_composeModal, LV_ALIGN_CENTER, 0, 0);
+    if (oskFixedHeight() && !keyboardAttached()) {
+        // As tall as what it holds, on the bottom edge: the chat stays in view.
+        lv_obj_set_size(s_composeModal, modalW, LV_SIZE_CONTENT);
+        lv_obj_align(s_composeModal, LV_ALIGN_BOTTOM_MID, 0, -4);
+    } else {
+        lv_obj_set_size(s_composeModal, modalW, modalH);
+        lv_obj_align(s_composeModal, LV_ALIGN_CENTER, 0, 0);
+    }
     lv_obj_clear_flag(s_composeModal, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(s_composeModal, LV_OBJ_FLAG_CLICKABLE);
     composeStyleModal(s_composeModal, modalW, modalH);

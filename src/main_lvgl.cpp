@@ -304,6 +304,8 @@ void setup() {
 #if defined(DEVICE_TDISPLAY_P4)
     // Portrait's taller nav bar (see kBottomNavHeight), before any UI is built.
     kBottomNavHeight = uiPortrait() ? 63 : 42;
+#elif defined(DEVICE_CROWPANEL_35)
+    kBottomNavHeight = uiPortrait() ? 56 : 28;
 #endif
 
 #if (BOARD_VEXT_ENABLE >= 0) && defined(BOARD_VEXT_RAIL_ON_AT_DISPLAY) && BOARD_VEXT_RAIL_ON_AT_DISPLAY
@@ -314,7 +316,7 @@ void setup() {
     delay(50);
 #endif
     lcd.init();
-    displayDev().setRotation(TFT_ROTATION_DEFAULT);
+    displayDev().setRotation(uiRotationValue());
     displayDev().setBrightness(TFT_BRIGHTNESS_DEFAULT);
     displayDev().fillScreen(TFT_BLACK);
 #if defined(DEVICE_MESH_DECK)

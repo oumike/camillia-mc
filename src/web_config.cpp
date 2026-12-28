@@ -604,6 +604,19 @@ static void appendConfigForm(String &out) {
 
     // Display
     sectionOpen(out, "display", "Display", nullptr);
+#if HAS_RUNTIME_ORIENTATION
+    out += "<label>Screen orientation<select name=orient>";
+    {
+        static const char *const kNames[UI_ORIENT_COUNT] = {"Landscape", "Portrait", "Portrait 180",
+                                                            "Landscape 180"};
+        for (uint8_t i = 0; i < UI_ORIENT_COUNT; i++) {
+            char val[4];
+            snprintf(val, sizeof val, "%u", (unsigned)i);
+            appendOption(out, val, kNames[i], i == s_cfg.uiOrientation);
+        }
+    }
+    out += "</select></label><p class=hint>Changing it restarts the device.</p>";
+#endif
     out += "<label>Brightness<select name=bright>";
     for (int pct = BRIGHTNESS_PCT_MIN; pct <= BRIGHTNESS_PCT_MAX; pct += BRIGHTNESS_PCT_STEP) {
         char val[8];
@@ -1213,12 +1226,22 @@ static void handleSave() {
 #endif
 
     const bool themeChanged = newTheme != s_cfg.uiTheme || newMode != s_cfg.uiMode;
+    bool restart = themeChanged;
+#if HAS_RUNTIME_ORIENTATION
+    long orient = s_cfg.uiOrientation;
+    argInt("orient", orient);
+    if (orient >= 0 && orient < UI_ORIENT_COUNT && orient != s_cfg.uiOrientation) {
+        s_cfg.uiOrientation = (uint8_t)orient;
+        uiDirty = true;
+        restart = true;
+    }
+#endif
     if (themeChanged) {
         s_cfg.uiTheme = newTheme;
         s_cfg.uiMode = newMode;
         uiDirty = true;
-        if (sHooks.themeChanged) sHooks.themeChanged();
     }
+    if (restart && sHooks.themeChanged) sHooks.themeChanged();
 
     // Wi-Fi last: in station mode, changing it may end this very connection.
     const bool wifiOn = sServer.hasArg("wifi");
@@ -1230,10 +1253,10 @@ static void handleSave() {
     }
     if (uiDirty) markConfigDirty();
 
-    if (themeChanged) {
-        sendPage(ok ? "Saved. The device is restarting to apply the theme. Turn Web config on again "
+    if (restart) {
+        sendPage(ok ? "Saved. The device is restarting to apply it. Turn Web config on again "
                       "on the device, then reload this page."
-                    : "Some settings could not be saved. The device is restarting to apply the theme; "
+                    : "Some settings could not be saved. The device is restarting to apply it; "
                       "turn Web config on again there, then reload this page.", !ok);
         rebootSoon(2500);   // the page still has its script and styles to fetch
     } else {

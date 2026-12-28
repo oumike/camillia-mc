@@ -212,7 +212,7 @@ pio run -e crowpanel-35
 scripts/build-upload-monitor.sh --crowpanel-35 --just-build
 ```
 
-- Touch-only, landscape. Pins and radio wiring are in
+- Touch-only, landscape unless turned in Settings. Pins and radio wiring are in
   [HARDWARE.md](HARDWARE.md).
 - The log is on UART0, through the board's USB-UART bridge. The serial commands
   also answer on the ESP32-S3's own USB.

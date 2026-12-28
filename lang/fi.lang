@@ -391,6 +391,7 @@ L/R=Change   Enter=Save   %s=Back	V/O=Muuta   Enter=Tallenna   %s=Takaisin
 LINE OF SIGHT	NÄKÖYHTEYS
 LONGEST SILENT	PISIMPÄÄN HILJAA
 Landscape	Vaaka
+Landscape 180	Vaaka 180
 Language	Kieli
 Language: %s	Kieli: %s
 Large	Suuri

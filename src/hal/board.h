@@ -232,6 +232,8 @@ DEVICE_CARDPUTER_ZERO"
 // TFT_ROTATION_LANDSCAPE, chosen so the screen sits the right way up relative
 // to that board's buttons.
 #  define TFT_ROTATION_PORTRAIT_180  (((TFT_ROTATION_PORTRAIT) + 2) & 3)
+// Landscape the other way up, likewise: for a case or cable that wants it.
+#  define TFT_ROTATION_LANDSCAPE_180 (((TFT_ROTATION_LANDSCAPE) + 2) & 3)
 #endif
 
 // ── Compact Cardputer UI profile ────────────────────────────────────────────

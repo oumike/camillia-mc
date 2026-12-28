@@ -771,7 +771,11 @@ static void refreshHeaderTime(bool force) {
 // fit as well, and the dot's colour already says how full it is -- so the
 // reading goes and the icons close up on the dot.
 static inline bool headerBattTextShown() {
+#if defined(DEVICE_WIO_TRACKER_L2)
+    return !uiPortrait();
+#else
     return true;
+#endif
 }
 
 // Width of a label's text as it will draw, measured rather than read back with

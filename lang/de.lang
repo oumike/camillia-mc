@@ -373,6 +373,7 @@ L/R=Change   Enter=Save   %s=Back	L/R=Ändern   Enter=Speichern   %s=Zurück
 LINE OF SIGHT	SICHTVERBINDUNG
 LONGEST SILENT	AM LÄNGSTEN STILL
 Landscape	Querformat
+Landscape 180	Querformat 180
 Language	Sprache
 Language: %s	Sprache: %s
 Large	Groß

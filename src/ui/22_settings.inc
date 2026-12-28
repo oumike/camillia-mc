@@ -323,6 +323,7 @@ enum SetRowId : int8_t {
     SET_CHAN_PANEL,
     SET_GLOBAL,
     SET_CHAT_STYLE,
+    SET_ORIENT,
 };
 
 static void openAboutModal();
@@ -387,6 +388,9 @@ static const SetRowSpec kSetRows[] = {
     {SET_SCOPE,       TR_NOOP("Flood scope")},
     {SET_HEADER,      TR_NOOP("Display"), LV_SYMBOL_IMAGE},
     {SET_THEME,       TR_NOOP("Theme")},
+#if HAS_RUNTIME_ORIENTATION
+    {SET_ORIENT,      TR_NOOP("Screen orientation")},
+#endif
     {SET_BRIGHT,      TR_NOOP("Brightness")},
     {SET_SCREEN_TO,   TR_NOOP("Screen timeout")},
     {SET_CLOCK,       TR_NOOP("Clock")},
@@ -639,6 +643,11 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             snprintf(out, cap, "%s", t >= 0 ? kUiThemePresets[t].name : TR("Custom"));
             break;
         }
+#if HAS_RUNTIME_ORIENTATION
+        case SET_ORIENT:
+            snprintf(out, cap, "%s", uiOrientName(s_cfg.uiOrientation));
+            break;
+#endif
         case SET_BRIGHT:
             snprintf(out, cap, "%u%%", (unsigned)s_cfg.brightness);
             break;
@@ -1302,7 +1311,7 @@ static bool webHookThemeColors(WebThemeColors *out) {
 // taken now so that answer is drawn in the new colors.
 static void webHookThemeChanged() {
     applyUiThemePalette();
-    openCfgActionMessageModal(TR("Changing theme - rebooting..."), TR("Theme"));
+    openCfgActionMessageModal(TR("Rebooting..."), TR("Web config"));
 }
 
 static int webHookChartSnapshot(int which, float *out, int cap) {
@@ -1479,6 +1488,42 @@ static void openThemeMenu() {
         pickMenuAddSwatches(i, {c.bgMain, c.panelAlt, c.accent});
     }
 }
+
+#if HAS_RUNTIME_ORIENTATION
+// The panel is turned once, before anything is drawn, so this restarts too.
+static uint8_t s_setOrientPick = UI_ORIENT_LANDSCAPE;
+
+static void onOrientConfirmed(int idx) {
+    if (idx != 0) return;
+    openCfgActionMessageModal(TR("Rebooting..."), TR("Screen orientation"));
+    lv_refr_now(NULL);
+    s_cfg.uiOrientation = s_setOrientPick;
+    persistConfigToPrefs();
+    flushPersistentState();
+    the_mesh.saveNow();
+    gcSaveNow();
+    delay(900);
+    ESP.restart();
+}
+
+static void onOrientPicked(int idx) {
+    if (idx < 0 || idx >= UI_ORIENT_COUNT || idx == s_cfg.uiOrientation) return;
+    s_setOrientPick = (uint8_t)idx;
+    static char title[96];
+    snprintf(title, sizeof title, TR("Switch to %s and reboot?"), uiOrientName(s_setOrientPick));
+    static const char *labels[2];
+    labels[0] = TR("Switch and reboot");
+    labels[1] = TR("Cancel");
+    openPickMenu(title, labels, 2, "sc", onOrientConfirmed, 0);
+}
+
+static void openOrientMenu() {
+    static const char *labels[UI_ORIENT_COUNT];
+    for (uint8_t i = 0; i < UI_ORIENT_COUNT; i++) labels[i] = uiOrientName(i);
+    openPickMenu(TR("Screen orientation"), labels, UI_ORIENT_COUNT, "", onOrientPicked,
+                 s_cfg.uiOrientation);
+}
+#endif
 
 // The nav bar on or off, and which edge it is on. Every screen is laid out
 // around it, so both rebuild the UI and put Settings back.
@@ -1709,6 +1754,10 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
           | MC_CFG_TEXT_SIZE | MC_CFG_GLOBAL | MC_CFG_CHAT_STYLE;
 #if HAS_KB_BLINK
     s.has |= MC_CFG_KB_BLINK;
+#endif
+#if HAS_RUNTIME_ORIENTATION
+    s.orientation = s_cfg.uiOrientation;
+    s.has |= MC_CFG_ORIENT;
 #endif
 #if HAS_AUDIO_ALERTS
     if (boardAudioPresent()) {
@@ -1965,6 +2014,9 @@ static void applyImport() {
     if (s.has & MC_CFG_VOLUME) s_cfg.volumePct = cfgCoerceVolume(s.volume_pct);
     if ((s.has & MC_CFG_THEME) && uiThemeIdValid(s.ui_theme)) s_cfg.uiTheme = s.ui_theme;
     if ((s.has & MC_CFG_UI_MODE) && s.ui_mode <= UI_MODE_LIGHT) s_cfg.uiMode = s.ui_mode;
+#if HAS_RUNTIME_ORIENTATION
+    if ((s.has & MC_CFG_ORIENT) && s.orientation < UI_ORIENT_COUNT) s_cfg.uiOrientation = s.orientation;
+#endif
     if (s.has & MC_CFG_CLOCK) s_cfg.clockFormat = cfgCoerceClockFormat(s.clock_format);
     if (s.has & MC_CFG_UNITS) s_cfg.displayUnits = s.display_units ? 1 : 0;
     if (s.has & MC_CFG_TEXT_SIZE) applyTextSize(s.text_size);
@@ -2691,6 +2743,9 @@ static void setActivateRow(int rowIdx) {
         case SET_GLOBAL:    setGlobalChannelOn(!the_mesh.globalEnabled()); break;
         case SET_SHARE:     the_mesh.setShareLocation(!the_mesh.shareLocation()); break;
         case SET_THEME:     openThemeMenu(); break;
+#if HAS_RUNTIME_ORIENTATION
+        case SET_ORIENT:    openOrientMenu(); break;
+#endif
         case SET_BRIGHT:
             s_cfg.brightness = (s_cfg.brightness >= BRIGHTNESS_PCT_MAX)
                                    ? BRIGHTNESS_PCT_MIN
@@ -2963,6 +3018,7 @@ static void buildCfgRows() {
 
     lv_obj_set_flex_flow(s_cfgActionList, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(s_cfgActionList, 3, 0);
+    lv_obj_update_layout(s_cfgModal);
 
     for (int i = setSectionHeader(s_cfgSection) + 1;
          i < kSetRowCount && kSetRows[i].id != SET_HEADER; i++) {
@@ -2987,6 +3043,13 @@ static void buildCfgRows() {
         lv_obj_t *value = lv_label_create(row);
         s_setRowValue[i] = value;
         lv_obj_set_width(value, lv_pct(55));
+        if (uiPortrait()) {   // narrow: only what the name leaves it
+            lv_point_t sz = {0, 0};
+            lv_text_get_size(&sz, lv_label_get_text(label), font, 0, 0, LV_COORD_MAX,
+                             LV_TEXT_FLAG_NONE);
+            const int rowW = (int)lv_obj_get_content_width(s_cfgActionList) - 12;
+            lv_obj_set_width(value, constrain(rowW - (int)sz.x - 6, rowW / 4, rowW * 55 / 100));
+        }
         lv_obj_set_style_text_font(value, font, 0);
         lv_obj_set_style_text_color(value, valueColor, 0);
         lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);

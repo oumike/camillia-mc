@@ -383,6 +383,7 @@ L/R=Change   Enter=Save   %s=Back	V/H=Ändra   Enter=Spara   %s=Tillbaka
 LINE OF SIGHT	FRI SIKT
 LONGEST SILENT	TYSTA LÄNGST
 Landscape	Liggande
+Landscape 180	Liggande 180
 Language	Språk
 Language: %s	Språk: %s
 Large	Stor

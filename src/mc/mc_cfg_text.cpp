@@ -160,6 +160,8 @@ const TypeName kAutoAddTypes[] = {
 // Indexed by MC_ALERT_*.
 const char* const kAlertSoundNames[] = {"default", "chirpy", "bass"};
 // In HAPTIC_CFG_* order.
+// In UI_ORIENT_* order.
+static const char* const kOrientNames[] = {"landscape", "portrait", "portrait_180", "landscape_180"};
 static const char* const kChatStyleNames[] = {"classic", "bubbles", "outline", "irc"};
 static const char* const kVibrationNames[] = {"off", "pulse", "gentle", "long", "heartbeat"};
 
@@ -268,6 +270,8 @@ size_t mcCfgWrite(const McCfgSnapshot& s, bool withIdentity, char* out, size_t c
     put(o, "vibration: %s\n", kVibrationNames[s.vibration]);
   if ((s.has & MC_CFG_CHAT_STYLE) && s.chat_style < sizeof kChatStyleNames / sizeof *kChatStyleNames)
     put(o, "chat_style: %s\n", kChatStyleNames[s.chat_style]);
+  if ((s.has & MC_CFG_ORIENT) && s.orientation < sizeof kOrientNames / sizeof *kOrientNames)
+    put(o, "orientation: %s\n", kOrientNames[s.orientation]);
   const McMeshOpts& m = s.opts;
   const uint32_t oh = s.opts_has;
   if (oh & MC_OPT_MANUAL_ADD) put(o, "contacts_auto_add: %s\n", (m.manual_add & 1) ? "selected" : "all");
@@ -385,6 +389,13 @@ bool mcCfgParse(const char* text, size_t len, McCfgSnapshot& s) {
       if (parseBool(val, b)) {
         s.pager_high_power = b;
         s.has |= MC_CFG_PAGER_HP;
+      }
+    } else if (!strcmp(key, "orientation")) {
+      for (size_t i = 0; i < sizeof kOrientNames / sizeof *kOrientNames; i++) {
+        if (!strcmp(val, kOrientNames[i])) {
+          s.orientation = (uint8_t)i;
+          s.has |= MC_CFG_ORIENT;
+        }
       }
     } else if (!strcmp(key, "chat_style")) {
       for (size_t i = 0; i < sizeof kChatStyleNames / sizeof *kChatStyleNames; i++) {

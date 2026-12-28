@@ -975,6 +975,9 @@ static constexpr int kBottomNavHeight = 56;
 // height of a 240x320-class screen; portrait takes 63, set once the boot's
 // orientation is read (setup()). From camillia-mt.
 static int kBottomNavHeight = 42;
+#elif defined(DEVICE_CROWPANEL_35)
+// Doubled when upright, which has the height for it (setup()).
+static int kBottomNavHeight = 28;
 #else
 static constexpr int kBottomNavHeight = 28;
 #endif

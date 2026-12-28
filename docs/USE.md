@@ -187,7 +187,9 @@ The Wio Tracker L2 has no keyboard, so everything is done by touch.
 
 Like the Wio Tracker L2, it is used entirely by touch, with the same on-screen
 keyboard and buttons. It has no wake button: tap the screen to wake or unlock
-it. There is no battery reading and no sound.
+it. There is no battery reading and no sound. Held upright (**Settings → Display →
+Screen orientation**), its nav bar is taller and the keyboard sits at the bottom
+with the chat in view above it.
 
 ### Screen timeout and the lock screen
 
@@ -687,6 +689,7 @@ Leave these alone unless your mesh asks you to change them.
 | Row | What it does | Default |
 | --- | --- | --- |
 | **Theme** | Pick a color theme; the squares show its background, panel and accent colors. The device asks first, then restarts to apply it. Each comes in Dark and Light: Camillia, Evergreen, Earthy, Solarized, Crimson Blue, Scarlet Pop, Ink Wash, Lavendar Fields, Wild Flowers, Quiet Luxury, Morning Dew, Winter Chill. | Camillia Dark |
+| **Screen orientation** | Wio Tracker L2 and CrowPanel 3.5" only. **Landscape**, **Portrait**, **Portrait 180** or **Landscape 180**; the 180 choices are the same shape upside down. The device asks first, then restarts to apply it. | Landscape |
 | **Brightness** | 10 to 100%, in steps of 10. | 50% |
 | **Screen timeout** | **Never**, 15 s, 30 s, 1, 2, 5, 10 or 30 min. | 30 s |
 | **Clock** | 24-hour or 12-hour. | 24-hour |
@@ -786,7 +789,7 @@ the battery level and the GPS state.
 
 | Page | What it has |
 | --- | --- |
-| **Config** | The same settings as on the device, in sections: **Radio & identity**, **Channels** (see below), **Location** (including manual latitude and longitude, typed or chosen with **Pick on map**), **Contacts**, **Telemetry**, **Companion**, **MeshCore advanced**, **Wi-Fi** (with the **Global channel** switch), and **Display** with a theme picker. Press **Save** to apply. Saving a new theme restarts the device; turn **Web config** on again there to come back. The Wi-Fi password field stays empty; leave it empty to keep the saved password. |
+| **Config** | The same settings as on the device, in sections: **Radio & identity**, **Channels** (see below), **Location** (including manual latitude and longitude, typed or chosen with **Pick on map**), **Contacts**, **Telemetry**, **Companion**, **MeshCore advanced**, **Wi-Fi** (with the **Global channel** switch), and **Display** with a theme picker. Press **Save** to apply. Saving a new theme or screen orientation restarts the device; turn **Web config** on again there to come back. The Wi-Fi password field stays empty; leave it empty to keep the saved password. |
 | **Live** | Updates every 2 seconds: stats, charts of channel utilization, SNR and RSSI, and **Recently heard**. |
 | **Chat** | Pick a channel or conversation, read it and send messages. Your messages show the same delivery marks and **↻N** repeats. |
 | **Nodes** | Your contacts and heard nodes on a map and in a list, with search and filters (Chat, Repeater, Room, Sensor, Other, Favourites, With location, Heard, not added). The map needs internet access in the browser. |

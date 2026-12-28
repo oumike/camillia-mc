@@ -119,6 +119,25 @@ static void test_keyboard_blink_round_trip() {
   }
 }
 
+static void test_orientation_round_trip() {
+  for (uint8_t o = 0; o < 4; o++) {
+    McCfgSnapshot s;
+    memset(&s, 0, sizeof s);
+    s.has = MC_CFG_ORIENT;
+    s.orientation = o;
+    char buf[512];
+    const size_t n = mcCfgWrite(s, false, buf, sizeof buf);
+    McCfgSnapshot r;
+    TEST_ASSERT_TRUE(mcCfgParse(buf, n, r));
+    TEST_ASSERT_EQUAL_HEX32(MC_CFG_ORIENT, r.has);
+    TEST_ASSERT_EQUAL(o, r.orientation);
+  }
+  const char* bad = "format: \"camillia-mc 1\"\norientation: sideways\n# end of Camillia settings\n";
+  McCfgSnapshot r;
+  TEST_ASSERT_TRUE(mcCfgParse(bad, strlen(bad), r));
+  TEST_ASSERT_EQUAL_HEX32(0, r.has);
+}
+
 static void test_chat_style_round_trip() {
   for (uint8_t style = 0; style < 4; style++) {
     McCfgSnapshot s{}, r;
@@ -365,6 +384,7 @@ int main(int, char**) {
   RUN_TEST(test_global_round_trip);
   RUN_TEST(test_keyboard_blink_round_trip);
   RUN_TEST(test_chat_style_round_trip);
+  RUN_TEST(test_orientation_round_trip);
   RUN_TEST(test_round_trip_without_key);
   RUN_TEST(test_round_trip_with_key);
   RUN_TEST(test_truncated_or_foreign_file_refused);

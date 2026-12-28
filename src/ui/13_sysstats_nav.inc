@@ -634,6 +634,10 @@ static void populateHeltecBottomNav(lv_obj_t *bar, int activeTarget) {
     // largest size the CrowPanels give an emoji face (emoji_font.cpp), and
     // Chat, Nodes and Tools draw from it.
     const lv_font_t *const navIconFont = &lv_font_montserrat_24;
+#elif defined(DEVICE_CROWPANEL_35)
+    // Upright, the bottom bar is doubled and takes 24 too; the side column is not.
+    const lv_font_t *const navIconFont = (uiPortrait() && !navIsSideColumn())
+                                             ? &lv_font_montserrat_24 : &lv_font_montserrat_14;
 #else
     const lv_font_t *const navIconFont = &lv_font_montserrat_14;
 #endif

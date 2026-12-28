@@ -49,7 +49,7 @@ wiring from wadamesh.
 | **Build env** | `wio-tracker-l2` (`espressif32@7.0.1`, Arduino 2.0.17, LovyanGFX 1.2.27) |
 | **MCU** | ESP32-S3, 8 MB octal PSRAM |
 | **Flash** | 16 MB; [`partitions_16mb_wio.csv`](../partitions_16mb_wio.csv): two 6 MB app slots, nvs, coredump and a 3.8 MB LittleFS partition for `/cmc/` |
-| **Display** | NV3031B, 240×320 panel run as 320×240 landscape, QSPI on SPI3 (SCK 42, IO0–3 41/40/39/38, CS 46); LP5814 backlight driver on I²C |
+| **Display** | NV3031B, 240×320 panel run as 320×240 landscape by default (portrait and both 180° turns are a setting), QSPI on SPI3 (SCK 42, IO0–3 41/40/39/38, CS 46); LP5814 backlight driver on I²C |
 | **LoRa radio** | SX1262 on its own SPI bus (SCK 4, MISO 5, MOSI 6, NSS 21, DIO1 9, RST 7, BUSY 8), DIO2 RF switch, 1.8 V TCXO on DIO3, up to 22 dBm |
 | **GNSS** | UART (RX 18, TX 17, 9600 baud); power and reset on the I/O expander |
 | **Input** | GT911 capacitive touch (0x5D) on SDA 47 / SCL 48; no keyboard. GPIO0 is the user button |
@@ -139,7 +139,7 @@ buzzer and motor agree with wadamesh
 | --- | --- |
 | **Build env** | `crowpanel-35` (`espressif32@7.0.1`, `esp32-s3-devkitc-1`) |
 | **MCU** | ESP32-S3, 16 MB flash, 8 MB octal PSRAM |
-| **Display** | 3.5″ ILI9488, 480×320 landscape, SPI3 (SCK 42, MOSI 39, CS 40, DC 41), backlight on 38 |
+| **Display** | 3.5″ ILI9488, 480×320 landscape by default (portrait and both 180° turns are a setting), SPI3 (SCK 42, MOSI 39, CS 40, DC 41), backlight on 38 |
 | **LoRa radio** | SX1262 module in the expansion slot, SPI (SCK 10, MISO 9, MOSI 3, NSS 0, DIO1 1, RST 2, BUSY 46), DIO2 RF switch, 3.3 V TCXO; GPIO45 low routes the slot to LoRa |
 | **GNSS** | Optional module on the UART1 connector (RX 18, TX 17, 9600 baud) |
 | **Input** | GT911 touch (0x5D, SDA 15 / SCL 16, INT 47, RST 48); no keyboard |
