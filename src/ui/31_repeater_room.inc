@@ -8,9 +8,9 @@
 //
 // Tools lists the repeaters and room servers we know, plus "Heard recently"
 // (Live): every contact by its last advert. Enter on a server logs in, or
-// goes straight in if this boot already did: a repeater opens its admin
-// screen (status, neighbours, and its thread as a CLI console), a room opens
-// as a DM thread whose posts go through McMesh::sendRoomPost().
+// goes straight in if this boot already did: a repeater opens its own screen
+// (its thread as a terminal, and its status and neighbours), a room opens in
+// the chat view as a conversation whose posts go through McMesh::sendRoomPost().
 //
 // A server ignores a wrong password, so "Login failed" is McMesh's timeout.
 
@@ -84,26 +84,28 @@ static void openServer(const uint8_t prefix[6]) {
         return;
     }
     if (ci.type == MC_TYPE_ROOM) {
-        closeNodesModal();
-        openDmModalFor(prefix);
+        openDmChatFor(prefix);
     } else {
         openSrvAdmin(prefix);
     }
 }
 
-// ── Repeater admin screen ────────────────────────────────────────────────────
-// Status and neighbours on the left, the repeater's thread on the right: the
-// commands sent with Space and the replies the repeater sends back.
+// ── Repeater screen ──────────────────────────────────────────────────────────
+// A terminal the width of the screen: the commands sent with Space and what the
+// repeater answers. Its status and neighbours are a second view of the same
+// screen, one shown at a time.
 static constexpr int kSrvNeighbours = 10;
 static constexpr uint8_t kSrvNbrPrefixLen = 6;   // enough for contactByPrefix()
 static constexpr int kSrvWindowMsgs = 40;
 static constexpr int kSrvScrollStep = 40;
 
-static lv_obj_t *s_srvInfoTitle = nullptr;
+static lv_obj_t *s_srvSubtitle = nullptr;
 static lv_obj_t *s_srvInfoPane = nullptr;
 static lv_obj_t *s_srvInfoLabel = nullptr;
-static lv_obj_t *s_srvCliTitle = nullptr;
 static lv_obj_t *s_srvCliList = nullptr;
+static lv_obj_t *s_srvHint = nullptr;        // boards with keys
+static lv_obj_t *s_srvViewBtnLabel = nullptr;   // touch-only boards
+static bool s_srvInfoShown = false;
 static uint8_t s_srvPrefix[6] = {0};
 static uint8_t s_srvType = 0;
 static char s_srvStatusText[360] = "";
@@ -171,9 +173,19 @@ static void srvTakeNeighbours() {
     }
 }
 
-// A tap on a console line does nothing (the chat's own handler would act on
-// the channel view).
-static void onSrvCliPressed(lv_event_t *e) { (void)e; }
+static void srvAddTerminalLine(const char *text, lv_color_t color) {
+    lv_obj_t *line = lv_label_create(s_srvCliList);
+    lv_obj_set_width(line, lv_pct(100));
+    lv_obj_set_style_text_font(line, scaledChatFont(kChannelChatFont), 0);
+    lv_obj_set_style_text_color(line, color, 0);
+    lv_label_set_long_mode(line, LV_LABEL_LONG_WRAP);
+    setLabelTextEmojiSafe(line, text);
+}
+
+static void srvShowView(bool info) {
+    s_srvInfoShown = info;
+    s_srvDirty = true;
+}
 
 static void refreshSrvAdmin(bool force) {
     if (!s_srvAdminModal) return;
@@ -198,49 +210,84 @@ static void refreshSrvAdmin(bool force) {
     const SrvSession *sess = srvSessionFind(s_srvPrefix);
     char route[16] = "";
     if (known) mcFormatRoute(ci.out_path_len, route, sizeof(route));
-    char title[64];
-    snprintf(title, sizeof(title), "%s  (%s)", known ? ci.name : "?",
-             sess && sess->admin ? TR("admin") : TR("guest"));
-    setLabelTextEmojiSafe(s_srvCliTitle, title);
-    lv_label_set_text_fmt(s_srvInfoTitle, "%s  %s", TR("Status"), route);
-
-    static char info[sizeof(s_srvStatusText) + sizeof(s_srvNbrText) + 96];
-    if (s_srvType == MC_TYPE_REPEATER) {
-        snprintf(info, sizeof(info), "%s\n\n%s\n%s", s_srvStatusText, TR("Neighbours"), s_srvNbrText);
-    } else {
-        snprintf(info, sizeof(info), "%s", s_srvStatusText);
+    lv_label_set_text_fmt(s_srvSubtitle, "%s  %s%s%s", s_srvInfoShown ? TR("Status") : TR("Console"),
+                          route, sess ? "  " : "",
+                          sess ? (sess->admin ? TR("admin") : TR("guest")) : "");
+    if (s_srvViewBtnLabel) {
+        lv_label_set_text(s_srvViewBtnLabel, s_srvInfoShown ? TR("Console") : TR("Status"));
     }
-    setLabelTextEmojiSafe(s_srvInfoLabel, info);
-
-    lv_obj_clean(s_srvCliList);
-    if (count == 0) {
-        lv_obj_t *empty = lv_label_create(s_srvCliList);
-        lv_obj_set_width(empty, lv_pct(100));
-        lv_obj_set_style_text_font(empty, scaledChatFont(kChannelChatFont), 0);
-        lv_obj_set_style_text_color(empty, lv_color_hex(0xD9E8FF), 0);
-        lv_label_set_long_mode(empty, LV_LABEL_LONG_WRAP);
-        lv_label_set_text(empty, sess && sess->admin
-                                     ? TR("Space to send a command, e.g. ver, clock, get name.")
-                                     : TR("Commands need the admin password. I to log in again."));
+    if (s_srvHint) {
+        lv_label_set_text_fmt(s_srvHint,
+                              s_srvInfoShown ? TR("C=Console  R=Refresh  N=Neighbours  I=Log in  %s=Back")
+                                             : TR("Space=Command  R=Status  N=Neighbours  I=Log in  %s=Back"),
+                              modalCloseKeyLabel());
+    }
+    if (s_srvInfoShown) {
+        lv_obj_add_flag(s_srvCliList, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(s_srvInfoPane, LV_OBJ_FLAG_HIDDEN);
+        static char info[sizeof(s_srvStatusText) + sizeof(s_srvNbrText) + 96];
+        snprintf(info, sizeof(info), "%s\n\n%s\n%s", s_srvStatusText, TR("Neighbours"), s_srvNbrText);
+        setLabelTextEmojiSafe(s_srvInfoLabel, info);
         return;
     }
-    const int start = count > kSrvWindowMsgs ? count - kSrvWindowMsgs : 0;
-    const ChatRenderOut out = chatRenderThread(s_srvCliList, key, start, count, -1, 0, onSrvCliPressed);
+    lv_obj_add_flag(s_srvInfoPane, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(s_srvCliList, LV_OBJ_FLAG_HIDDEN);
+
+    lv_obj_clean(s_srvCliList);
+    const lv_color_t replyInk = lv_color_hex(0xE8F1FF);
+    if (count == 0) {
+        srvAddTerminalLine(sess && !sess->admin
+                               ? TR("Commands need the admin password. I to log in again.")
+                               : TR("Space to send a command, e.g. ver, clock, get name."),
+                           lv_color_hex(0xD9E8FF));
+        return;
+    }
+    for (int i = count > kSrvWindowMsgs ? count - kSrvWindowMsgs : 0; i < count; i++) {
+        ChatMsg m;
+        if (!chatMsgAt(key, i, m)) break;
+        if (m.outgoing) {
+            char cmd[sizeof(m.text) + 4];
+            snprintf(cmd, sizeof(cmd), "> %s", m.text);
+            srvAddTerminalLine(cmd, lv_color_hex(0x8EEBFF));
+        } else {
+            srvAddTerminalLine(m.text, replyInk);
+        }
+    }
     lv_obj_update_layout(s_srvCliList);
-    if (out.last) lv_obj_scroll_to_view(out.last, LV_ANIM_OFF);
     const int32_t gap = lv_obj_get_scroll_bottom(s_srvCliList);
     if (gap > 0) lv_obj_scroll_to_y(s_srvCliList, lv_obj_get_scroll_y(s_srvCliList) + gap, LV_ANIM_OFF);
 }
 
 static void closeSrvAdmin() {
-    if (s_composeModal && s_composeTarget == COMPOSE_TARGET_DM) closeComposePrompt();
+    if (s_srvAdminModal && s_composeModal && s_composeTarget == COMPOSE_TARGET_DM) closeComposePrompt();
     lvObjDeleteSafe(s_srvAdminModal);
     s_srvAdminModal = nullptr;
-    s_srvInfoTitle = nullptr;
+    s_srvSubtitle = nullptr;
     s_srvInfoPane = nullptr;
     s_srvInfoLabel = nullptr;
-    s_srvCliTitle = nullptr;
     s_srvCliList = nullptr;
+    s_srvHint = nullptr;
+    s_srvViewBtnLabel = nullptr;
+}
+
+// One of the two views: a scrolling column that fills the screen.
+static lv_obj_t *srvBuildView(lv_coord_t rowGap) {
+    lv_obj_t *list = lv_obj_create(s_srvAdminModal);
+    lv_obj_set_width(list, lv_pct(100));
+    lv_obj_set_flex_grow(list, 1);
+    setupVScroll(list);
+    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_bg_opa(list, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(list, 0, 0);
+    lv_obj_set_style_pad_all(list, 0, 0);
+    lv_obj_set_style_pad_right(list, 6, 0);
+    lv_obj_set_style_pad_row(list, rowGap, 0);
+    lv_obj_set_style_width(list, 2, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(list, lv_color_hex(0x8FB5E6), LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(list, LV_OPA_70, LV_PART_SCROLLBAR);
+    lv_obj_set_style_radius(list, 2, LV_PART_SCROLLBAR);
+    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
+    return list;
 }
 
 static void openSrvAdmin(const uint8_t prefix[6]) {
@@ -254,15 +301,12 @@ static void openSrvAdmin(const uint8_t prefix[6]) {
     s_srvType = ci.type;
     s_srvStatusText[0] = '\0';
     s_srvNbrText[0] = '\0';
-
-    const int modalW = lv_disp_get_hor_res(NULL);
-    const int modalH = lv_disp_get_ver_res(NULL);
-    const int contentW = navContentW() - 8;
-    const int leftW = (contentW * 42) / 100;
-    const int rightW = contentW - leftW - 7;
+    // A guest cannot send commands; the status is what they came for.
+    const SrvSession *sess = srvSessionFind(prefix);
+    s_srvInfoShown = sess && !sess->admin;
 
     s_srvAdminModal = lv_obj_create(s_rootScreen);
-    lv_obj_set_size(s_srvAdminModal, modalW, modalH);
+    lv_obj_set_size(s_srvAdminModal, lv_disp_get_hor_res(NULL), lv_disp_get_ver_res(NULL));
     lv_obj_align(s_srvAdminModal, LV_ALIGN_CENTER, 0, 0);
     lv_obj_clear_flag(s_srvAdminModal, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(s_srvAdminModal, lv_color_hex(0x0E285B), 0);
@@ -273,17 +317,22 @@ static void openSrvAdmin(const uint8_t prefix[6]) {
     lv_obj_set_style_pad_row(s_srvAdminModal, 4, 0);
     lv_obj_set_flex_flow(s_srvAdminModal, LV_FLEX_FLOW_COLUMN);
 
-    buildScreenHeader(s_srvAdminModal, TR("Repeater"));
+    char title[sizeof(ci.name) * 2];
+    renderEmojiSafeText(ci.name[0] ? ci.name : "?", title, sizeof(title));
+    buildScreenHeader(s_srvAdminModal, title);
 #if UI_TOUCH_ONLY_PROFILE
-    // Space, R, N and I as buttons: there are no keys to press.
+    // Space, R / C, N and I as buttons: there are no keys to press.
     {
         lv_obj_t *row = buildSecondaryHeader(s_srvAdminModal);
         secondaryHeaderBtn(row, TR("Command"), [](lv_event_t *) { srvComposeCommand(); });
-        secondaryHeaderBtn(row, TR("Status"), [](lv_event_t *) {
-            srvRequestStatus();
+        lv_obj_t *view = secondaryHeaderBtn(row, TR("Status"), [](lv_event_t *) {
+            srvShowView(!s_srvInfoShown);
+            if (s_srvInfoShown) srvRequestStatus();
             refreshSrvAdmin(true);
         });
+        s_srvViewBtnLabel = lv_obj_get_child(view, 0);
         secondaryHeaderBtn(row, TR("Neighbours"), [](lv_event_t *) {
+            srvShowView(true);
             srvRequestNeighbours();
             refreshSrvAdmin(true);
         });
@@ -291,41 +340,26 @@ static void openSrvAdmin(const uint8_t prefix[6]) {
     }
 #endif
 
-    lv_obj_t *content = lv_obj_create(s_srvAdminModal);
-    lv_obj_set_width(content, lv_pct(100));
-    lv_obj_set_flex_grow(content, 1);
-    lv_obj_clear_flag(content, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_opa(content, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(content, 0, 0);
-    lv_obj_set_style_pad_all(content, 0, 0);
-    lv_obj_set_style_pad_column(content, 3, 0);
-    lv_obj_set_flex_flow(content, LV_FLEX_FLOW_ROW);
+    s_srvSubtitle = lv_label_create(s_srvAdminModal);
+    lv_obj_set_width(s_srvSubtitle, lv_pct(100));
+    lv_obj_set_style_text_font(s_srvSubtitle, &lv_font_montserrat_10, 0);
+    lv_obj_set_style_text_color(s_srvSubtitle, lv_color_hex(0x8FA9D6), 0);
+    lv_label_set_long_mode(s_srvSubtitle, LV_LABEL_LONG_DOT);
 
-    dmBuildPane(content, leftW, TR("Status"), &s_srvInfoTitle, &s_srvInfoPane, 0);
-    lv_obj_set_style_text_color(s_srvInfoTitle, lv_color_hex(0x8FA9D6), 0);
+    s_srvCliList = srvBuildView(3);
+    s_srvInfoPane = srvBuildView(0);
     s_srvInfoLabel = lv_label_create(s_srvInfoPane);
     lv_obj_set_width(s_srvInfoLabel, lv_pct(100));
-    lv_obj_set_style_text_font(s_srvInfoLabel, emojiFont(&lv_font_montserrat_10), 0);
+    lv_obj_set_style_text_font(s_srvInfoLabel, emojiFont(&lv_font_montserrat_12), 0);
     lv_obj_set_style_text_color(s_srvInfoLabel, lv_color_hex(0xD9E8FF), 0);
     lv_label_set_long_mode(s_srvInfoLabel, LV_LABEL_LONG_WRAP);
 
-    lv_obj_t *rule = lv_obj_create(content);
-    lv_obj_remove_style_all(rule);
-    lv_obj_set_size(rule, 1, lv_pct(100));
-    lv_obj_set_style_bg_color(rule, lv_color_hex(0x335D9D), 0);
-    lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
-
-    dmBuildPane(content, rightW, "", &s_srvCliTitle, &s_srvCliList, 1);
-    lv_obj_set_style_text_color(s_srvCliTitle, lv_color_hex(0xFFFFFF), 0);
-
 #if !UI_TOUCH_ONLY_PROFILE
-    lv_obj_t *hint = lv_label_create(s_srvAdminModal);
-    lv_obj_set_width(hint, lv_pct(100));
-    lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
-    lv_obj_set_style_text_color(hint, lv_color_hex(0xA7C7FF), 0);
-    lv_label_set_long_mode(hint, LV_LABEL_LONG_DOT);
-    lv_label_set_text_fmt(hint, TR("Space=Command  R=Status  N=Neighbours  I=Log in  %s=Back"),
-                          modalCloseKeyLabel());
+    s_srvHint = lv_label_create(s_srvAdminModal);
+    lv_obj_set_width(s_srvHint, lv_pct(100));
+    lv_obj_set_style_text_font(s_srvHint, &lv_font_montserrat_10, 0);
+    lv_obj_set_style_text_color(s_srvHint, lv_color_hex(0xA7C7FF), 0);
+    lv_label_set_long_mode(s_srvHint, LV_LABEL_LONG_DOT);
 #endif
 #if UI_TOUCH_NAV_BAR
     appendHeltecBottomNav(s_srvAdminModal, HELTEC_NAV_NODES);
@@ -339,6 +373,10 @@ static void openSrvAdmin(const uint8_t prefix[6]) {
 static void srvComposeCommand() {
     ContactInfo ci;
     if (!the_mesh.contactByPrefix(s_srvPrefix, ci)) return;
+    if (s_srvInfoShown) {
+        srvShowView(false);
+        refreshSrvAdmin(true);
+    }
     openDmComposePrompt(s_srvPrefix, ci.name);
 }
 
@@ -348,10 +386,15 @@ static bool handleSrvAdminKey(int k) {
         closeSrvAdmin();
     } else if (k == ' ' || k == KEY_ENTER || k == KEY_ROLLER) {
         srvComposeCommand();
+    } else if (k == 'c' || k == 'C') {
+        srvShowView(false);
+        refreshSrvAdmin(true);
     } else if (k == 'r' || k == 'R') {
+        srvShowView(true);
         srvRequestStatus();
         refreshSrvAdmin(true);
     } else if (k == 'n' || k == 'N') {
+        srvShowView(true);
         srvRequestNeighbours();
         refreshSrvAdmin(true);
     } else if (k == 'i' || k == 'I') {
@@ -359,14 +402,15 @@ static bool handleSrvAdminKey(int k) {
     } else if (k == 'h' || k == 'H') {
         mcScreensCloseAll();
         openHomeDashboard();
-    } else if (k == KEY_SCROLL_UP && lvObjValid(s_srvCliList)) {
-        lv_obj_scroll_by_bounded(s_srvCliList, 0, kSrvScrollStep, LV_ANIM_OFF);
-    } else if (k == KEY_SCROLL_DN && lvObjValid(s_srvCliList)) {
-        lv_obj_scroll_by_bounded(s_srvCliList, 0, -kSrvScrollStep, LV_ANIM_OFF);
-    } else if (k == KEY_PREV_CHAN && lvObjValid(s_srvInfoPane)) {
-        lv_obj_scroll_by_bounded(s_srvInfoPane, 0, kSrvScrollStep, LV_ANIM_OFF);
-    } else if (k == KEY_NEXT_CHAN && lvObjValid(s_srvInfoPane)) {
-        lv_obj_scroll_by_bounded(s_srvInfoPane, 0, -kSrvScrollStep, LV_ANIM_OFF);
+    } else if (k == KEY_SCROLL_UP || k == KEY_SCROLL_DN) {
+        lv_obj_t *view = s_srvInfoShown ? s_srvInfoPane : s_srvCliList;
+        if (lvObjValid(view)) {
+            lv_obj_scroll_by_bounded(view, 0, k == KEY_SCROLL_UP ? kSrvScrollStep : -kSrvScrollStep,
+                                     LV_ANIM_OFF);
+        }
+    } else if (k == KEY_PREV_CHAN || k == KEY_NEXT_CHAN) {
+        srvShowView(k == KEY_NEXT_CHAN);
+        refreshSrvAdmin(true);
     }
     return true;
 }
@@ -527,7 +571,7 @@ static void srvListActivate(SrvList &L, bool forceLogin) {
         if (forceLogin) openServerLogin(prefix);
         else openServer(prefix);
     } else if (r->type == MC_TYPE_CHAT) {
-        openDmModalFor(prefix);
+        openDmChatFor(prefix);
     }
 }
 
@@ -669,6 +713,7 @@ static void mcHandleServerEvent(const McEvent &ev) {
             s_serversList.dirty = true;
             s_liveListView.dirty = true;
             if (s_srvAdminModal && memcmp(s_srvPrefix, s_srvLoginPrefix, 6) == 0) {
+                srvShowView(!(ev.arg & 2));
                 srvRequestStatus();
                 refreshSrvAdmin(true);
             } else {
@@ -732,7 +777,6 @@ static void mcScreensCloseAll() {
     closePickMenu();
     closeSetTextModal();
     closeSrvAdmin();
-    closeDmModal();
     closeNodesModal();
     closeCfgModal();
     closeLegendModal();

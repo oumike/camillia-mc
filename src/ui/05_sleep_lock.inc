@@ -2094,7 +2094,7 @@ static bool chatScreenIsForeground() {
     // Not a modal, but it covers chat all the same, and the chat button's
     // second press must not open the channel list from behind it.
     if (s_homeDash) return false;
-    return !s_cfgModal && !s_dmModal && !s_nodesModal && !s_liveModal
+    return !s_cfgModal && !s_nodesModal && !s_liveModal
         && !s_composeModal && !s_emojiPickerModal && !s_legendModal
         && !s_channelActionsModal && !s_serversModal && !s_srvAdminModal
         && !s_releaseNotesModal && !s_sysStatsModal

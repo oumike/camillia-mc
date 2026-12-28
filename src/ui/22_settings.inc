@@ -1621,7 +1621,6 @@ static void applyTextSize(int size) {
     s_lastRenderedChannel = -1;
     s_lastRenderedCount = -1;
     refreshChatView(true);
-    refreshDmModal(true);
     refreshLiveView(true);
 }
 
@@ -1648,7 +1647,6 @@ static void setStepTextSize(int dir) {
 static void applyChatStyle(int style) {
     s_cfg.chatStyle = cfgCoerceChatStyle(style);
     refreshChatView(false);
-    refreshDmModal(false);
 }
 
 static void onChatStylePicked(int idx) {
@@ -3068,7 +3066,6 @@ static void openCfgFrame() {
     if (s_pickMenuModal) closePickMenu();
     if (s_legendModal) closeLegendModal();
     closeChannelActionsModal();
-    closeDmModal();
     if (s_nodesModal) closeNodesModal();
     closeHomeDashboard();
 
@@ -3226,7 +3223,6 @@ static bool openLegendFrame(const char *title) {
     if (s_pickMenuModal) closePickMenu();
     closeChannelActionsModal();
     if (s_cfgModal) closeCfgModal();
-    closeDmModal();
     if (s_nodesModal) closeNodesModal();
     closeHomeDashboard();
 
@@ -3281,7 +3277,6 @@ static void openLegendModal() {
     const lv_font_t *font = &lv_font_montserrat_12;
     legendAddText(TR("Keys"), &lv_font_montserrat_14, headColor);
     legendAddText(TR("H  Home          C  Chat\n"
-                     "D  Direct messages\n"
                      "N  Contacts      F  Settings\n"
                      "A  Channel actions\n"
                      "L  Tools         P  Help\n"

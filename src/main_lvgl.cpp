@@ -970,6 +970,7 @@ void loop() {
         refreshHeaderTime(false);
         refreshHeaderStatus(meshDirty);
         refreshHomeDashboard(meshDirty);
+        refreshDmTabs();
         serviceActiveChannelRead();
         refreshChannelGlow(false);
         refreshChatView(false);

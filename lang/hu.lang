@@ -75,7 +75,7 @@
 (D)iscovery	Felderítés (D)
 (F)avorite	Kedvenc (F)
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Kezdőpanel\n(C) Chat (újra: csatornák)\n(F) Beállítások\n(D) Közvetlen üzenetek\n(N) Csomópontok\n(L) Eszközök (Live, grafikonok)\n(A) Csatorna műveletei\n(P) Súgó (ez a képernyő)\n(E) Emoji\n(Space) Írás/Válasz\n(Enter) Ugrás az üzenetekre
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	Kezdő (H) (C)hat Beáll. (F) (D)M Csomóp. (N) Eszk. (L)
+(H)ome (C)hat C(f)g (N)odes Too(l)s	Kezdő (H) (C)hat Beáll. (F) Csomóp. (N) Eszk. (L)
 (L)ocate	Helymeghatározás (L)
 (L)ocation: %s	Hely (L): %s
 (M)ute	Némítás (M)

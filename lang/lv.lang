@@ -75,7 +75,7 @@
 (D)iscovery	Atklāšana (D)
 (F)avorite	Izlase (F)
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Sākuma panelis\n(C) Tērzēšana (vēlreiz: kanāli)\n(F) Iestatījumi\n(D) Tiešās ziņas\n(N) Mezgli\n(L) Rīki (Live, grafiki)\n(A) Kanāla darbības\n(P) Palīdzība (šis ekrāns)\n(E) Emoji\n(Space) Rakstīt/Atbildēt\n(Enter) Pāriet uz ziņām
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	Sākums (H) Tērz. (C) Iest. (F) (D)M Mezgli (N) Rīki (L)
+(H)ome (C)hat C(f)g (N)odes Too(l)s	Sākums (H) Tērz. (C) Iest. (F) Mezgli (N) Rīki (L)
 (L)ocate	(L)okalizēt
 (L)ocation: %s	Atrašanās vieta (L): %s
 (M)ute	Apklusināt (M)

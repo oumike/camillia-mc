@@ -75,7 +75,7 @@
 (D)iscovery	Otkrivanje (D)
 (F)avorite	(F)avorit
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Početna ploča\n(C) Chat (ponovno: kanali)\n(F) Postavke\n(D) Izravne poruke\n(N) Čvorovi\n(L) Alati (Live, grafikoni)\n(A) Radnje kanala\n(P) Pomoć (ovaj zaslon)\n(E) Emoji\n(Space) Piši/Odgovori\n(Enter) Fokus na poruke
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	Početna (H) (C)hat Post. (F) (D)M Čvorovi (N) Alati (L)
+(H)ome (C)hat C(f)g (N)odes Too(l)s	Početna (H) (C)hat Post. (F) Čvorovi (N) Alati (L)
 (L)ocate	(L)ociraj
 (L)ocation: %s	(L)okacija: %s
 (M)ute	Utišaj (M)

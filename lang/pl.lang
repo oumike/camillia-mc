@@ -74,7 +74,7 @@
 (D)iscovery	Wykrywanie (D)
 (F)avorite	Ulubiony (F)
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Panel główny\n(C) Czat (ponownie: kanały)\n(F) Konfiguracja\n(D) Wiadomości prywatne\n(N) Węzły\n(L) Narzędzia (Live, wykresy)\n(A) Akcje kanału\n(P) Pomoc (ten ekran)\n(E) Emoji\n(Space) Napisz/Odpowiedz\n(Enter) Przejdź do wiadomości
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	Start (H) (C)zat Kon(f)ig (D)M Węzły (N) Narz. (L)
+(H)ome (C)hat C(f)g (N)odes Too(l)s	Start (H) (C)zat Kon(f)ig Węzły (N) Narz. (L)
 (L)ocate	(L)okalizuj
 (L)ocation: %s	(L)okalizacja: %s
 (M)ute	(M)yciszenie

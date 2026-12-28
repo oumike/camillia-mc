@@ -467,6 +467,9 @@ static void closeChannelActionsModal() {
     memset(s_channelActionsRows, 0, sizeof(s_channelActionsRows));
 }
 
+// A channel or Global, which have something to edit, as against a DM.
+static inline bool isChannelTab(int idx) { return isMeshChannel(idx) || isGlobalTab(idx); }
+
 static void refreshChannelActionsSelection() {
     for (int i = 0; i < CHAN_ACTION_COUNT; i++) {
         paintPickerRow(s_channelActionsRows[i], i == s_channelActionsSelection);
@@ -482,7 +485,7 @@ static void channelActionsActivate(int action) {
     } else if (action == CHAN_ACTION_EDIT && isGlobalTab(slot)) {
         setGlobalChannelOn(false);
         openCfgActionMessageModal(TR("Global is off. Turn it on in Settings, Connections."), "Global");
-    } else if (action == CHAN_ACTION_EDIT && isChatTab(slot)) {
+    } else if (action == CHAN_ACTION_EDIT && isMeshChannel(slot)) {
         openChanEditModal(slot);
     } else {
         openChanCfgModal();
@@ -544,7 +547,7 @@ static void openChannelActionsModal() {
         lv_obj_set_style_pad_all(btn, 2, 0);
         lv_obj_set_style_shadow_width(btn, 0, 0);
         lv_obj_add_event_cb(btn, onChannelActionPressed, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-        if (i == CHAN_ACTION_EDIT && !isChatTab(s_activeChannel)) {
+        if (i == CHAN_ACTION_EDIT && !isChannelTab(s_activeChannel)) {
             lv_obj_set_style_opa(btn, LV_OPA_40, 0);
         }
         lv_obj_t *lbl = lv_label_create(btn);
@@ -565,7 +568,7 @@ static bool handleChannelActionsKey(int k) {
     } else if (k == KEY_SCROLL_UP || k == KEY_SCROLL_DN || k == KEY_TAB
                || k == KEY_PREV_CHAN || k == KEY_NEXT_CHAN) {
         s_channelActionsSelection = (s_channelActionsSelection + 1) % CHAN_ACTION_COUNT;
-        if (s_channelActionsSelection == CHAN_ACTION_EDIT && !isChatTab(s_activeChannel)) {
+        if (s_channelActionsSelection == CHAN_ACTION_EDIT && !isChannelTab(s_activeChannel)) {
             s_channelActionsSelection = CHAN_ACTION_MANAGE;
         }
         refreshChannelActionsSelection();
@@ -1169,7 +1172,7 @@ static void applyChannelSlotVisibility() {
 // something unread pulses its tab.
 static void mcNoteChannelActivity(int slot) {
     if (!isChatTab(slot)) return;
-    const McThreadKey key = McMesh::channelKey((uint8_t)slot);
+    const McThreadKey key = chatTabKey(slot);
     if (slot == s_activeChannel && chatScreenIsForeground() && !s_screenAsleep) {
         chatMarkRead(key);
         s_channelNeedsAttention[slot] = false;
@@ -1189,7 +1192,7 @@ static void chatInvalidateThread() {
 // back from Home, or waking the panel, onto a thread that moved meanwhile.
 static void serviceActiveChannelRead() {
     if (!isChatTab(s_activeChannel) || !chatScreenIsForeground() || s_screenAsleep) return;
-    const McThreadKey key = McMesh::channelKey((uint8_t)s_activeChannel);
+    const McThreadKey key = chatTabKey(s_activeChannel);
     if (chatUnread(key) > 0) chatMarkRead(key);
     s_channelNeedsAttention[s_activeChannel] = false;
 }
@@ -1241,6 +1244,11 @@ static void mcHandleChannelEvent(const McEvent &ev) {
                 const int slot = ev.key.channel_idx;
                 mcNoteChannelActivity(slot);
                 if (slot == s_activeChannel) chatInvalidateThread();
+            } else if (isDmTab(s_activeChannel)
+                       && memcmp(ev.key.pub_prefix,
+                                 s_dmTabs[s_activeChannel - CHAN_DM_FIRST].prefix, 6) == 0) {
+                mcNoteChannelActivity(s_activeChannel);
+                chatInvalidateThread();
             } else if (ev.type == McEvt::AckChanged && isChatTab(s_activeChannel)
                        && memcmp(ev.key.pub_prefix, "\0\0\0\0\0\0", 6) == 0) {
                 // A failure can arrive without its thread; redraw in case it is this one.

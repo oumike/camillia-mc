@@ -73,7 +73,7 @@
 (D)iscovery	Oppdagelse (D)
 (F)avorite	(F)avoritt
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Startpanel\n(C) Chat (igjen: kanaler)\n(F) Konfigurasjon\n(D) Direktemeldinger\n(N) Noder\n(L) Verktøy (Live, diagrammer)\n(A) Kanalhandlinger\n(P) Hjelp (denne skjermen)\n(E) Emoji\n(Space) Skriv/Svar\n(Enter) Fokuser meldinger
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	(H)jem (C)hat Kon(f)ig (D)M (N)oder Verkt. (L)
+(H)ome (C)hat C(f)g (N)odes Too(l)s	(H)jem (C)hat Kon(f)ig (N)oder Verkt. (L)
 (L)ocate	(L)okaliser
 (L)ocation: %s	Posisjon (L): %s
 (M)ute	De(m)p

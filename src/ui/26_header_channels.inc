@@ -12,9 +12,11 @@
 // cursor that vanishes on a theme switch. Object-pointer changes are caught by
 // the cache itself, so a UI rebuild does not need to call this.
 static void invalidateChannelGlowPaint() {
-    for (int i = 0; i < MAX_CHANNELS; i++) s_channelGlowPaint[i].valid = false;
+    for (int i = 0; i < CHAT_TABS; i++) s_channelGlowPaint[i].valid = false;
     s_selectorGlowPaint.valid = false;
 }
+
+static void chatTabTitle(int idx, char *out, size_t cap);
 
 static void refreshChannelGlow(bool force) {
     uint32_t now = millis();
@@ -30,7 +32,7 @@ static void refreshChannelGlow(bool force) {
     uint8_t shadowW = (uint8_t)(2 + (tri * 7) / halfPeriodMs);
     bool anyUnread = false;
 
-    for (int i = 0; i < MAX_CHANNELS; i++) {
+    for (int i = 0; i < CHAT_TABS; i++) {
         lv_obj_t *btn = s_channelBtns[i];
         if (!btn) continue;
 
@@ -66,11 +68,10 @@ static void refreshChannelGlow(bool force) {
                                    && paint.outlineW == outlineW
                                    && paint.shadowW == shadowW);
 
-        char text[48];
-        const char *name = channelName(i);
-        if (!name || !name[0]) name = TR("Channel");
+        char text[48], name[40];
+        chatTabTitle(i, name, sizeof(name));
         const int unreadN = (s_channelNeedsAttention[i] && !active && isChatTab(i))
-                                ? chatUnread(McMesh::channelKey((uint8_t)i)) : 0;
+                                ? chatUnread(chatTabKey(i)) : 0;
         if (unreadN > 0) {
             snprintf(text, sizeof(text), "%s (%d)", name, unreadN > 99 ? 99 : unreadN);
         } else if (s_channelNeedsAttention[i] && !active) {
@@ -98,7 +99,7 @@ static void refreshChannelGlow(bool force) {
             // Split from the style block: the name changes far less often than
             // the pulse, and lv_label_set_text() reflows the label.
             if (!textSame) {
-                lv_label_set_text(lbl, text);
+                setLabelTextEmojiSafe(lbl, text);
             }
             if (!stateSame) {
                 lv_obj_set_style_text_color(
@@ -195,7 +196,7 @@ static void applyChannelButtonTheme() {
     // record of pixels this loop is about to overwrite.
     invalidateChannelGlowPaint();
 
-    for (int i = 0; i < MAX_CHANNELS; i++) {
+    for (int i = 0; i < CHAT_TABS; i++) {
         lv_obj_t *btn = s_channelBtns[i];
         if (!btn) continue;
 
@@ -261,7 +262,7 @@ static void setActiveChannel(int channelIdx) {
     s_chatWindowGrowPending = false;
     s_chatWindowAnchorActive = false;
     s_channelNeedsAttention[channelIdx] = false;
-    chatMarkRead(McMesh::channelKey((uint8_t)channelIdx));
+    chatMarkRead(chatTabKey(channelIdx));
     refreshChannelSelectorLabel();
     applyChannelButtonTheme();
     refreshChannelGlow(true);
@@ -285,12 +286,10 @@ static void refreshChannelSelectorLabel() {
     if (!channelListIsDropdown()) return;   // no selector with an anchored list
     if (!s_channelSelectorLabel) return;
 
-    const char *name = channelName(s_activeChannel);
-    if (isChannelDropdownVisible()
-        && isChatTab(s_cardputerDropdownSelection)) {
-        name = channelName(s_cardputerDropdownSelection);
-    }
-    if (!name || !name[0]) name = TR("Channel");
+    char name[40];
+    chatTabTitle(isChannelDropdownVisible() && isChatTab(s_cardputerDropdownSelection)
+                     ? s_cardputerDropdownSelection : s_activeChannel,
+                 name, sizeof(name));
 
 // No caret on these: the selector reads as a plain channel name, which is the
 // T-Deck presentation. It also buys the label the 14 px the caret reserved,
@@ -298,7 +297,7 @@ static void refreshChannelSelectorLabel() {
 // glass, so channel names have less room to be legible in.
     const bool showSelectorCaret = false;
 
-    lv_label_set_text(s_channelSelectorLabel, name);
+    setLabelTextEmojiSafe(s_channelSelectorLabel, name);
     // The clock's ink, through the same themed mapping it uses, so the two
     // pieces of header text always match whatever the theme turns it into.
     lv_obj_set_style_text_color(s_channelSelectorLabel, lv_color_hex(0xD9E8FF), 0);
@@ -320,14 +319,16 @@ static void refreshChannelSelectorLabel() {
         const lv_coord_t selectorEdgePad = 6;
         const lv_coord_t selectorAntiClip = 2;
 
-        // Keep selector width fixed: size it once from the widest channel label and never resize on channel changes.
+        // Keep selector width fixed: size it from the widest tab's label, again only when
+        // the conversations listed change (refreshDmTabs()), never on switching tab.
         if (s_channelSelectorFixedBtnW <= 0) {
             lv_coord_t textW = 0;
-            for (int i = 0; i < MESH_CHANNELS; i++) {
-                const char *candidate = channelName(i);
-                if (!candidate || !candidate[0]) candidate = TR("Channel");
+            for (int i = 0; i < CHAT_TABS; i++) {
+                if (!isMeshChannel(i) && !isDmTab(i) && i != 0) continue;
+                char candidate[40];
+                chatTabTitle(i, candidate, sizeof(candidate));
 
-                lv_label_set_text(s_channelSelectorLabel, candidate);
+                setLabelTextEmojiSafe(s_channelSelectorLabel, candidate);
                 lv_label_set_long_mode(s_channelSelectorLabel, LV_LABEL_LONG_CLIP);
                 lv_obj_set_width(s_channelSelectorLabel, LV_SIZE_CONTENT);
                 lv_obj_update_layout(s_channelSelectorLabel);
@@ -360,7 +361,7 @@ static void refreshChannelSelectorLabel() {
             s_channelSelectorFixedBtnW = desiredW;
         }
 
-        lv_label_set_text(s_channelSelectorLabel, name);
+        setLabelTextEmojiSafe(s_channelSelectorLabel, name);
         lv_obj_set_width(s_channelSelectorBtn, s_channelSelectorFixedBtnW);
         lv_label_set_long_mode(s_channelSelectorLabel, LV_LABEL_LONG_DOT);
         labelSingleLine(s_channelSelectorLabel);
@@ -575,6 +576,7 @@ static void onChannelPressed(lv_event_t *e) {
 static const char *channelName(int idx) {
     static char names[MESH_CHANNELS][32];
     if (isGlobalTab(idx)) return "Global";   // a name, not translated
+    if (isDmTab(idx)) return s_dmTabs[idx - CHAN_DM_FIRST].name;
     if (idx < 0 || idx >= MESH_CHANNELS) return "";
     ChannelDetails ch;
     if (the_mesh.channelAt(idx, ch) && ch.name[0]) {
@@ -583,6 +585,50 @@ static const char *channelName(int idx) {
         names[idx][0] = '\0';
     }
     return names[idx];
+}
+
+// How a tab reads in the list and the header: a DM has an envelope.
+static void chatTabTitle(int idx, char *out, size_t cap) {
+    const char *name = channelName(idx);
+    if (!name || !name[0]) name = TR("Channel");
+    snprintf(out, cap, "%s%s", isDmTab(idx) ? LV_SYMBOL_ENVELOPE " " : "", name);
+}
+
+// One button of the channel list, in the face and height buildUi() picked.
+static const lv_font_t *s_chatTabFont = &lv_font_montserrat_14;
+static int s_chatTabBtnH = 20;
+
+static void createChatTabButton(int i) {
+    if (!s_channelList) return;
+    lv_obj_t *btn = lv_btn_create(s_channelList);
+    s_channelBtns[i] = btn;
+    lv_obj_set_width(btn, lv_pct(100));
+    lv_obj_set_height(btn, s_chatTabBtnH);
+    lv_obj_set_style_radius(btn, 6, 0);
+    lv_obj_set_style_pad_left(btn, 4, 0);
+    lv_obj_set_style_pad_right(btn, 4, 0);
+    lv_obj_set_style_pad_top(btn, 2, 0);
+    lv_obj_set_style_pad_bottom(btn, 2, 0);
+    lv_obj_set_style_outline_width(btn, 0, 0);
+    lv_obj_set_style_outline_opa(btn, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_shadow_width(btn, 0, 0);
+    lv_obj_set_style_shadow_opa(btn, LV_OPA_TRANSP, 0);
+    lv_obj_add_event_cb(btn, onChannelPressed, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+
+    lv_obj_t *lbl = lv_label_create(btn);
+    s_channelLabels[i] = lbl;
+    lv_obj_set_style_text_font(lbl, isDmTab(i) ? emojiFont(s_chatTabFont) : s_chatTabFont, 0);
+    lv_obj_set_width(lbl, lv_pct(100));
+    lv_obj_set_height(lbl, lv_font_get_line_height(s_chatTabFont));
+    lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(lbl, LV_LABEL_LONG_DOT);
+    char title[40];
+    chatTabTitle(i, title, sizeof(title));
+    setLabelTextEmojiSafe(lbl, title);
+    lv_obj_center(lbl);
+    // Only configured slots get a tab; applyChannelSlotVisibility() keeps
+    // this current as channels are added and deleted.
+    if (!isChatTab(i)) lv_obj_add_flag(btn, LV_OBJ_FLAG_HIDDEN);
 }
 
 static void sizeChannelButtonToLabel(int idx) {
@@ -595,7 +641,7 @@ static void fitChannelDropdownToButtonContent() {
     if (!channelListIsDropdown()) return;   // the anchored column keeps its width
 
     lv_coord_t maxLabelW = 0;
-    for (int i = 0; i < MAX_CHANNELS; i++) {
+    for (int i = 0; i < CHAT_TABS; i++) {
         lv_obj_t *lbl = s_channelLabels[i];
         if (!lbl) continue;
         lv_label_set_long_mode(lbl, LV_LABEL_LONG_CLIP);
@@ -633,7 +679,7 @@ static void fitChannelDropdownToButtonContent() {
     lv_obj_set_style_pad_right(s_channelList, listPadRight, 0);
     lv_obj_set_style_pad_right(s_channelList, 4, LV_PART_SCROLLBAR);
 
-    for (int i = 0; i < MAX_CHANNELS; i++) {
+    for (int i = 0; i < CHAT_TABS; i++) {
         lv_obj_t *btn = s_channelBtns[i];
         lv_obj_t *lbl = s_channelLabels[i];
         if (!btn || !lbl) continue;
@@ -820,13 +866,9 @@ static void layoutHeaderInlineItems() {
             lv_obj_align_to(s_chatHeaderWifi, battAnchor, LV_ALIGN_OUT_LEFT_MID, -6, 0);
             lv_obj_align_to(s_chatHeaderGps, s_chatHeaderWifi, LV_ALIGN_OUT_LEFT_MID, -7, 0);
 
-            if (s_chatDmAlert && lv_obj_is_valid(s_chatDmAlert)
-                && lv_obj_get_parent(s_chatDmAlert) == s_chatHeaderBar) {
-                lv_obj_align_to(s_chatDmAlert, s_chatHeaderWifi, LV_ALIGN_OUT_LEFT_MID, -5, 0);
-                if (lvObjValid(s_chatChanAlert)
-                    && lv_obj_get_parent(s_chatChanAlert) == s_chatHeaderBar) {
-                    lv_obj_align_to(s_chatChanAlert, s_chatDmAlert, LV_ALIGN_OUT_LEFT_MID, -4, 0);
-                }
+            if (lvObjValid(s_chatChanAlert)
+                && lv_obj_get_parent(s_chatChanAlert) == s_chatHeaderBar) {
+                lv_obj_align_to(s_chatChanAlert, s_chatHeaderWifi, LV_ALIGN_OUT_LEFT_MID, -5, 0);
             }
         }
     }
@@ -867,7 +909,7 @@ static void layoutHeaderInlineItems() {
 }
 
 // ── Screen header ────────────────────────────────────────────────────────────
-// DMs, Nodes, Config and Tools open with the chat screen's header bar rather
+// Nodes, Config and Tools open with the chat screen's header bar rather
 // than one of their own: the same bar in the same place, the screen's name where
 // the channel name goes, the clock on the centre line, and whatever that board's
 // chat header carries at the right-hand end (battery everywhere; GPS and Wi-Fi
@@ -1189,7 +1231,7 @@ static void refreshHeaderStatus(bool force) {
     paintStatusIcons(s_chatHeaderGps, s_chatHeaderWifi,
                      gpsEnabled, gpsFix, gpsSatCount, wifiApMode, wifiConnected,
                      headerStatusInk());
-    // The copies on DMs, Nodes, Config and Tools (buildScreenHeader()).
+    // The copies on Nodes, Config and Tools (buildScreenHeader()).
     for (ScreenHeader &h : s_screenHeaders) {
         if (!lvObjValid(h.bar)) continue;
         paintStatusIcons(h.gps, h.wifi,
@@ -1212,24 +1254,11 @@ static void refreshHeaderStatus(bool force) {
             lv_obj_align_to(s_chatHeaderWifi, s_chatHeaderGps, LV_ALIGN_OUT_RIGHT_MID, 5, 0);
         }
     }
-    if (s_chatDmAlert && lv_obj_is_valid(s_chatDmAlert)
-        && lv_obj_get_parent(s_chatDmAlert) == wifiParent) {
-        // Bottom shortcut bar packs icons from the right edge, so DM sits
-        // left of wifi. The Heltec top bar packs from the left, so DM sits
-        // right of wifi (between wifi and the battery indicator).
-        if (packFromRight) {
-            lv_obj_align_to(s_chatDmAlert, s_chatHeaderWifi, LV_ALIGN_OUT_LEFT_MID, -5, 0);
-        } else {
-            lv_obj_align_to(s_chatDmAlert, s_chatHeaderWifi, LV_ALIGN_OUT_RIGHT_MID, 5, 0);
-        }
-        // The bell follows the envelope, on whichever side of wifi it landed:
-        // outward from it, so the pair reads as one cluster either way.
-        if (lvObjValid(s_chatChanAlert)
-            && lv_obj_get_parent(s_chatChanAlert) == wifiParent) {
-            lv_obj_align_to(s_chatChanAlert, s_chatDmAlert,
-                            packFromRight ? LV_ALIGN_OUT_LEFT_MID : LV_ALIGN_OUT_RIGHT_MID,
-                            packFromRight ? -4 : 4, 0);
-        }
+    if (lvObjValid(s_chatChanAlert) && lv_obj_get_parent(s_chatChanAlert) == wifiParent) {
+        // Outward from wifi: left where the bar packs from its right edge.
+        lv_obj_align_to(s_chatChanAlert, s_chatHeaderWifi,
+                        packFromRight ? LV_ALIGN_OUT_LEFT_MID : LV_ALIGN_OUT_RIGHT_MID,
+                        packFromRight ? -5 : 5, 0);
     }
     // The copy on whichever modal is open. Its own box, always packed from the
     // right, so none of the parent-sniffing above applies to it.
@@ -1240,9 +1269,6 @@ static void refreshHeaderStatus(bool force) {
         if (s_navStatusGps) lv_obj_align(s_navStatusGps, LV_ALIGN_RIGHT_MID, -2, 0);
         if (s_navStatusGps && s_navStatusWifi) {
             lv_obj_align_to(s_navStatusWifi, s_navStatusGps, LV_ALIGN_OUT_LEFT_MID, -7, 0);
-        }
-        if (s_navStatusWifi && s_navStatusDm) {
-            lv_obj_align_to(s_navStatusDm, s_navStatusWifi, LV_ALIGN_OUT_LEFT_MID, -5, 0);
         }
     }
     layoutHeaderInlineItems();
@@ -1256,10 +1282,7 @@ static void refreshHeaderStatus(bool force) {
     s_lastWifiApMode = wifiApMode;
 }
 
-// Envelope icon left of the wifi icon that blinks whenever any DM
-// conversation has unread messages. Cleared as soon as the user opens the
-// conversation (DMs.markRead runs).
-static void setDmAlertVisible(lv_obj_t *label, bool visible) {
+static void setAlertVisible(lv_obj_t *label, bool visible) {
     if (!label || !lv_obj_is_valid(label)) return;
     const bool currentlyHidden = lv_obj_has_flag(label, LV_OBJ_FLAG_HIDDEN);
     if (visible && currentlyHidden) {
@@ -1269,69 +1292,25 @@ static void setDmAlertVisible(lv_obj_t *label, bool visible) {
     }
 }
 
-static void refreshDmAlertIndicator() {
-    const bool unread = (mcDmUnreadCount() > 0);
-    // 500 ms on / 500 ms off, derived from the free-running millis() counter so
-    // no phase has to be persisted across calls. Every indicator reads the same
-    // clock, so where two are showing they blink together rather than chasing
-    // each other.
-    const bool blink = unread && (((millis() / 500UL) & 1UL) == 0UL);
-
-    // Where the bar is up, the alert goes on the cell that answers it. This is
-    // a runtime question, not a build-time one: on the boards where the bar is a
-    // setting it has to follow the setting, or turning the bar on leaves the
-    // mark in the footer corner and the button it refers to at the other end of
-    // the screen -- and both saying it at once is the same thing twice, a few
-    // pixels apart.
-    const bool onNav = bottomNavEnabled();
-    const bool cellLit = onNav && blink;
-
-    // Only when it changes. This runs every loop pass, and re-asserting the
-    // same colour would invalidate the label on every one of them.
-    static bool primed = false;
-    if (cellLit != s_navDmLit || !primed) {
-        s_navDmLit = cellLit;
-        primed = true;
-        for (int i = 0; i < kNavDmIconSlots; i++) {
-            if (s_navDmIcons[i] && !lv_obj_is_valid(s_navDmIcons[i])) {
-                s_navDmIcons[i] = nullptr;   // its bar went with a closed modal
-                continue;
-            }
-            navDmApplyInk(s_navDmIcons[i], cellLit);
-        }
-    }
-
-    if (onNav) {
-        // The footer envelope is still built -- other things in that strip are
-        // laid out relative to it -- but with the bar up it never shows.
-        setDmAlertVisible(s_chatDmAlert, false);
-        setDmAlertVisible(s_navStatusDm, false);
-        return;
-    }
-
-    setDmAlertVisible(s_chatDmAlert, blink);
-    setDmAlertVisible(s_navStatusDm, blink);
-}
-
-// The same thing for unread *channel* traffic, split the same way and on the
-// same 500 ms phase — so where both are showing they blink together as one
-// cluster rather than chasing each other.
+// Unread messages, on a channel or direct: 500 ms on / 500 ms off, derived from
+// the free-running millis() counter so no phase has to be kept.
 //
 // Boards with a nav bar blink its Chats cell instead of drawing a glyph: the
-// cell is already on screen, it is where the tap has to land, and a bar seven
-// cells wide has no room to spend on a status icon that repeats what one of the
-// cells could say itself. Boards without one get the bell beside the envelope.
+// cell is already on screen, it is where the tap has to land, and the bar has
+// no room to spend on a status icon that repeats what one of its cells could
+// say itself. A runtime question, as the bar is a setting on some boards.
+// Without the bar, a bell blinks beside the wifi icon.
 static void refreshChatAlertIndicator() {
     // Not the channel being read. Its own mark waits out freshSeenMs() and
     // clears on leaving (serviceFreshMarks()), but the channel list never shows
     // it for the active row, and neither should this: the alert used to keep
     // blinking for a conversation that was open in front of the user.
     int reading = -1;
-    if (!glanceOverlayHidesUi() && !openDmPeerNodeId() && chatPanelInFront()
+    if (!glanceOverlayHidesUi() && chatPanelInFront()
         && isChatTab(s_activeChannel)) {
         reading = s_activeChannel;
     }
-    bool unread = false;
+    bool unread = mcDmUnreadCount() > 0;
     for (int i = 0; i < MAX_CHANNELS && !unread; i++) {
         unread = s_channelNeedsAttention[i] && i != reading;
     }
@@ -1344,7 +1323,7 @@ static void refreshChatAlertIndicator() {
     if (cellLit != s_navChatLit || !primed) {
         s_navChatLit = cellLit;
         primed = true;
-        for (int i = 0; i < kNavDmIconSlots; i++) {
+        for (int i = 0; i < kNavChatIconSlots; i++) {
             if (s_navChatIcons[i] && !lv_obj_is_valid(s_navChatIcons[i])) {
                 s_navChatIcons[i] = nullptr;   // its bar went with a closed modal
                 continue;
@@ -1354,12 +1333,12 @@ static void refreshChatAlertIndicator() {
     }
 
     if (onNav) {
-        setDmAlertVisible(s_chatChanAlert, false);
-        setDmAlertVisible(s_navStatusChan, false);
+        setAlertVisible(s_chatChanAlert, false);
+        setAlertVisible(s_navStatusChan, false);
         return;
     }
 
-    setDmAlertVisible(s_chatChanAlert, blink);
-    setDmAlertVisible(s_navStatusChan, blink);
+    setAlertVisible(s_chatChanAlert, blink);
+    setAlertVisible(s_navStatusChan, blink);
 }
 

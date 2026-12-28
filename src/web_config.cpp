@@ -1417,7 +1417,9 @@ static void handleApiThreads() {
         const bool known = the_mesh.contactByPrefix(dms[i].pub_prefix, c);
         j += first ? "{\"k\":\"d" : ",{\"k\":\"d";
         appendPrefixHex(j, dms[i].pub_prefix, 6);
-        snprintf(b, sizeof b, "\",\"c\":0,\"u\":%d,\"n\":", the_mesh.unread(dms[i]));
+        // x: a repeater's terminal rather than a conversation.
+        snprintf(b, sizeof b, "\",\"c\":0,\"x\":%d,\"u\":%d,\"n\":",
+                 known && c.type == MC_TYPE_REPEATER ? 1 : 0, the_mesh.unread(dms[i]));
         j += b;
         if (known) {
             appendJsonStr(j, c.name);

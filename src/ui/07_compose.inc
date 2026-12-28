@@ -20,7 +20,7 @@ static void clearSelectedMsgContext() {
 
 static bool pagerSelectChatCursorIndex(int displayIndex) {
     const int count = isChatTab(s_activeChannel)
-        ? chatMsgCount(McMesh::channelKey((uint8_t)s_activeChannel)) : 0;
+        ? chatMsgCount(chatTabKey(s_activeChannel)) : 0;
     if (count <= 0) {
         s_pagerChatCursorDisplayIndex = -1;
         clearSelectedMsgContext();
@@ -30,7 +30,7 @@ static bool pagerSelectChatCursorIndex(int displayIndex) {
     if (displayIndex < 0 || displayIndex >= count) displayIndex = count - 1;
 
     ChatMsg m;
-    if (!chatMsgAt(McMesh::channelKey((uint8_t)s_activeChannel), displayIndex, m)) {
+    if (!chatMsgAt(chatTabKey(s_activeChannel), displayIndex, m)) {
         clearSelectedMsgContext();
         return false;
     }
@@ -156,7 +156,6 @@ static void refreshEmojiPickerSelection() {
     }
 }
 
-// One glyph, sent on its own to the open channel.
 // The Global message under the chat cursor, which an emoji sent now reacts to;
 // 0 when there is none. MeshCore's own channels have no reactions.
 static uint32_t chatCursorReactionTarget() {
@@ -165,14 +164,30 @@ static uint32_t chatCursorReactionTarget() {
         return 0;
     }
     ChatMsg m;
-    return chatMsgAt(McMesh::channelKey((uint8_t)s_activeChannel),
+    return chatMsgAt(chatTabKey(s_activeChannel),
                      s_pagerChatCursorDisplayIndex, m) ? m.global_id : 0;
 }
 
+// A message to a contact. A repeater reads anything sent to it as a command; a
+// room server takes plain text as a post.
+static bool dmSend(const uint8_t prefix[6], uint8_t type, const char *text) {
+    if (type == MC_TYPE_REPEATER) return the_mesh.sendCli(prefix, text);
+    if (type == MC_TYPE_ROOM) return the_mesh.sendRoomPost(prefix, text);
+    return the_mesh.sendDirectText(prefix, text);
+}
+
+static bool chatSendToTab(int tab, const char *text) {
+    if (!isDmTab(tab)) return chatSend(chatTabKey(tab), text);
+    const uint8_t *prefix = s_dmTabs[tab - CHAN_DM_FIRST].prefix;
+    ContactInfo ci;
+    return the_mesh.contactByPrefix(prefix, ci) && dmSend(prefix, ci.type, text);
+}
+
+// One glyph, sent on its own to the open channel or conversation.
 static void sendQuickEmoji(const char *emoji, uint32_t reactTo) {
     if (!emoji || !emoji[0] || !isChatTab(s_activeChannel)) return;
     const bool sent = reactTo ? chatReact(reactTo, emoji)
-                              : chatSend(McMesh::channelKey((uint8_t)s_activeChannel), emoji);
+                              : chatSendToTab(s_activeChannel, emoji);
     if (!sent) {
         openCfgActionMessageModal(isGlobalTab(s_activeChannel) && !gcConnected()
                                       ? TR("Offline: Global needs internet")
@@ -511,6 +526,17 @@ static void openComposePrompt(uint32_t replyPacketId,
     LV_UNUSED(replyText);
     if (!s_rootScreen) return;
     if (!isChatTab(s_activeChannel)) return;
+    if (isDmTab(s_activeChannel)) {
+        const DmTab &dm = s_dmTabs[s_activeChannel - CHAN_DM_FIRST];
+        ContactInfo ci;
+        if (!the_mesh.contactByPrefix(dm.prefix, ci)) {
+            openCfgActionMessageModal(TR("No longer a contact; wait for its next advert."),
+                                      TR("Direct message"));
+            return;
+        }
+        openDmComposePrompt(dm.prefix, dm.name);
+        return;
+    }
 
     if (allowSelectedReplyFallback && replyPacketId == 0 && s_selectedMsgReplyPacketId != 0) {
         replyPacketId = s_selectedMsgReplyPacketId;
@@ -1063,24 +1089,21 @@ static void sendComposeMessage() {
     if (!msg || !msg[0]) return;
 
     if (s_composeTarget == COMPOSE_TARGET_DM) {
-        // A repeater reads anything sent to it as a command; a room server
-        // takes plain text as a post.
-        bool sent;
-        if (s_composeDmType == MC_TYPE_REPEATER)  sent = the_mesh.sendCli(s_composeDmPrefix, msg);
-        else if (s_composeDmType == MC_TYPE_ROOM) sent = the_mesh.sendRoomPost(s_composeDmPrefix, msg);
-        else                                      sent = the_mesh.sendDirectText(s_composeDmPrefix, msg);
-        if (!sent) {
+        if (!dmSend(s_composeDmPrefix, s_composeDmType, msg)) {
             composeShowSendError();
             return;
         }
         closeComposePrompt();
-        refreshDmModal(true);
+        if (isDmTab(s_activeChannel)) {
+            if (s_pagerChatCursorMode) pagerExitChatCursorMode(true);
+            refreshChatView(true);
+        }
         refreshServerScreens();
         return;
     }
 
     int txChan = isChatTab(s_composeChannelIdx) ? s_composeChannelIdx : s_activeChannel;
-    if (!isChatTab(txChan) || !chatSend(McMesh::channelKey((uint8_t)txChan), msg)) {
+    if (!isChatTab(txChan) || !chatSend(chatTabKey(txChan), msg)) {
         composeShowSendError();
         return;
     }

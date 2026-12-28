@@ -127,7 +127,6 @@ These work from the main screens (not while you are typing in a text box):
 | --- | --- |
 | **H** | Home |
 | **C** | Chat (on the chat screen, opens the channel list) |
-| **D** | Direct messages |
 | **N** | Contacts |
 | **A** | Channel Actions |
 | **L** | Tools |
@@ -137,20 +136,28 @@ These work from the main screens (not while you are typing in a text box):
 | **E** | Emoji picker, sending one emoji to the current channel (on the chat screen) |
 
 **Alt** chords do the same from anywhere, including from inside other screens:
-**Alt+H** Home, **Alt+C** Chat, **Alt+D** Direct messages, **Alt+N** Contacts,
+**Alt+H** Home, **Alt+C** Chat, **Alt+N** Contacts,
 **Alt+L** Tools, **Alt+F** Settings, **Alt+P** Help, and **Alt+Backspace** Back.
 Alt chords need T-Deck keyboard firmware that reports raw key presses; with the
 stock keyboard firmware, use the plain letters.
 
 ### Touch and the nav bar
 
-The bar along the bottom has, left to right: **Home**, **Chat**, **Direct
-messages**, **Contacts**, **Tools**, **Settings** and **?** (Help). It also shows
-small status icons for GPS, Wi-Fi and new direct messages.
+The bar along the bottom has, left to right: **Home**, **Chat**,
+**Contacts**, **Tools**, **Settings** and **?** (Help). **Chat** blinks while
+there are unread messages, on a channel or direct. The bar also shows small
+status icons for GPS and Wi-Fi.
 
 **Settings → Display** can hide the bar on boards with a keyboard, or move it to
 the left or right edge. On the Tanmatsu each button also shows the shape printed
 on the coloured function key that opens it.
+
+Boards with function keys or buttons:
+
+| Board | Keys |
+| --- | --- |
+| **Tanmatsu** | The six coloured keys follow the bar: Home, Chat, Contacts, Tools, Settings, Help |
+| **M9** | **Home** Home, **Messages** Chat, the button below Home Settings, **Map** Contacts, the button below Back Tools |
 
 On the Tanmatsu, the channel list can stay beside the chat. From the chat,
 **Left** moves into the list: Up/Down choose, **Enter** switches and **Right**
@@ -364,24 +371,22 @@ repeater has been heard passing this on yet.**
 
 ## Direct messages
 
-Press **D** for **Direct Messages**. The left pane, **Conversations**, lists
-your threads; the right pane, **Messages**, shows the selected one.
-
-| Key | Effect |
-| --- | --- |
-| **Up/Down** | Pick a conversation |
-| **Enter** or **Right** | Move into the thread; Up/Down then scroll it |
-| **Left** or **Backspace** | Back to the conversation list |
-| **Space** | Write to the selected contact |
-| **N** | Contacts |
+Direct messages are in the channel list, below the channels, each with an
+envelope and the contact's name. They open and work like a channel: pick one
+from the list, press **Space** to write, and select a message to see its
+details. **Edit** in Channel Actions is for channels only.
 
 To start a new conversation, open **Contacts** (**N**), pick someone and press
-**D**. A thread with a node that is no longer a contact is marked **(not a
-contact)**. To write to it again, wait until its next advert adds it back.
+**D**. Once there is a message in it, it stays in the channel list, which holds
+up to 24 conversations.
+To write to someone who is no longer a contact, wait until their next advert
+adds them back.
 
 Your own direct messages show the same marks and **↻N** as channel posts.
-Once the thread is focused, select one of your messages to see which
-repeaters were heard.
+Select one to see which repeaters were heard.
+
+Command lines to repeaters are not listed here. They have their own screen: see
+[Repeater admin](#repeater-admin).
 
 ## Contacts
 
@@ -421,7 +426,7 @@ here too.
 | Action | What it does |
 | --- | --- |
 | **Log (i)n** | Repeaters and room servers only: log in with a password. See [Repeaters and room servers](#repeaters-and-room-servers). |
-| **(D)irect message** | Opens your thread with this contact. For a repeater it reads **(D) Command line**; for a room server, **(D) Room posts**. |
+| **(D)irect message** | Opens your conversation with this contact in the chat. For a repeater it reads **(D) Command line** and opens the [repeater screen](#repeater-admin); for a room server, **(D) Room posts**. |
 | **Show (p)ath** | Lists the repeaters a direct message takes. Otherwise it says **In direct radio range, no repeaters between.** or **No path known. Messages flood until one is learned.** |
 | **(R)eset path** | Forgets the learned route: **Path reset. The next message floods and learns a new one.** Use it when messages stop getting through after the network changed. |
 | **(F)avourite** / **Un(f)avourite** | Pins the contact to the top of the list. |
@@ -487,23 +492,25 @@ Logins last until the device restarts.
 
 ### Repeater admin
 
-Opening a repeater shows the **Repeater** screen:
+Opening a repeater shows its own full-screen page, titled with its name. It has
+two views, and **Left/Right** switches between them:
 
-- **Status:** the route, whether you are admin or guest, the repeater's status
-  and its **Neighbours** (up to 10, with SNR and how long ago each was heard).
-- **Console:** a command thread. Press **Space** to write a command, for example
-  `ver`, `clock` or `get name`. The repeater's replies appear in the thread.
+- **Console:** the commands you sent (`> ver`) and the repeater's replies.
+  Press **Space** to write a command, for example `ver`, `clock` or `get name`.
   Commands need the admin password; as a guest you see **Commands need the admin
   password. I to log in again.**
+- **Status:** the route, whether you are admin or guest, the repeater's status
+  and its **Neighbours** (up to 10, with SNR and how long ago each was heard).
 
 | Key | Effect |
 | --- | --- |
-| **Space** | Write a command |
-| **R** | Refresh status |
-| **N** | Refresh neighbours |
+| **Space** or **Enter** | Write a command |
+| **C** | Console |
+| **R** | Status, refreshed |
+| **N** | Neighbours, refreshed |
 | **I** | Log in again |
-| **Up/Down** | Scroll the console |
-| **Left/Right** | Scroll the status pane |
+| **Left/Right** | Switch between the console and the status |
+| **Up/Down** | Scroll |
 | **Backspace** | Back |
 
 While waiting you see **Asking...**; then the answer, **No reply.**, **Reply not

@@ -75,7 +75,7 @@
 (D)iscovery	Avastamine (D)
 (F)avorite	Lemmik (F)
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Avapaneel\n(C) Vestlus (uuesti: kanalid)\n(F) Seaded\n(D) Otsesõnumid\n(N) Sõlmed\n(L) Tööriistad (Live, graafikud)\n(A) Kanali toimingud\n(P) Abi (see ekraan)\n(E) Emoji\n(Space) Kirjuta/Vasta\n(Enter) Mine sõnumitele
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	Avaleht (H) Vestl. (C) Seaded (F) (D)M Sõlmed (N) Tööriist (L)
+(H)ome (C)hat C(f)g (N)odes Too(l)s	Avaleht (H) Vestl. (C) Seaded (F) Sõlmed (N) Tööriist (L)
 (L)ocate	(L)okaliseeri
 (L)ocation: %s	Asukoht (L): %s
 (M)ute	Vaigista (M)

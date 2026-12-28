@@ -74,7 +74,7 @@
 (D)iscovery	Keşif (D)
 (F)avorite	Favori (F)
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Ana panel\n(C) Sohbet (tekrar: kanallar)\n(F) Yapılandırma\n(D) Doğrudan mesajlar\n(N) Düğümler\n(L) Araçlar (Canlı, grafikler)\n(A) Kanal eylemleri\n(P) Yardım (bu ekran)\n(E) Emoji\n(Space) Yaz/Yanıtla\n(Enter) Mesajlara odaklan
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	Ana (H) Sohbet (C) Yapl. (F) (D)M Düğüm (N) Araç (L)
+(H)ome (C)hat C(f)g (N)odes Too(l)s	Ana (H) Sohbet (C) Yapl. (F) Düğüm (N) Araç (L)
 (L)ive	Canlı (L)
 (L)ocate	Konum bul (L)
 (L)ocation: %s	Konum (L): %s

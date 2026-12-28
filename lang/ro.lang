@@ -70,7 +70,7 @@
 (D)iscovery	(D)escoperire
 (F)avorite	(F)avorit
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Panou principal\n(C) Chat (din nou: canale)\n(F) Configurare\n(D) Mesaje directe\n(N) Noduri\n(L) Unelte (Live, grafice)\n(A) Acțiuni canal\n(P) Ajutor (acest ecran)\n(E) Emoji\n(Space) Scrie/Răspunde\n(Enter) Focus pe mesaje
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	Acasă(H) (C)hat C(f)g (D)MD (N)oduri Unea(l)te
+(H)ome (C)hat C(f)g (N)odes Too(l)s	Acasă(H) (C)hat C(f)g (N)oduri Unea(l)te
 (L)ive	(L)ive
 (L)ocate	(L)ocalizează
 (L)ocation: %s	(L)ocație: %s

@@ -481,7 +481,7 @@ var chat={k:null,timer:null,sig:''};
 function chatThreads(){
 return api('/api/threads').then(function(list){
 var sel=byId('chat-sel'),cur=chat.k;sel.textContent='';
-list.forEach(function(t){var o=el('option','',(t.c?'# ':'@ ')+t.n+(t.u?' ('+t.u+')':''));o.value=t.k;sel.appendChild(o);});
+list.forEach(function(t){var o=el('option','',(t.c?'# ':t.x?'> ':'@ ')+t.n+(t.u?' ('+t.u+')':''));o.value=t.k;sel.appendChild(o);});
 if(cur&&!list.some(function(t){return t.k===cur;})){var o=el('option','','@ '+(chat.name||cur));o.value=cur;sel.appendChild(o);}
 if(!cur&&list.length)cur=list[0].k;chat.k=cur;if(cur)sel.value=cur;});
 }

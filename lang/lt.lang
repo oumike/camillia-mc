@@ -74,7 +74,7 @@
 (D)iscovery	Paieška (D)
 (F)avorite	Mėgstamas (F)
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Pradžios skydelis\n(C) Pokalbis (vėl: kanalai)\n(F) Nustatymai\n(D) Tiesioginės žinutės\n(N) Mazgai\n(L) Įrankiai (Live, grafikai)\n(A) Kanalo veiksmai\n(P) Pagalba (šis ekranas)\n(E) Emoji\n(Space) Rašyti/Atsakyti\n(Enter) Pereiti prie žinučių
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	Pradžia (H) Pokalb. (C) Nust. (F) (D)M Mazg. (N) Įrank. (L)
+(H)ome (C)hat C(f)g (N)odes Too(l)s	Pradžia (H) Pokalb. (C) Nust. (F) Mazg. (N) Įrank. (L)
 (L)ocate	(L)okalizuoti
 (L)ocation: %s	Vieta (L): %s
 (M)ute	Nutildyti (M)

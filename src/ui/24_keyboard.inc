@@ -429,7 +429,7 @@ static void pumpKeyboardInput() {
             }
             // The press that wakes the screen does nothing else — it is consumed
             // here. On the M9 this used to also run the global-navigation keys,
-            // so a pocket press of Messages both woke the device and opened DMs,
+            // so a pocket press of Messages both woke the device and opened chat,
             // which is the front half of the accident described above.
             return;
         }
@@ -576,6 +576,7 @@ static void pumpKeyboardInput() {
                                || s_cfgSliderModal
                                || s_cfgBrightModal
                                || s_cfgModal
+                               || s_srvAdminModal
                                || (s_composeModal && !s_emojiPickerModal)
                                || s_nodeLocateModal;
         if (!m9FourWay) {
@@ -686,12 +687,10 @@ static void pumpKeyboardInput() {
         // The pick menu sits over whichever screen raised it.
         if (handlePickMenuKey(k)) continue;
         if (handleChannelActionsKey(k)) continue;
-        // The repeater admin screen can sit over Contacts, so it goes first;
-        // DMs opened from the server list or Live sit over those, so they go
-        // after. Contacts opened from Discovery sits over Tools.
+        // The repeater screen can sit over Contacts, so it goes first.
+        // Contacts opened from Discovery sits over Tools.
         if (s_srvAdminModal && handleServerScreensKey(k)) continue;
         if (handleNodesKey(k)) continue;
-        if (handleDmKey(k)) continue;
         if (handleCfgKey(k)) continue;
         if (handleLegendKey(k)) continue;
         if (handleServerScreensKey(k)) continue;
@@ -746,8 +745,6 @@ static void pumpKeyboardInput() {
             openToolsModal();
         } else if (k == 'a' || k == 'A') {
             openChannelActionsModal();
-        } else if (k == 'd' || k == 'D') {
-            openDmModal();
         } else if (k == 'c' || k == 'C') {
             openNavChatShortcut(/*allowChannelList=*/true, /*resetChannel=*/false);
         } else if (k == 'f' || k == 'F') {
