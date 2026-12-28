@@ -261,6 +261,7 @@ size_t mcCfgWrite(const McCfgSnapshot& s, bool withIdentity, char* out, size_t c
   if ((s.has & MC_CFG_ALERT_SOUND) && s.alert_sound < sizeof kAlertSoundNames / sizeof *kAlertSoundNames)
     put(o, "alert_sound: %s\n", kAlertSoundNames[s.alert_sound]);
   if (s.has & MC_CFG_ALERT_MUTE) put(o, "alerts_muted: %s\n", boolStr(s.alert_muted));
+  if (s.has & MC_CFG_KB_BLINK) put(o, "keyboard_blink: %s\n", boolStr(s.kb_blink));
   if (s.has & MC_CFG_VOLUME) put(o, "volume: %u\n", (unsigned)s.volume_pct);
   if ((s.has & MC_CFG_VIBRATION) && s.vibration < sizeof kVibrationNames / sizeof *kVibrationNames)
     put(o, "vibration: %s\n", kVibrationNames[s.vibration]);
@@ -412,6 +413,11 @@ bool mcCfgParse(const char* text, size_t len, McCfgSnapshot& s) {
       if (parseBool(val, b)) {
         s.global_on = b;
         s.has |= MC_CFG_GLOBAL;
+      }
+    } else if (!strcmp(key, "keyboard_blink")) {
+      if (parseBool(val, b)) {
+        s.kb_blink = b;
+        s.has |= MC_CFG_KB_BLINK;
       }
     } else if (!strcmp(key, "wifi_enabled")) {
       if (parseBool(val, b)) {

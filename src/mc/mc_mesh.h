@@ -293,7 +293,8 @@ class McMesh : public BaseChatMesh {
     SemaphoreHandle_t m_;
   };
 
-  void addIncoming(const McThreadKey& key, const char* sender, uint32_t ts, uint8_t hops, const char* text);
+  void addIncoming(const McThreadKey& key, const char* sender, uint32_t ts, uint8_t hops, const char* text,
+                   bool alert = true);
   void resendDue();
   void saveHistory(bool force);
   void applyRadio();

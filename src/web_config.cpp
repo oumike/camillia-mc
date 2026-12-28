@@ -661,6 +661,10 @@ static void appendConfigForm(String &out) {
     }
     out += "</select></label>";
 #endif
+#if HAS_KB_BLINK
+    appendCheckbox(out, "kblink", "Blink the keyboard for unread messages while the screen is off",
+                   s_cfg.kbBlinkEnabled);
+#endif
     out += "</section>";
     }
 #endif
@@ -1139,6 +1143,12 @@ static void handleSave() {
 
 #if HAS_AUDIO_ALERTS
     if (boardAudioPresent()) {   // the form has these fields only then
+#if HAS_KB_BLINK
+        if (sServer.hasArg("kblink") != s_cfg.kbBlinkEnabled) {
+            s_cfg.kbBlinkEnabled = !s_cfg.kbBlinkEnabled;
+            uiDirty = true;
+        }
+#endif
 #if HAS_HAPTIC
         long vib = cfgHapticStyle(s_cfg);
         argInt("vib", vib);
@@ -1462,6 +1472,16 @@ static void handleApiMsgs() {
                 the_mesh.hopName(m.rpt[r], m.rpt_sz, name, sizeof name);
                 if (r) js.out() += ',';
                 appendJsonStr(js.out(), name);
+            }
+            js.out() += ']';
+        }
+        if (m.reaction_n > 0) {
+            js.out() += ",\"x\":[";
+            for (int r = 0; r < m.reaction_n; r++) {
+                js.out() += r ? ",[" : "[";
+                appendJsonStr(js.out(), m.reaction[r].emoji);
+                snprintf(b, sizeof b, ",%u]", (unsigned)m.reaction[r].n);
+                js.out() += b;
             }
             js.out() += ']';
         }

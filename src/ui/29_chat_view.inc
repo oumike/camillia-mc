@@ -258,6 +258,35 @@ static void chatAttachPress(lv_obj_t *obj, int msgIdx) {
                         LV_EVENT_CLICKED, (void *)(intptr_t)msgIdx);
 }
 
+// Reactions under a message's text: each emoji, and how many picked it if more
+// than one did. Null when there are none.
+static lv_obj_t *chatMakeReactions(lv_obj_t *parent, const ChatMsg &m, const lv_font_t *font,
+                                   lv_color_t color) {
+    if (m.reaction_n <= 0) return nullptr;
+    lv_obj_t *row = lv_obj_create(parent);
+    lv_obj_remove_style_all(row);
+    lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_column(row, 6, 0);
+    lv_obj_set_style_pad_row(row, 2, 0);
+    lv_obj_set_style_pad_top(row, 2, 0);
+    for (int i = 0; i < m.reaction_n; i++) {
+        lv_obj_t *chip = lv_label_create(row);
+        lv_obj_set_style_text_font(chip, font, 0);
+        lv_obj_set_style_text_color(chip, color, 0);
+        char t[kGcEmojiCap + 8];
+        if (m.reaction[i].n > 1) {
+            snprintf(t, sizeof(t), "%s %u", m.reaction[i].emoji, (unsigned)m.reaction[i].n);
+        } else {
+            snprintf(t, sizeof(t), "%s", m.reaction[i].emoji);
+        }
+        setLabelTextEmojiSafe(chip, t);
+    }
+    return row;
+}
+
 // ── Message styles ───────────────────────────────────────────────────────────
 // Bubbles and Outline: right-aligned accent bubble for our own messages,
 // left-aligned sender-coloured bubble for everyone else's.
@@ -360,6 +389,7 @@ static lv_obj_t *chatMakeBubble(lv_obj_t *list, const ChatMsg &m, int msgIdx,
     lv_obj_set_width(bl, LV_SIZE_CONTENT);
     setLabelTextEmojiSafe(bl, m.body());
     chatFitBubbleLabel(bl, bubbleFont, bubbleMaxW);
+    chatMakeReactions(b, m, bubbleFont, tagColor);
 
     if (isSelected) {
         const bool lightTheme = (s_cfg.uiMode == UI_MODE_LIGHT);
@@ -431,7 +461,17 @@ static lv_obj_t *chatMakeIrcRow(lv_obj_t *list, const lv_font_t *font, const Cha
 
     lv_coord_t textW = s_chatBubbleListW - padL - timeW - gap;
     if (textW < 24) textW = 24;
-    lv_obj_t *sg = lv_spangroup_create(row);
+    // Reactions go under the text, in its column.
+    lv_obj_t *textCol = row;
+    if (m.reaction_n > 0) {
+        textCol = lv_obj_create(row);
+        lv_obj_remove_style_all(textCol);
+        lv_obj_clear_flag(textCol, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_clear_flag(textCol, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_size(textCol, textW, LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(textCol, LV_FLEX_FLOW_COLUMN);
+    }
+    lv_obj_t *sg = lv_spangroup_create(textCol);
     lv_obj_remove_flag(sg, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_width(sg, textW);
     lv_obj_set_height(sg, LV_SIZE_CONTENT);
@@ -464,6 +504,7 @@ static lv_obj_t *chatMakeIrcRow(lv_obj_t *list, const lv_font_t *font, const Cha
         lv_spangroup_set_span_text(sg, sp, markText);
     }
     lv_spangroup_refresh(sg);
+    chatMakeReactions(textCol, m, font, bodyColor);
 
     if (isSelected) chatMarkSelectedRow(row);
     chatAttachPress(row, msgIdx);
@@ -686,6 +727,16 @@ static ChatRenderOut chatRenderThread(lv_obj_t *list, const McThreadKey &key, in
         out.last = obj;
         if (isSelected) out.selected = obj;
         if (anchorSeq != 0 && m.seq == anchorSeq) out.anchor = obj;
+
+        // Classic messages are a bare line of text: reactions take the next.
+        if (!bubbles && !irc) {
+            const lv_color_t color = (s_cfg.uiMode == UI_MODE_LIGHT) ? lv_color_hex(0x16233A)
+                                                                     : lv_color_hex(0xE8F1FF);
+            if (lv_obj_t *reactions = chatMakeReactions(list, m, font, color)) {
+                lv_obj_set_style_margin_left(reactions, 2, 0);
+                out.last = reactions;
+            }
+        }
 
         // Classic draws one separator between messages, none after the last.
         if (!bubbles && !irc && n + 1 < endN) {

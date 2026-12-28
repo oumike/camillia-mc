@@ -1045,7 +1045,8 @@ static void openChanTextModal(int field) {
 
     s_chanTextModal = lv_obj_create(s_chanTextBackdrop);
 #if UI_TOUCH_ONLY_PROFILE
-    lv_obj_set_size(s_chanTextModal, modalW, h - 18);
+    // Full height only for the on-screen keyboard (appendTouchTextEntry()).
+    lv_obj_set_size(s_chanTextModal, modalW, keyboardAttached() ? LV_SIZE_CONTENT : h - 18);
 #else
     lv_obj_set_size(s_chanTextModal, modalW, LV_SIZE_CONTENT);
 #endif
@@ -1215,7 +1216,8 @@ static void setGlobalChannelOn(bool on) {
 static void serviceGlobalChannel() {
     static bool wasConnected = false;
     static bool begun = false;
-    bool changed = gcService();
+    bool newMessage = false;
+    bool changed = gcService(newMessage);
     if (!begun && gcEnabled()) {
         begun = true;
         changed = true;   // unread from before the restart
@@ -1228,6 +1230,7 @@ static void serviceGlobalChannel() {
     if (!changed || !globalTabShown()) return;
     mcNoteChannelActivity(CHAN_GLOBAL);
     if (s_activeChannel == CHAN_GLOBAL) chatInvalidateThread();
+    if (newMessage) triggerMessageAlert(/*isDm=*/false);
 }
 
 static void mcHandleChannelEvent(const McEvent &ev) {

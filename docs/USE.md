@@ -303,6 +303,9 @@ Global is where they meet.
 - A message carries up to 200 bytes. A sent message gets no delivery mark. The
   last 64 messages are kept through a restart; ones sent while you were offline
   do not arrive later.
+- **Reactions** show under the message they answer, with a count when more than
+  one person picked the same emoji. To send one, select a message and press
+  **E**.
 - There are no direct messages over Global. Camillia for Meshtastic users who
   set their signature policy to Strict do not see messages from this firmware.
 
@@ -336,7 +339,8 @@ press Enter to try again.
   you pick is inserted at the cursor. The button isn't shown when you write a
   repeater command.
 - On the chat screen, **E** opens the tray in send mode: the emoji you pick is
-  sent on its own.
+  sent on its own. On **Global**, with a message selected, it goes out as a
+  reaction to that message instead.
 
 In the tray, move with the trackball and press Enter; Backspace closes it.
 
@@ -673,6 +677,21 @@ Leave these alone unless your mesh asks you to change them.
 | **Nav alignment** | **Center** puts the bar along the bottom; **Left** or **Right** makes it a column down that edge. | Center |
 | **Channel panel** | Tanmatsu only. **Locked** keeps the channel list beside the chat; **Unlocked** opens it over the chat. | Locked |
 | **Chat style** | How messages look: **Classic**, **Bubbles**, **Outline** or **IRC**. Applies at once. | Classic |
+
+### Sound
+
+A new message plays the alert sound and buzzes the vibration motor, on boards
+that have them. The motor buzzes once for a channel, twice for a direct message
+or a room post. Reactions, repeater command replies and your own messages stay
+silent. The Mesh Deck needs a LoRa Pager for both.
+
+| Row | What it does | Default |
+| --- | --- | --- |
+| **Mute alerts** | Silences the alert sound. Vibration has its own setting. | Off |
+| **Alert sound** | **Default**, **Chirpy** or **Bass**. | Default |
+| **Volume** | How loud, in steps of 10%. Plays a sample. | |
+| **Vibration** | Mesh Deck with a LoRa Pager only. **Off**, **Pulse**, **Gentle**, **Long** or **Heartbeat**. | Pulse |
+| **Keyboard blink** | T-Deck only. Blinks the keyboard light while the screen is off and something is unread. Any key press stops it until the next message. | On |
 
 ### Firmware Update
 

@@ -29,6 +29,7 @@ struct GcIncoming {
   Kind kind;
   uint32_t from;
   uint32_t id;
+  uint32_t react_to;  // Text: not 0 when it is a reaction to that message
   char text[kGcTextMax + 1];  // Text: the message. Name: the sender's name.
 };
 
@@ -42,8 +43,10 @@ bool gcPublishTopic(char* out, size_t cap, uint32_t node);
 bool gcSubscribeTopic(char* out, size_t cap);
 
 // Whole ServiceEnvelopes, ready to publish; 0 when it does not fit, or the
-// text is empty or over kGcSendCap.
-size_t gcEncodeText(uint32_t from, uint32_t id, const char* text, uint8_t* out, size_t cap);
+// text is empty or over kGcSendCap. With react_to, the text is an emoji
+// reacting to the message of that ID.
+size_t gcEncodeText(uint32_t from, uint32_t id, const char* text, uint8_t* out, size_t cap,
+                    uint32_t react_to = 0);
 size_t gcEncodeName(uint32_t from, uint32_t id, const char* name, uint8_t* out, size_t cap);
 
 // A ServiceEnvelope off the broker. False for anything that is not a text or a

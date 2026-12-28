@@ -2371,14 +2371,20 @@ static void clearSelectedMsgContext();
 // (mcHandleChannelEvent(), 10_cfg_channels.inc); any event at all marks the
 // mesh-backed views dirty.
 static void mcHandleChannelEvent(const McEvent &ev);
+static void triggerMessageAlert(bool isDm);
 static bool serviceMcEvents() {
     bool any = false;
+    bool alertChannel = false, alertDm = false;
     McEvent ev;
     for (int i = 0; i < 32 && mcPollEvent(ev); i++) {
         any = true;
         mcHandleChannelEvent(ev);
         mcHandleContactEvent(ev);
         mcHandleServerEvent(ev);
+        if (ev.type == McEvt::MsgAdded && ev.arg) (ev.key.is_channel ? alertChannel : alertDm) = true;
     }
+    // Once for the batch, after the unread marks the keyboard blink reads. A
+    // speaker blocks for the length of its tune.
+    if (alertChannel || alertDm) triggerMessageAlert(alertDm);
     return any;
 }

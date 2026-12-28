@@ -213,10 +213,12 @@ static void openSetTextModal(const char *title, const char *initial, uint32_t ma
 #if UI_TOUCH_ONLY_PROFILE
     // Left empty for a refusal reason; the keyboard's OK and Cancel speak for themselves.
     lv_label_set_text(s_setTextStatus, "");
-    // Full screen, keyboard below: the box is a fixed size, not its content's.
+    // Full screen, on-screen keyboard below: the box is a fixed size, not its
+    // content's. With a physical keyboard there is nothing to make room for.
     const int w = lv_disp_get_hor_res(NULL);
     const int h = lv_disp_get_ver_res(NULL);
-    lv_obj_set_size(modal, UI_EDGE_TO_EDGE_TEXT_ENTRY ? w : w - 8, h - 18);
+    lv_obj_set_size(modal, UI_EDGE_TO_EDGE_TEXT_ENTRY ? w : w - 8,
+                    keyboardAttached() ? LV_SIZE_CONTENT : h - 18);
     lv_obj_clear_flag(modal, LV_OBJ_FLAG_SCROLLABLE);
 #if UI_EDGE_TO_EDGE_TEXT_ENTRY
     lv_obj_set_style_pad_left(modal, 2, 0);
@@ -313,6 +315,7 @@ enum SetRowId : int8_t {
     SET_ALERT_SOUND,
     SET_VOLUME,
     SET_VIBRATION,
+    SET_KB_BLINK,
     SET_ABOUT,
     SET_NAV_BAR,
     SET_NAV_ALIGN,
@@ -405,6 +408,9 @@ static const SetRowSpec kSetRows[] = {
 #endif
 #if HAS_HAPTIC
     {SET_VIBRATION,   TR_NOOP("Vibration")},
+#endif
+#if HAS_KB_BLINK
+    {SET_KB_BLINK,    TR_NOOP("Keyboard blink")},
 #endif
 #endif
     {SET_HEADER,      TR_NOOP("Firmware Update"), LV_SYMBOL_DOWNLOAD},
@@ -672,6 +678,9 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             snprintf(out, cap, "%s", setVibrationName(cfgHapticStyle(s_cfg)));
             break;
 #endif
+        case SET_KB_BLINK:
+            snprintf(out, cap, "%s", onOff(s_cfg.kbBlinkEnabled));
+            break;
         case SET_OTA_CHECK:
             snprintf(out, cap, "%s", s_otaCheckRowNote[0] ? s_otaCheckRowNote : APP_VERSION);
             break;
@@ -1516,6 +1525,11 @@ static void setToggleAlertMute() {
     markConfigDirty();
 }
 
+static void setToggleKbBlink() {
+    s_cfg.kbBlinkEnabled = !s_cfg.kbBlinkEnabled;   // serviceKbBlink() ends one under way
+    markConfigDirty();
+}
+
 static void onAlertSoundPicked(int idx) {
     if (idx < 0 || idx >= MSG_ALERT_SOUND_OFF) return;
     s_cfg.msgAlertSound = cfgAlertSoundPack((uint8_t)idx, cfgAlertMuted(s_cfg.msgAlertSound));
@@ -1666,6 +1680,7 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
     s.gps_on = the_mesh.gpsEnabled();
     s.wifi_on = s_cfg.wifiEnabled;
     s.global_on = the_mesh.globalEnabled();
+    s.kb_blink = s_cfg.kbBlinkEnabled;
     utf8util::copyTruncate(s.wifi_ssid, sizeof s.wifi_ssid, s_cfg.wifiSsid);
     utf8util::copyTruncate(s.wifi_pass, sizeof s.wifi_pass, s_cfg.wifiPass);
     s.brightness = s_cfg.brightness;
@@ -1682,6 +1697,9 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
           | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS | MC_CFG_BRIGHTNESS | MC_CFG_SCREEN_ON
           | MC_CFG_THEME | MC_CFG_UI_MODE | MC_CFG_CLOCK | MC_CFG_UNITS | MC_CFG_TZ | MC_CFG_NTP
           | MC_CFG_TEXT_SIZE | MC_CFG_GLOBAL | MC_CFG_CHAT_STYLE;
+#if HAS_KB_BLINK
+    s.has |= MC_CFG_KB_BLINK;
+#endif
 #if HAS_AUDIO_ALERTS
     if (boardAudioPresent()) {
         s.alert_sound = cfgAlertStyle(s_cfg.msgAlertSound);
@@ -1927,6 +1945,7 @@ static void applyImport() {
             (s.has & MC_CFG_ALERT_MUTE) ? s.alert_muted : cfgAlertMuted(s_cfg.msgAlertSound));
     }
 #if HAS_HAPTIC
+    if (s.has & MC_CFG_KB_BLINK) s_cfg.kbBlinkEnabled = s.kb_blink;
     if (s.has & MC_CFG_VIBRATION) cfgSetHapticStyle(s_cfg, s.vibration);
 #endif
     if (s.has & MC_CFG_VOLUME) s_cfg.volumePct = cfgCoerceVolume(s.volume_pct);
@@ -2695,6 +2714,7 @@ static void setActivateRow(int rowIdx) {
             break;
         case SET_ALERT_MUTE:  setToggleAlertMute(); break;
         case SET_ALERT_SOUND: openAlertSoundMenu(); break;
+        case SET_KB_BLINK:    setToggleKbBlink(); break;
         case SET_VOLUME:      setStepVolume(1, /*wrap=*/true); break;
 #if HAS_HAPTIC
         case SET_VIBRATION:   setStepVibration(1); break;
@@ -2761,6 +2781,7 @@ static void setAdjustRow(int rowIdx, int dir) {
         case SET_CHAN_PANEL: setToggleChannelPanel(); break;
         case SET_ALERT_MUTE:  setToggleAlertMute(); break;
         case SET_ALERT_SOUND: setStepAlertSound(dir); break;
+        case SET_KB_BLINK:    setToggleKbBlink(); break;
         case SET_VOLUME:      setStepVolume(dir, /*wrap=*/false); break;
 #if HAS_HAPTIC
         case SET_VIBRATION:   setStepVibration(dir); break;

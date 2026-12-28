@@ -105,6 +105,20 @@ static void test_global_round_trip() {
   TEST_ASSERT_FALSE(r.global_on);
 }
 
+static void test_keyboard_blink_round_trip() {
+  for (int i = 0; i < 2; i++) {
+    const bool on = i == 0;
+    McCfgSnapshot s{}, r;
+    s.has = MC_CFG_KB_BLINK;
+    s.kb_blink = on;
+    char buf[256];
+    const size_t n = mcCfgWrite(s, false, buf, sizeof buf);
+    TEST_ASSERT_TRUE(mcCfgParse(buf, n, r));
+    TEST_ASSERT_EQUAL_HEX32(MC_CFG_KB_BLINK, r.has);
+    TEST_ASSERT_EQUAL(on, r.kb_blink);
+  }
+}
+
 static void test_chat_style_round_trip() {
   for (uint8_t style = 0; style < 4; style++) {
     McCfgSnapshot s{}, r;
@@ -347,6 +361,7 @@ int main(int, char**) {
   RUN_TEST(test_tx_stage);
   RUN_TEST(test_pager_and_vibration_round_trip);
   RUN_TEST(test_global_round_trip);
+  RUN_TEST(test_keyboard_blink_round_trip);
   RUN_TEST(test_chat_style_round_trip);
   RUN_TEST(test_round_trip_without_key);
   RUN_TEST(test_round_trip_with_key);

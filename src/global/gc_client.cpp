@@ -26,6 +26,7 @@ struct Config {
 };
 struct Outgoing {
   uint32_t id;
+  uint32_t react_to;
   char text[kGcSendCap + 1];
 };
 
@@ -141,7 +142,8 @@ void clientTask(void*) {
     // Taken off the queue only once sent, so a dropped connection keeps it.
     if (xQueuePeek(s_out, &out, pdMS_TO_TICKS(50)) == pdTRUE) {
       const size_t n =
-          gcEncodeText(s_active.node, out.id, out.text, s_envelope, sizeof s_envelope);
+          gcEncodeText(s_active.node, out.id, out.text, s_envelope, sizeof s_envelope,
+                       out.react_to);
       if (!n || publish(n)) {
         xQueueReceive(s_out, &out, 0);
       } else {
@@ -185,10 +187,11 @@ void gcClientConfigure(bool run, uint32_t node, const char* name) {
 
 bool gcClientConnected() { return s_connected.load(); }
 
-bool gcClientSend(uint32_t id, const char* text) {
+bool gcClientSend(uint32_t id, const char* text, uint32_t react_to) {
   if (!gcClientConnected() || !text || !text[0] || strlen(text) > kGcSendCap) return false;
   Outgoing o = {};
   o.id = id;
+  o.react_to = react_to;
   strlcpy(o.text, text, sizeof o.text);
   return xQueueSend(s_out, &o, 0) == pdTRUE;
 }
