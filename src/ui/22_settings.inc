@@ -317,6 +317,7 @@ enum SetRowId : int8_t {
     SET_NAV_BAR,
     SET_NAV_ALIGN,
     SET_CHAN_PANEL,
+    SET_GLOBAL,
 };
 
 static void openAboutModal();
@@ -349,6 +350,7 @@ static const SetRowSpec kSetRows[] = {
     {SET_WIFI,        TR_NOOP("Wi-Fi")},
     {SET_WIFI_NET,    TR_NOOP("Wi-Fi network")},
     {SET_WIFI_IP,     TR_NOOP("IP address")},
+    {SET_GLOBAL,      TR_NOOP("Global channel")},
     {SET_WEBCFG,      TR_NOOP("Web config")},
     {SET_HEADER,      TR_NOOP("Companion (phone app)"), LV_SYMBOL_BLUETOOTH},
     {SET_BLE,         TR_NOOP("Bluetooth")},
@@ -612,6 +614,10 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             break;
         case SET_GPS:
             snprintf(out, cap, "%s", onOff(the_mesh.gpsEnabled()));
+            break;
+        case SET_GLOBAL:
+            snprintf(out, cap, "%s%s", onOff(the_mesh.globalEnabled()),
+                     gcConnected() ? " " LV_SYMBOL_OK : "");
             break;
         case SET_SHARE:
             snprintf(out, cap, "%s", onOff(the_mesh.shareLocation()));
@@ -1357,6 +1363,7 @@ static void startWebCfg() {
     hooks.setWifi = webHookSetWifi;
     hooks.wifiEnabledChanged = webHookWifiEnabledChanged;
     hooks.gpsChanged = webHookGpsChanged;
+    hooks.globalChanged = applyGlobalEnabledChange;
     hooks.approvalRequested = webHookApprovalRequested;
     hooks.approvalEnded = webHookApprovalEnded;
     hooks.themeColors = webHookThemeColors;
@@ -1418,6 +1425,7 @@ static void onThemeConfirmed(int idx) {
     persistConfigToPrefs();   // not debounced: the restart would beat it
     flushPersistentState();
     the_mesh.saveNow();
+    gcSaveNow();
     delay(900);
     ESP.restart();
 }
@@ -1627,6 +1635,7 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
     s.share_loc = the_mesh.shareLocation();
     s.gps_on = the_mesh.gpsEnabled();
     s.wifi_on = s_cfg.wifiEnabled;
+    s.global_on = the_mesh.globalEnabled();
     utf8util::copyTruncate(s.wifi_ssid, sizeof s.wifi_ssid, s_cfg.wifiSsid);
     utf8util::copyTruncate(s.wifi_pass, sizeof s.wifi_pass, s_cfg.wifiPass);
     s.brightness = s_cfg.brightness;
@@ -1641,7 +1650,7 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
     s.has = MC_CFG_NAME | MC_CFG_RADIO | MC_CFG_SHARE_LOC | MC_CFG_GPS | MC_CFG_WIFI_ON
           | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS | MC_CFG_BRIGHTNESS | MC_CFG_SCREEN_ON
           | MC_CFG_THEME | MC_CFG_UI_MODE | MC_CFG_CLOCK | MC_CFG_UNITS | MC_CFG_TZ | MC_CFG_NTP
-          | MC_CFG_TEXT_SIZE;
+          | MC_CFG_TEXT_SIZE | MC_CFG_GLOBAL;
 #if HAS_AUDIO_ALERTS
     if (boardAudioPresent()) {
         s.alert_sound = cfgAlertStyle(s_cfg.msgAlertSound);
@@ -1847,6 +1856,10 @@ static void applyImport() {
     }
 #endif
     if (s.has & MC_CFG_RADIO) failed += !the_mesh.setRadio(s.radio);
+    if (s.has & MC_CFG_GLOBAL) {
+        failed += !the_mesh.setGlobalEnabled(s.global_on);
+        applyGlobalEnabledChange();
+    }
     if (s.has & MC_CFG_SHARE_LOC) failed += !the_mesh.setShareLocation(s.share_loc);
     if (s.opts_has) {
         McMeshOpts o;
@@ -1919,6 +1932,7 @@ static void applyImport() {
             // The mesh holds the key it booted with; the new one needs a fresh start.
             flushPersistentState();
             the_mesh.saveNow();
+            gcSaveNow();
             openCfgActionMessageModal(TR("Settings and private key imported. Restarting..."),
                                       TR("Import settings"));
             lv_refr_now(NULL);
@@ -1947,6 +1961,7 @@ static void applyImport() {
         persistConfigToPrefs();
         flushPersistentState();
         the_mesh.saveNow();
+        gcSaveNow();
         delay(2500);
         ESP.restart();
         return;
@@ -2620,6 +2635,7 @@ static void setActivateRow(int rowIdx) {
             gpsSetEnabled(on);
             break;
         }
+        case SET_GLOBAL:    setGlobalChannelOn(!the_mesh.globalEnabled()); break;
         case SET_SHARE:     the_mesh.setShareLocation(!the_mesh.shareLocation()); break;
         case SET_THEME:     openThemeMenu(); break;
         case SET_BRIGHT:
@@ -2722,7 +2738,7 @@ static void setAdjustRow(int rowIdx, int dir) {
             setStepOpts(id, dir);
             break;
         case SET_REPEAT:    setToggleRepeat(); break;
-        case SET_WIFI: case SET_GPS: case SET_SHARE: case SET_CLOCK: case SET_UNITS:
+        case SET_WIFI: case SET_GLOBAL: case SET_GPS: case SET_SHARE: case SET_CLOCK: case SET_UNITS:
         case SET_BLE: case SET_USB_COMP: case SET_OTA_BOOT:
         case SET_LORA_MODULE: case SET_HIGH_POWER:
             setActivateRow(rowIdx);

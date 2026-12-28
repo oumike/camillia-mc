@@ -60,6 +60,7 @@ static inline void hapticService() { tdisplayP4HapticService(); }
 #include "live_util.h"
 #include "png_rgb.h"
 #include "fonts/roboto_splash_fonts.h"
+#include "global/gc_chat.h"
 #include <WiFi.h>
 #include <Preferences.h>
 #include <lvgl.h>
@@ -536,6 +537,7 @@ void setup() {
         fast_rng.begin(radio_driver.getRngSeed());
         bootSplashStatus("Mesh");
         the_mesh.begin();
+        gcBegin();
         mcCompanionBegin(the_mesh);
         Serial.println("MC: radio ok");
     } else {
@@ -870,6 +872,7 @@ void loop() {
     LOOP_PHASE("gps", serviceGpsPosition(now));
     LOOP_PHASE("gpstime", serviceGpsTimeSync(now));
     const bool meshChanged = serviceMcEvents();
+    LOOP_PHASE("global", serviceGlobalChannel());
     LOOP_PHASE("timesync", serviceAutoTimeSync(now));
     LOOP_PHASE("emoji:rpt", serviceEmojiPickerRepeat(now));
 

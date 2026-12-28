@@ -80,9 +80,9 @@ static lv_display_t *s_lvDisplay = nullptr;
 static lv_obj_t *s_channelBtns[MAX_CHANNELS] = {};
 static lv_obj_t *s_channelLabels[MAX_CHANNELS] = {};
 static bool s_channelNeedsAttention[MAX_CHANNELS] = {};
-// The Global internet channel's tab: compiled in and not disabled.
+// The Global internet channel's tab: compiled in and not turned off.
 static inline bool globalTabShown() {
-    return false;
+    return gcEnabled();
 }
 // Which of the MESH_CHANNELS slots hold a channel, bit per slot. Read from the
 // mesh on first use and again after ChannelsChanged clears s_chanMaskValid.
@@ -103,31 +103,32 @@ static uint64_t chanConfiguredMask() {
     }
     return s_chanConfiguredMask;
 }
-// A channel the chat screen can show: a configured mesh slot.
-static inline bool isChatTab(int idx) {
+static inline bool isGlobalTab(int idx) {
+    return idx == CHAN_GLOBAL && globalTabShown();
+}
+static inline bool isMeshChannel(int idx) {
     return idx >= 0 && idx < MESH_CHANNELS && (chanConfiguredMask() & (1ull << idx));
+}
+// A channel the chat screen can show: a configured mesh slot, or Global.
+static inline bool isChatTab(int idx) {
+    return isMeshChannel(idx) || isGlobalTab(idx);
 }
 static int firstChatTab() {
     for (int i = 0; i < MESH_CHANNELS; i++) {
-        if (isChatTab(i)) return i;
+        if (isMeshChannel(i)) return i;
     }
-    return 0;
+    return globalTabShown() ? CHAN_GLOBAL : 0;
 }
-static inline bool isGlobalTab(int idx) {
-    LV_UNUSED(idx);
-    return false;
-}
-// The tab `delta` steps from `idx`, wrapping through Global when it is shown.
-// Empty slots are skipped.
+// The tab `delta` steps from `idx`, in the list's order: Global first, then
+// the mesh slots, wrapping. Empty slots are skipped.
 static inline int stepChatTab(int idx, int delta) {
     if (!isChatTab(idx)) idx = firstChatTab();
     const int step = (delta < 0) ? -1 : 1;
-    int next = idx;
+    int pos = (idx == CHAN_GLOBAL) ? 0 : idx + 1;
     for (int n = 0; n < MESH_CHANNELS; n++) {
-        next += step;
-        if (next < 0) next = MESH_CHANNELS - 1;
-        if (next >= MESH_CHANNELS) next = 0;
-        if (isChatTab(next)) return next;
+        pos = (pos + step + MESH_CHANNELS + 1) % (MESH_CHANNELS + 1);
+        const int tab = (pos == 0) ? CHAN_GLOBAL : pos - 1;
+        if (isChatTab(tab)) return tab;
     }
     return idx;
 }

@@ -22,6 +22,7 @@
 #include "config_io.h"
 #include "config_store.h"
 #include "hal/mesh_deck_pager.h"
+#include "global/gc_chat.h"
 #include "gps.h"
 #include "mc/mc_companion.h"
 #include "mc/mc_mesh.h"
@@ -570,6 +571,9 @@ static void appendConfigForm(String &out) {
     // Wi-Fi
     sectionOpen(out, "wifi", "Wi-Fi", nullptr);
     appendCheckbox(out, "wifi", "Wi-Fi on", s_cfg.wifiEnabled);
+    appendCheckbox(out, "global", "Global channel", the_mesh.globalEnabled());
+    out += "<p class=hint>A public chat over the internet, shared with Camillia for Meshtastic. "
+           "It never uses the radio. While on, your node name is announced there.</p>";
     out += "<label>Network (SSID)<input type=text name=ssid maxlength=32 value=\"";
     appendEscaped(out, s_cfg.wifiSsid);
     out += "\"></label><label>Password<input name=pass type=password maxlength=63 "
@@ -1089,6 +1093,11 @@ static void handleSave() {
         ok = the_mesh.setGpsEnabled(gpsOn) && ok;
         if (sHooks.gpsChanged) sHooks.gpsChanged(gpsOn);
     }
+    const bool globalOn = sServer.hasArg("global");
+    if (globalOn != the_mesh.globalEnabled()) {
+        ok = the_mesh.setGlobalEnabled(globalOn) && ok;
+        if (sHooks.globalChanged) sHooks.globalChanged();
+    }
     const bool shareOn = sServer.hasArg("share");
     if (shareOn != the_mesh.shareLocation()) ok = the_mesh.setShareLocation(shareOn) && ok;
     ok = the_mesh.setMeshOpts(o) && ok;
@@ -1239,8 +1248,11 @@ static bool parseThreadKey(const String &k, McThreadKey &out) {
         char *end = nullptr;
         const long idx = strtol(k.c_str() + 1, &end, 10);
         ChannelDetails ch;
-        if (!end || *end || idx < 0 || idx >= MESH_CHANNELS) return false;
-        if (!the_mesh.channelAt((int)idx, ch) || !ch.name[0]) return false;
+        if (!end || *end || idx < 0) return false;
+        const bool global = idx == CHAN_GLOBAL && gcEnabled();
+        if (!global && (idx >= MESH_CHANNELS || !the_mesh.channelAt((int)idx, ch) || !ch.name[0])) {
+            return false;
+        }
         out.is_channel = true;
         out.channel_idx = (uint8_t)idx;
         return true;
@@ -1365,6 +1377,14 @@ static void handleApiThreads() {
         j += '}';
         first = false;
     }
+    // After the channels: the page opens on the first one listed.
+    if (gcEnabled()) {
+        snprintf(b, sizeof b, "%s{\"k\":\"c%d\",\"c\":1,\"u\":%d,", first ? "" : ",", CHAN_GLOBAL,
+                 chatUnread(McMesh::channelKey((uint8_t)CHAN_GLOBAL)));
+        j += b;
+        j += "\"n\":\"Global (internet)\"}";
+        first = false;
+    }
     static constexpr int kDmMax = 48;
     McThreadKey *dms = (McThreadKey *)malloc(sizeof(McThreadKey) * kDmMax);
     const int nd = dms ? the_mesh.dmThreads(dms, kDmMax) : 0;
@@ -1398,17 +1418,17 @@ static void handleApiMsgs() {
         return;
     }
     static constexpr int kMsgMax = 100;
-    const int count = the_mesh.msgCount(k);
+    const int count = chatMsgCount(k);
     const int from = count > kMsgMax ? count - kMsgMax : 0;
     JsonStream js;
     char b[96];
     snprintf(b, sizeof b, "{\"cap\":%u,\"m\":[",
-             (unsigned)(k.is_channel ? the_mesh.channelTextCap() : the_mesh.directTextCap()));
+             (unsigned)(k.is_channel ? chatTextCap(k) : the_mesh.directTextCap()));
     js.out() += b;
-    McMsg m;
+    ChatMsg m;
     bool first = true;
     for (int i = from; i < count; i++) {
-        if (!the_mesh.msgAt(k, i, m)) continue;
+        if (!chatMsgAt(k, i, m)) continue;
         m.sender[sizeof m.sender - 1] = '\0';
         m.text[sizeof m.text - 1] = '\0';
         snprintf(b, sizeof b, "%s{\"ts\":%lu,\"q\":%lu,\"o\":%d,\"a\":%d,\"h\":%d,\"s\":", first ? "" : ",",
@@ -1417,7 +1437,7 @@ static void handleApiMsgs() {
         js.out() += b;
         appendJsonStr(js.out(), m.sender);
         js.out() += ",\"t\":";
-        appendJsonStr(js.out(), m.text);
+        appendJsonStr(js.out(), m.body());
         if (m.outgoing && m.rpt_n > 0) {
             // Repeaters heard passing it on, and the names of those kept.
             snprintf(b, sizeof b, ",\"r\":%u,\"rn\":[", (unsigned)m.rpt_n);
@@ -1438,7 +1458,7 @@ static void handleApiMsgs() {
     js.out() += "]}";
     js.end();
     // Reading it here counts as reading it on the device.
-    the_mesh.markRead(k);
+    chatMarkRead(k);
 }
 
 static void handleApiSend() {
@@ -1450,14 +1470,14 @@ static void handleApiSend() {
     }
     String text = sServer.arg("t");
     text.trim();
-    const size_t cap = k.is_channel ? the_mesh.channelTextCap() : the_mesh.directTextCap();
+    const size_t cap = k.is_channel ? chatTextCap(k) : the_mesh.directTextCap();
     if (text.isEmpty() || text.length() > cap) {
         sServer.send(400, "text/plain", "The message is empty or too long.");
         return;
     }
     bool sent;
     if (k.is_channel) {
-        sent = the_mesh.sendChannelText(k.channel_idx, text.c_str());
+        sent = chatSend(k, text.c_str());
     } else {
         ContactInfo c;
         if (!the_mesh.contactByPrefix(k.pub_prefix, c)) {
@@ -1468,7 +1488,8 @@ static void handleApiSend() {
                                       : the_mesh.sendDirectText(k.pub_prefix, text.c_str());
     }
     if (!sent) {
-        sServer.send(500, "text/plain", "The radio could not send it.");
+        sServer.send(500, "text/plain", chatIsGlobal(k) ? "Global is offline or busy. Try again."
+                                                      : "The radio could not send it.");
         return;
     }
     sendJson("{\"ok\":1}");
@@ -1697,6 +1718,7 @@ void webCfgLoop() {
         Serial.println("[webcfg] restart asked for");
         flushPersistentState();
         the_mesh.saveNow();
+        gcSaveNow();
         delay(100);
         ESP.restart();
     }

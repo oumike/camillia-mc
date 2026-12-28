@@ -69,8 +69,8 @@ static void refreshChannelGlow(bool force) {
         char text[48];
         const char *name = channelName(i);
         if (!name || !name[0]) name = TR("Channel");
-        const int unreadN = (s_channelNeedsAttention[i] && !active && i < MESH_CHANNELS)
-                                ? the_mesh.unread(McMesh::channelKey((uint8_t)i)) : 0;
+        const int unreadN = (s_channelNeedsAttention[i] && !active && isChatTab(i))
+                                ? chatUnread(McMesh::channelKey((uint8_t)i)) : 0;
         if (unreadN > 0) {
             snprintf(text, sizeof(text), "%s (%d)", name, unreadN > 99 ? 99 : unreadN);
         } else if (s_channelNeedsAttention[i] && !active) {
@@ -261,7 +261,7 @@ static void setActiveChannel(int channelIdx) {
     s_chatWindowGrowPending = false;
     s_chatWindowAnchorActive = false;
     s_channelNeedsAttention[channelIdx] = false;
-    the_mesh.markRead(McMesh::channelKey((uint8_t)channelIdx));
+    chatMarkRead(McMesh::channelKey((uint8_t)channelIdx));
     refreshChannelSelectorLabel();
     applyChannelButtonTheme();
     refreshChannelGlow(true);
@@ -574,6 +574,7 @@ static void onChannelPressed(lv_event_t *e) {
 
 static const char *channelName(int idx) {
     static char names[MESH_CHANNELS][32];
+    if (isGlobalTab(idx)) return "Global";   // a name, not translated
     if (idx < 0 || idx >= MESH_CHANNELS) return "";
     ChannelDetails ch;
     if (the_mesh.channelAt(idx, ch) && ch.name[0]) {

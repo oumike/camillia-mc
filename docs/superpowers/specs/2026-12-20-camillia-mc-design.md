@@ -56,9 +56,10 @@ MeshCore phone app.
   - telemetry broadcasts;
   - traceroute;
   - MQTT bridge;
-  - global channel;
   - Camillia chat server client (`cs_client`).
-- Interoperating with camillia-mt or Meshtastic in any way.
+- Interoperating with camillia-mt or Meshtastic over the radio. The one meeting
+  point is the internet-only Global channel, added later (see
+  `docs/superpowers/plans/2026-12-27-global-channel.md`).
 - One firmware that speaks both protocols, or switching protocols over OTA.
   Users switch between the two firmwares by reflashing.
 - Sharing code with camillia-mt at build time: no submodule, no shared library.
@@ -206,7 +207,7 @@ camillia-mc/
   - Use `-DMC_VENDORED_TOUCH_APP` (or the equivalent) so meshcomod's own app
     files aren't compiled alongside ours.
 - **Screens with no MeshCore equivalent** are removed, not stubbed:
-  - Meshtastic remote admin, telemetry, traceroute, MQTT, global channel and
+  - Meshtastic remote admin, telemetry, traceroute, MQTT bridge and
     chat server.
   - Their config fields and web-config sections go with them.
 - **New screens:**

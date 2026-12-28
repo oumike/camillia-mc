@@ -166,6 +166,7 @@ static int homeDashUnreadTotal() {
     for (int i = 0; i < MAX_GROUP_CHANNELS; i++) {
         total += the_mesh.unread(McMesh::channelKey((uint8_t)i));
     }
+    if (globalTabShown()) total += chatUnread(McMesh::channelKey((uint8_t)CHAN_GLOBAL));
     return total + mcDmUnreadCount();
 }
 

@@ -38,7 +38,7 @@ static uint32_t tdeckProSleepClockMinuteKey() {
 // collide with an unread state that happens to hash the same way.
 static uint64_t tdeckProSleepUnreadKey() {
     uint32_t chanMask = 0;
-    for (int i = 0; i < MESH_CHANNELS; i++) {
+    for (int i = 0; i < MAX_CHANNELS; i++) {
         if (s_channelNeedsAttention[i]) chanMask |= (1u << (i % 24));
     }
     int dm = mcDmUnreadCount();
@@ -52,7 +52,7 @@ static uint64_t tdeckProSleepUnreadKey() {
 // something is unread, which is what the count line did before them.
 static bool tdeckProSleepHasUnread() {
     if (mcDmUnreadCount() > 0) return true;
-    for (int i = 0; i < MESH_CHANNELS; i++) {
+    for (int i = 0; i < MAX_CHANNELS; i++) {
         if (s_channelNeedsAttention[i]) return true;
     }
     return false;
@@ -139,7 +139,7 @@ static size_t tdeckProBreakAt(const char *txt, const lv_font_t *font, int maxW,
 // The channel a preview row belongs to, as it should read on the panel.
 static void tdeckProSleepChannelLabel(int chanIdx, char *out, size_t outLen) {
     if (!out || outLen == 0) return;
-    if (chanIdx < 0 || chanIdx >= MESH_CHANNELS) {
+    if (chanIdx < 0 || chanIdx >= MAX_CHANNELS) {
         snprintf(out, outLen, "DM");
         return;
     }
@@ -160,7 +160,7 @@ static int tdeckProCollectSleepMsgs(const TdeckProRecentMsg *out[kTdeckProSleepM
         const TdeckProRecentMsg &m = s_tdeckProRecentMsgs[idx];
         const bool live = (m.chanIdx < 0)
                               ? dmUnread
-                              : (m.chanIdx < MESH_CHANNELS && s_channelNeedsAttention[m.chanIdx]);
+                              : (m.chanIdx < MAX_CHANNELS && s_channelNeedsAttention[m.chanIdx]);
         if (live) out[found++] = &m;
     }
     return found;

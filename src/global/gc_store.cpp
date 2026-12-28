@@ -7,9 +7,22 @@
 
 #include "mc/mc_store.h"
 
+#ifdef ESP_PLATFORM
+#include <esp_heap_caps.h>
+#endif
+
 namespace {
 
 constexpr uint8_t kMagic[4] = {'G', 'C', 'H', 1};  // last byte: version
+
+// PSRAM when there is some: about 20 KB.
+void* allocZeroed(size_t n, size_t size) {
+#ifdef ESP_PLATFORM
+  void* p = heap_caps_calloc(n, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (p) return p;
+#endif
+  return calloc(n, size);
+}
 
 uint32_t fnv1a(const uint8_t* p, size_t len) {
   uint32_t h = 2166136261u;
@@ -47,8 +60,8 @@ GcStore::~GcStore() {
 }
 
 bool GcStore::ensureAlloc() {
-  if (!msgs_) msgs_ = (GcMsg*)calloc(kMaxMsgs, sizeof(GcMsg));
-  if (!names_) names_ = (Name*)calloc(kMaxNames, sizeof(Name));
+  if (!msgs_) msgs_ = (GcMsg*)allocZeroed(kMaxMsgs, sizeof(GcMsg));
+  if (!names_) names_ = (Name*)allocZeroed(kMaxNames, sizeof(Name));
   return msgs_ && names_;
 }
 

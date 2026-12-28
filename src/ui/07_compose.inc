@@ -20,7 +20,7 @@ static void clearSelectedMsgContext() {
 
 static bool pagerSelectChatCursorIndex(int displayIndex) {
     const int count = isChatTab(s_activeChannel)
-        ? the_mesh.msgCount(McMesh::channelKey((uint8_t)s_activeChannel)) : 0;
+        ? chatMsgCount(McMesh::channelKey((uint8_t)s_activeChannel)) : 0;
     if (count <= 0) {
         s_pagerChatCursorDisplayIndex = -1;
         clearSelectedMsgContext();
@@ -29,15 +29,15 @@ static bool pagerSelectChatCursorIndex(int displayIndex) {
     }
     if (displayIndex < 0 || displayIndex >= count) displayIndex = count - 1;
 
-    McMsg m;
-    if (!the_mesh.msgAt(McMesh::channelKey((uint8_t)s_activeChannel), displayIndex, m)) {
+    ChatMsg m;
+    if (!chatMsgAt(McMesh::channelKey((uint8_t)s_activeChannel), displayIndex, m)) {
         clearSelectedMsgContext();
         return false;
     }
     s_pagerChatCursorDisplayIndex = displayIndex;
     s_selectedMsgReplyPacketId = (uint32_t)displayIndex + 1;
     s_selectedMsgSenderNodeId = (!m.outgoing && m.sender[0]) ? 1 : 0;
-    utf8util::copyTruncate(s_selectedMsgText, sizeof(s_selectedMsgText), m.text);
+    utf8util::copyTruncate(s_selectedMsgText, sizeof(s_selectedMsgText), m.body());
     utf8util::copyTruncate(s_selectedMsgSender, sizeof(s_selectedMsgSender), m.sender);
     s_lastRenderedChannel = -1;
     return true;
@@ -78,7 +78,7 @@ static void closeComposePrompt() {
 // "<name>: " prefix, a DM carries MAX_TEXT_LEN.
 static size_t composeTextCap() {
     return s_composeTarget == COMPOSE_TARGET_DM ? the_mesh.directTextCap()
-                                                : the_mesh.channelTextCap();
+                                                : chatTextCap(McMesh::channelKey((uint8_t)s_composeChannelIdx));
 }
 
 // A send that failed leaves the composer up with the text in it, and says so
@@ -86,6 +86,10 @@ static size_t composeTextCap() {
 static void composeShowSendError() {
     if (!lvObjValid(s_composeHint)) return;
     lv_obj_set_style_text_color(s_composeHint, lvColorFrom565(s_ui.battBad), 0);
+    if (s_composeTarget == COMPOSE_TARGET_CHANNEL && isGlobalTab(s_composeChannelIdx) && !gcConnected()) {
+        lv_label_set_text(s_composeHint, TR("Offline: Global needs internet"));
+        return;
+    }
 #if UI_TOUCH_ONLY_PROFILE
     lv_label_set_text(s_composeHint, TR("Send failed"));
 #else
@@ -155,8 +159,11 @@ static void refreshEmojiPickerSelection() {
 // One glyph, sent on its own to the open channel.
 static void sendQuickEmoji(const char *emoji) {
     if (!emoji || !emoji[0] || !isChatTab(s_activeChannel)) return;
-    if (!the_mesh.sendChannelText((uint8_t)s_activeChannel, emoji)) {
-        openCfgActionMessageModal(TR("Message could not be sent."), TR("Send failed"));
+    if (!chatSend(McMesh::channelKey((uint8_t)s_activeChannel), emoji)) {
+        openCfgActionMessageModal(isGlobalTab(s_activeChannel) && !gcConnected()
+                                      ? TR("Offline: Global needs internet")
+                                      : TR("Message could not be sent."),
+                                  TR("Send failed"));
         return;
     }
     refreshChatView(true);
@@ -699,7 +706,7 @@ static void composeKeyboardCapInsert(lv_event_t *e) {
     const size_t fits = mcUtf8InsertFits(curLen, ins, composeTextCap());
     if (fits >= insLen) return;
     // LVGL copies the replacement after this callback returns.
-    static char s_capInsert[sizeof(McMsg::text)];
+    static char s_capInsert[sizeof(ChatMsg::long_text)];
     const size_t n = fits < sizeof(s_capInsert) - 1 ? fits : sizeof(s_capInsert) - 1;
     memcpy(s_capInsert, ins, n);
     s_capInsert[n] = '\0';
@@ -1015,7 +1022,7 @@ static void onComposeInputChanged(lv_event_t *e) {
         const size_t len = strlen(txt);
         const size_t keep = mcUtf8Cap(txt, composeTextCap());
         if (keep < len) {
-            char buf[sizeof(McMsg::text)];
+            char buf[sizeof(ChatMsg::long_text)];
             const size_t n = keep < sizeof(buf) - 1 ? keep : sizeof(buf) - 1;
             memcpy(buf, txt, n);
             buf[n] = '\0';
@@ -1049,7 +1056,7 @@ static void sendComposeMessage() {
     }
 
     int txChan = isChatTab(s_composeChannelIdx) ? s_composeChannelIdx : s_activeChannel;
-    if (!isChatTab(txChan) || !the_mesh.sendChannelText((uint8_t)txChan, msg)) {
+    if (!isChatTab(txChan) || !chatSend(McMesh::channelKey((uint8_t)txChan), msg)) {
         composeShowSendError();
         return;
     }

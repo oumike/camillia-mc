@@ -149,6 +149,10 @@ class McMesh : public BaseChatMesh {
   // Whether sendAdvert() carries the self position (default off). Saved.
   bool shareLocation();
   bool setShareLocation(bool on);
+  // The Global channel's switch (default on), kept with our other settings.
+  // Saved; src/global/ runs the channel.
+  bool globalEnabled();
+  bool setGlobalEnabled(bool on);
   // Whether the GPS receiver should run (default on). Saved; the caller
   // powers the receiver.
   bool gpsEnabled();

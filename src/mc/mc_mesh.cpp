@@ -453,6 +453,17 @@ bool McMesh::setShareLocation(bool on) {
   return prefs_loaded_ && mcPrefsSave(prefs_);
 }
 
+bool McMesh::globalEnabled() {
+  Lock lock(mu_);
+  return prefs_.global_on;
+}
+
+bool McMesh::setGlobalEnabled(bool on) {
+  Lock lock(mu_);
+  prefs_.global_on = on;
+  return prefs_loaded_ && mcPrefsSave(prefs_);
+}
+
 bool McMesh::gpsEnabled() {
   Lock lock(mu_);
   return prefs_.gps_on;

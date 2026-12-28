@@ -30,6 +30,8 @@ struct McPrefs {
   // and whether the 1W may use its full output.
   bool pager_1w;
   bool pager_high_power;
+  // The internet-only Global channel (src/global/gc_chat.h).
+  bool global_on;
   // Contacts, telemetry and advanced mesh options (stock NodePrefs).
   McMeshOpts opts;
 };

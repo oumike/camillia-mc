@@ -244,6 +244,7 @@ size_t mcCfgWrite(const McCfgSnapshot& s, bool withIdentity, char* out, size_t c
   if (s.has & MC_CFG_WIFI_ON) put(o, "wifi_enabled: %s\n", boolStr(s.wifi_on));
   if (s.has & MC_CFG_WIFI_SSID) putStr(o, "wifi_ssid", s.wifi_ssid);
   if (s.has & MC_CFG_WIFI_PASS) putStr(o, "wifi_pass", s.wifi_pass);
+  if (s.has & MC_CFG_GLOBAL) put(o, "global_enabled: %s\n", boolStr(s.global_on));
   if (s.has & MC_CFG_BRIGHTNESS) put(o, "brightness: %u\n", (unsigned)s.brightness);
   if (s.has & MC_CFG_SCREEN_ON) put(o, "screen_on_secs: %lu\n", (unsigned long)s.screen_on_secs);
   if (s.has & MC_CFG_THEME) put(o, "ui_theme: %u\n", (unsigned)s.ui_theme);
@@ -396,6 +397,11 @@ bool mcCfgParse(const char* text, size_t len, McCfgSnapshot& s) {
       if (parseBool(val, b)) {
         s.gps_on = b;
         s.has |= MC_CFG_GPS;
+      }
+    } else if (!strcmp(key, "global_enabled")) {
+      if (parseBool(val, b)) {
+        s.global_on = b;
+        s.has |= MC_CFG_GLOBAL;
       }
     } else if (!strcmp(key, "wifi_enabled")) {
       if (parseBool(val, b)) {

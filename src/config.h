@@ -1164,7 +1164,7 @@ extern int VISIBLE_LINES;   // visible rows at LINE_H spacing
 #define CHAN_DM          (MESH_CHANNELS)      // Direct Messages tab (virtual, local-only)
 #define CHAN_LIVE        (MESH_CHANNELS + 1)  // Live feed tab (virtual, local-only)
 #define CHAN_ANN   CHAN_LIVE  // Deprecated alias (kept for compatibility during refactors)
-// Global: the internet-only Camillia chat (src/global_channel.h), a third
+// Global: the internet-only Camillia chat (src/global/gc_chat.h), a third
 // virtual tab above DM and Live. Off on the Cardputer: one more history ring
 // and a second MQTT connection do not fit beside its first-boot AP.
 #ifndef GLOBAL_CHANNEL_ENABLED
@@ -1317,8 +1317,6 @@ extern int VISIBLE_LINES;   // visible rows at LINE_H spacing
 // The Meshtastic-only features are gone for good; the optional extras come
 // back in later plans. The UI fragments were stripped with these at 0, so
 // they must stay 0 until the code that implements them returns.
-#undef  GLOBAL_CHANNEL_ENABLED
-#define GLOBAL_CHANNEL_ENABLED 0       // Meshtastic: removed
 #undef  FEATURE_MQTT_MONITOR
 #define FEATURE_MQTT_MONITOR 0         // Meshtastic: removed
 #undef  FEATURE_LICENSED_MODE

@@ -89,6 +89,22 @@ static void test_pager_and_vibration_round_trip() {
   TEST_ASSERT_EQUAL_HEX32(0, r.has);
 }
 
+static void test_global_round_trip() {
+  McCfgSnapshot s{};
+  s.has = MC_CFG_GLOBAL;
+  s.global_on = true;
+  char buf[256];
+  McCfgSnapshot r;
+  size_t n = mcCfgWrite(s, false, buf, sizeof buf);
+  TEST_ASSERT_TRUE(mcCfgParse(buf, n, r));
+  TEST_ASSERT_EQUAL_HEX32(MC_CFG_GLOBAL, r.has);
+  TEST_ASSERT_TRUE(r.global_on);
+  s.global_on = false;
+  n = mcCfgWrite(s, false, buf, sizeof buf);
+  TEST_ASSERT_TRUE(mcCfgParse(buf, n, r));
+  TEST_ASSERT_FALSE(r.global_on);
+}
+
 static McCfgSnapshot sample() {
   McCfgSnapshot s{};
   s.has = MC_CFG_NAME | MC_CFG_RADIO | MC_CFG_GPS | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS |
@@ -313,6 +329,7 @@ int main(int, char**) {
   RUN_TEST(test_preset_match_ignores_tx_power);
   RUN_TEST(test_tx_stage);
   RUN_TEST(test_pager_and_vibration_round_trip);
+  RUN_TEST(test_global_round_trip);
   RUN_TEST(test_round_trip_without_key);
   RUN_TEST(test_round_trip_with_key);
   RUN_TEST(test_truncated_or_foreign_file_refused);
