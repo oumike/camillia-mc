@@ -381,6 +381,9 @@ static lv_obj_t *s_composeInput = nullptr;
 static lv_obj_t *s_composeKeyboard = nullptr;
 static lv_obj_t *s_emojiPickerBackdrop = nullptr;
 static lv_obj_t *s_emojiPickerModal = nullptr;
+// The cells' parent. Kept rather than found by child index, which differs with
+// what the board puts above the grid (a hint line, or a gap and a close X).
+static lv_obj_t *s_emojiPickerGrid = nullptr;
 static int s_emojiPickerSelection = 0;
 // Send mode: picking fires a one-emoji message and closes the tray (the 'e'
 // browse shortcut on keyboard builds). Insert mode: picking appends to the open

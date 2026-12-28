@@ -1944,7 +1944,7 @@ static void meshDeckPollButtons() {
     lastPollMs = now;
 
     uint8_t p0 = 0xFF;
-    if (!s_mdButtons.readPort(0, p0)) return;
+    if (!meshDeckReadButtons(p0)) return;
 
     // Same reasoning as the matrix scan: every button reading pressed at once
     // is a bad read, not a hand. Acting on it would inject D-pad keys, and any

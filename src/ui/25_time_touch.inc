@@ -377,12 +377,59 @@ static void onTouchIndevEvent(lv_event_t *e) {
 }
 #endif
 
+#if defined(DEVICE_MESH_DECK)
+// Reads the FT6636 over Arduino Wire instead of going through LovyanGFX.
+//
+// LovyanGFX drives its own I2C on port 0, and s_keyboard.begin() calls
+// Wire.begin()/setClock() on that same port after lcd.init() — so the panel's
+// touch handle is left talking to a bus another driver has re-initialised, and
+// every read comes back empty. The controller itself is fine: it ACKs at 0x38
+// on the Wire bus the expanders and keyboard use all session. So use that bus.
+//
+// Register layout is the FT6x36 standard: one 7-byte burst from 0x02 gives the
+// touch count and the first point's 12-bit X and Y.
+static bool meshDeckReadTouch(int32_t *outX, int32_t *outY) {
+    Wire.beginTransmission((uint8_t)TOUCH_ADDR);
+    Wire.write((uint8_t)0x02);                      // TD_STATUS
+    if (Wire.endTransmission(false) != 0) return false;
+    if (Wire.requestFrom((int)TOUCH_ADDR, 7) != 7) return false;
+
+    uint8_t b[7];
+    for (int i = 0; i < 7; i++) b[i] = (uint8_t)Wire.read();
+
+    const uint8_t points = (uint8_t)(b[0] & 0x0F);
+    if (points == 0 || points > 2) return false;    // 0xFF etc. = nothing valid
+
+    const uint16_t rawX = (uint16_t)(((b[1] & 0x0F) << 8) | b[2]);
+    const uint16_t rawY = (uint16_t)(((b[3] & 0x0F) << 8) | b[4]);
+
+    // Raw coordinates are in the panel's native portrait frame (240x320). The
+    // panel is mounted 180 degrees out, so the UI runs at rotation 3 — the same
+    // +2 correction Attaky documents for the display applies to touch.
+    const int32_t nativeW = TFT_PANEL_WIDTH;        // 240
+    const int32_t nativeH = TFT_PANEL_HEIGHT;       // 320
+    int32_t x = rawX, y = rawY;
+    if (x >= nativeW) x = nativeW - 1;
+    if (y >= nativeH) y = nativeH - 1;
+
+    // rotation 3 (landscape, 180 from rotation 1): screen x runs along native
+    // y reversed, screen y along native x.
+    *outX = (nativeH - 1) - y;
+    *outY = x;
+    return true;
+}
+#endif
+
 static void lvglTouchRead(lv_indev_t *indev, lv_indev_data_t *data) {
     LV_UNUSED(indev);
 #if TOUCH_POLL_ENABLED
     int32_t tx = 0;
     int32_t ty = 0;
+#if defined(DEVICE_MESH_DECK)
+    const bool touched = meshDeckReadTouch(&tx, &ty);
+#else
     const bool touched = displayDev().getTouch(&tx, &ty);
+#endif
 #if UI_PIXEL_SCALE > 1
     // Panel pixels back into LVGL's scaled-down space (board.h).
     tx /= UI_PIXEL_SCALE;

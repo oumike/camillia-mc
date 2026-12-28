@@ -252,7 +252,7 @@
 
 // Touch — FT6636 shares the main I2C bus. Read directly over Wire rather than
 // through LovyanGFX's FT5x06-family driver, which lost the bus when the keyboard
-// re-initialised it; see the DEVICE_MESH_DECK touch reader in main_lvgl.cpp.
+// re-initialised it; see meshDeckReadTouch() in ui/25_time_touch.inc.
 //
 // TOUCH_INT is -1 on purpose: the interrupt is not a GPIO on this board, it is
 // expander 0x58 P04. The controller is polled over I2C instead, which costs a

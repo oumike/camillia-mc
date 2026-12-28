@@ -284,11 +284,9 @@ void setup() {
 
 #if defined(DEVICE_MESH_DECK)
     // The FT6636's reset is not a GPIO — it hangs off expander 0x59 P13 and
-    // comes up asserted, so the controller is held in reset and never answers
-    // the probe LovyanGFX does inside lcd.init(). Release it first, and bring
-    // I2C up here because nothing else has yet (s_keyboard.begin() is below).
-    // The 300 ms is the controller's own start-up time; probing sooner finds
-    // nothing and touch stays dead for the session.
+    // comes up asserted, so the controller is held in reset until this releases
+    // it. I2C comes up here because nothing else has yet (s_keyboard.begin() is
+    // below). The 300 ms is the controller's own start-up time.
     // Before the first transfer of the session: a warm reset may have left the
     // bus wedged, and everything below depends on it.
     meshDeckI2cBusRecover();
@@ -315,6 +313,12 @@ void setup() {
     displayDev().setRotation(TFT_ROTATION_DEFAULT);
     displayDev().setBrightness(TFT_BRIGHTNESS_DEFAULT);
     displayDev().fillScreen(TFT_BLACK);
+#if defined(DEVICE_MESH_DECK)
+    if (s_mdButtonsReady) {
+        uint8_t p0;
+        (void)meshDeckReadButtons(p0);   // frees a stuck bus before the keyboard probe
+    }
+#endif
     s_keyboard.begin();
 #if defined(DEVICE_TDECK_PRO)
     // Installed the moment both ends exist: from here on, every second the

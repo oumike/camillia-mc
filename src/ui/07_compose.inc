@@ -135,7 +135,7 @@ static int                s_pickerCount = kEmojiTrayCount;
 
 static void refreshEmojiPickerSelection() {
     if (!s_emojiPickerModal) return;
-    lv_obj_t *grid = lv_obj_get_child(s_emojiPickerModal, 1);   // [0]=hint, [1]=grid
+    lv_obj_t *grid = s_emojiPickerGrid;
     if (!grid) return;
     const bool light = (s_cfg.uiMode == UI_MODE_LIGHT);
     for (int i = 0; i < s_pickerCount; i++) {
@@ -263,6 +263,7 @@ static void closeEmojiPicker() {
     }
     s_emojiPickerBackdrop = nullptr;
     s_emojiPickerModal = nullptr;
+    s_emojiPickerGrid = nullptr;
     s_emojiPickerTapbackId = 0;
     s_emojiPickerRepeatDelta = 0;
     s_emojiPickerWrap = false;
@@ -335,6 +336,7 @@ static void openEmojiPicker(bool sendMode, bool symbolTray) {
 #endif
 
     lv_obj_t *grid = lv_obj_create(s_emojiPickerModal);
+    s_emojiPickerGrid = grid;
     lv_obj_remove_style_all(grid);
     lv_obj_set_width(grid, lv_pct(100));
     lv_obj_set_height(grid, LV_SIZE_CONTENT);
