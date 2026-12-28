@@ -954,6 +954,14 @@ static bool argInt(const char *name, long &out) {
     return end && end != v.c_str() && *end == '\0';
 }
 
+// Restarts from webCfgLoop(), once the answer being sent has gone out.
+static uint32_t sRebootAtMs = 0;
+
+static void rebootSoon(uint32_t inMs) {
+    sRebootAtMs = millis() + inMs;
+    if (!sRebootAtMs) sRebootAtMs = 1;
+}
+
 static void handleSave() {
     if (!authorised(/*mayAsk=*/false)) return;
     if (sServer.arg("tok") != sFormToken) {
@@ -1204,7 +1212,8 @@ static void handleSave() {
     }
 #endif
 
-    if (newTheme != s_cfg.uiTheme || newMode != s_cfg.uiMode) {
+    const bool themeChanged = newTheme != s_cfg.uiTheme || newMode != s_cfg.uiMode;
+    if (themeChanged) {
         s_cfg.uiTheme = newTheme;
         s_cfg.uiMode = newMode;
         uiDirty = true;
@@ -1221,7 +1230,15 @@ static void handleSave() {
     }
     if (uiDirty) markConfigDirty();
 
-    sendPage(ok ? "Saved." : "Some settings could not be saved.", !ok);
+    if (themeChanged) {
+        sendPage(ok ? "Saved. The device is restarting to apply the theme. Turn Web config on again "
+                      "on the device, then reload this page."
+                    : "Some settings could not be saved. The device is restarting to apply the theme; "
+                      "turn Web config on again there, then reload this page.", !ok);
+        rebootSoon(2500);   // the page still has its script and styles to fetch
+    } else {
+        sendPage(ok ? "Saved." : "Some settings could not be saved.", !ok);
+    }
 
     if ((ssidChanged || passChanged) && sHooks.setWifi) {
         sHooks.setWifi(ssid.length() ? ssid.c_str() : s_cfg.wifiSsid,
@@ -1733,14 +1750,10 @@ static void handleApiDiscover() {
     sendJson(j);
 }
 
-static uint32_t sRebootAtMs = 0;
-
 static void handleApiReboot() {
     if (!apiAllowed(true)) return;
     sendJson("{\"ok\":1}");
-    // From webCfgLoop(), once this answer has gone out.
-    sRebootAtMs = millis() + 500;
-    if (!sRebootAtMs) sRebootAtMs = 1;
+    rebootSoon(500);
 }
 
 static void handleApiScreenshot() {
@@ -1863,8 +1876,7 @@ void webCfgStop() {
 }
 
 void webCfgLoop() {
-    if (!sRunning) return;
-    sServer.handleClient();
+    // Ahead of the running check: a Wi-Fi change saved with it may have stopped us.
     if (sRebootAtMs && (int32_t)(millis() - sRebootAtMs) >= 0) {
         Serial.println("[webcfg] restart asked for");
         flushPersistentState();
@@ -1873,6 +1885,8 @@ void webCfgLoop() {
         delay(100);
         ESP.restart();
     }
+    if (!sRunning) return;
+    sServer.handleClient();
     if (sPending.active) {
         const uint32_t now = millis();
         if (sPending.decision == WEBCFG_PENDING) {

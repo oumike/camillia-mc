@@ -786,7 +786,7 @@ the battery level and the GPS state.
 
 | Page | What it has |
 | --- | --- |
-| **Config** | The same settings as on the device, in sections: **Radio & identity**, **Channels** (see below), **Location** (including manual latitude and longitude, typed or chosen with **Pick on map**), **Contacts**, **Telemetry**, **Companion**, **MeshCore advanced**, **Wi-Fi** (with the **Global channel** switch), and **Display** with a theme picker. Press **Save** to apply. The Wi-Fi password field stays empty; leave it empty to keep the saved password. |
+| **Config** | The same settings as on the device, in sections: **Radio & identity**, **Channels** (see below), **Location** (including manual latitude and longitude, typed or chosen with **Pick on map**), **Contacts**, **Telemetry**, **Companion**, **MeshCore advanced**, **Wi-Fi** (with the **Global channel** switch), and **Display** with a theme picker. Press **Save** to apply. Saving a new theme restarts the device; turn **Web config** on again there to come back. The Wi-Fi password field stays empty; leave it empty to keep the saved password. |
 | **Live** | Updates every 2 seconds: stats, charts of channel utilization, SNR and RSSI, and **Recently heard**. |
 | **Chat** | Pick a channel or conversation, read it and send messages. Your messages show the same delivery marks and **↻N** repeats. |
 | **Nodes** | Your contacts and heard nodes on a map and in a list, with search and filters (Chat, Repeater, Room, Sensor, Other, Favourites, With location, Heard, not added). The map needs internet access in the browser. |
@@ -850,10 +850,12 @@ private key: keep the card safe.** Without it, the file holds no key.
 With more than one file it asks **Import which file?**, Camillia files first,
 newest first. It then asks **Replace settings from the card?**:
 
-- **Import** applies the settings. For a backup this row reads **Import (N
-  channels, M contacts)** and leaves your private key alone.
+- **Import (restarts)** applies the settings. For a backup this row reads
+  **Import (N channels, M contacts)** and leaves your private key alone.
 - **Import, with private key (restarts)** appears when the file holds a key.
-  It also replaces your identity, then restarts.
+  It also replaces your identity.
+
+The device always restarts after an import, so every setting takes effect.
 
 A backup adds its channels to empty slots and its contacts to your contact
 list. Channels with a key you already have, and contacts you already have, are

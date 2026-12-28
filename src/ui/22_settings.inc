@@ -1298,11 +1298,11 @@ static bool webHookThemeColors(WebThemeColors *out) {
     return true;
 }
 
-// The rebuild runs from loop() and repaints in the new palette; Settings is
-// put back if it was open.
+// The web page restarts the device once its answer has gone out. The palette is
+// taken now so that answer is drawn in the new colors.
 static void webHookThemeChanged() {
     applyUiThemePalette();
-    scheduleUiRebuild(s_cfgModal != nullptr);
+    openCfgActionMessageModal(TR("Changing theme - rebooting..."), TR("Theme"));
 }
 
 static int webHookChartSnapshot(int which, float *out, int cap) {
@@ -1963,15 +1963,8 @@ static void applyImport() {
     if (s.has & MC_CFG_VIBRATION) cfgSetHapticStyle(s_cfg, s.vibration);
 #endif
     if (s.has & MC_CFG_VOLUME) s_cfg.volumePct = cfgCoerceVolume(s.volume_pct);
-    bool themeChanged = false;
-    if ((s.has & MC_CFG_THEME) && uiThemeIdValid(s.ui_theme) && s.ui_theme != s_cfg.uiTheme) {
-        s_cfg.uiTheme = s.ui_theme;
-        themeChanged = true;
-    }
-    if ((s.has & MC_CFG_UI_MODE) && s.ui_mode <= UI_MODE_LIGHT && s.ui_mode != s_cfg.uiMode) {
-        s_cfg.uiMode = s.ui_mode;
-        themeChanged = true;
-    }
+    if ((s.has & MC_CFG_THEME) && uiThemeIdValid(s.ui_theme)) s_cfg.uiTheme = s.ui_theme;
+    if ((s.has & MC_CFG_UI_MODE) && s.ui_mode <= UI_MODE_LIGHT) s_cfg.uiMode = s.ui_mode;
     if (s.has & MC_CFG_CLOCK) s_cfg.clockFormat = cfgCoerceClockFormat(s.clock_format);
     if (s.has & MC_CFG_UNITS) s_cfg.displayUnits = s.display_units ? 1 : 0;
     if (s.has & MC_CFG_TEXT_SIZE) applyTextSize(s.text_size);
@@ -2018,21 +2011,17 @@ static void applyImport() {
         snprintf(msg + used + 1, sizeof msg - used - 1, TR("Added %d channel(s) and %d contact(s)."),
                  chAdded, ctAdded);
     }
-    if (themeChanged) {
-        const size_t used = strlen(msg);
-        snprintf(msg + used, sizeof msg - used, "\n%s", TR("Changing theme - rebooting..."));
-        openCfgActionMessageModal(msg, TR("Import settings"));
-        lv_refr_now(NULL);
-        persistConfigToPrefs();
-        flushPersistentState();
-        the_mesh.saveNow();
-        gcSaveNow();
-        delay(2500);
-        ESP.restart();
-        return;
-    }
-    refreshCfgRows();
+    // Always restarts: starting up is the one path that reads every setting.
+    const size_t used = strlen(msg);
+    snprintf(msg + used, sizeof msg - used, "\n%s", TR("Rebooting..."));
     openCfgActionMessageModal(msg, TR("Import settings"));
+    lv_refr_now(NULL);
+    persistConfigToPrefs();
+    flushPersistentState();
+    the_mesh.saveNow();
+    gcSaveNow();
+    delay(failed ? 5000 : 2500);   // longer when there is something to read
+    ESP.restart();
 }
 
 // What each row of the import confirm menu does.
@@ -2167,7 +2156,7 @@ static void importSettingsFrom(const SetImportFile &file) {
         }
     } else {
         s_setImportActs[count] = kImpApply;
-        labels[count++] = hasKey ? TR("Import, with private key (restarts)") : TR("Import");
+        labels[count++] = hasKey ? TR("Import, with private key (restarts)") : TR("Import (restarts)");
     }
     s_setImportActs[count] = kImpCancel;
     labels[count++] = TR("Cancel");
