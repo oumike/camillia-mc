@@ -83,6 +83,31 @@ int mcBase64Decode(const char* in, uint8_t* out, size_t out_cap) {
   return (int)n;
 }
 
+static int hexValue(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+  return -1;
+}
+
+int mcChannelKeyDecode(const char* in, uint8_t out[32]) {
+  memset(out, 0, 32);
+  if (!in) return -1;
+  const size_t len = strlen(in);
+  if (len == 32 || len == 64) {
+    size_t i = 0;
+    while (i < len && hexValue(in[i]) >= 0) i++;
+    if (i == len) {
+      for (i = 0; i < len; i += 2) out[i / 2] = (uint8_t)(hexValue(in[i]) << 4 | hexValue(in[i + 1]));
+      return (int)(len / 2);
+    }
+  }
+  const int n = mcBase64Decode(in, out, 32);
+  if (n == 16 || n == 32) return n;
+  memset(out, 0, 32);
+  return -1;
+}
+
 int mcBase64Encode(const uint8_t* in, size_t len, char* out, size_t out_cap) {
   static const char kAlpha[] =
       "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -138,7 +163,7 @@ bool mcChannelMatches(const char* cur_name, const uint8_t cur_secret[32], const 
   return strcmp(cur_name, expect) == 0 && memcmp(cur_secret, secret, sizeof secret) == 0;
 }
 
-const char* mcChannelResolve(McChanKind kind, const char* name, const char* key_base64,
+const char* mcChannelResolve(McChanKind kind, const char* name, const char* key_text,
                              const char* cur_name, const uint8_t* cur_secret, McChannelEdit& out) {
   memset(&out, 0, sizeof out);
   if (!name) name = "";
@@ -160,9 +185,9 @@ const char* mcChannelResolve(McChanKind kind, const char* name, const char* key_
   if (!out.name[0]) return "A private channel needs a name.";
   uint8_t key[32] = {};
   int len;
-  if (key_base64 && key_base64[0]) {
-    len = mcBase64Decode(key_base64, key, sizeof key);
-    if (len != 16 && len != 32) return "The key must be base64 of 16 or 32 bytes.";
+  if (key_text && key_text[0]) {
+    len = mcChannelKeyDecode(key_text, key);
+    if (len < 0) return "The key must be 16 or 32 bytes, as hex or base64.";
   } else {
     if (!cur_secret || mcChannelKind(cur_secret, cur_name) != McChanKind::Private) {
       return "A private channel needs a key.";

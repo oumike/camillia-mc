@@ -281,7 +281,8 @@ The three types:
   Anyone who joins the same hashtag name hears it. Picking Hashtag puts `#` in
   front of the name for you.
 - **Private:** a channel with its own secret key. Everyone on it needs the same
-  name and key. Type the key as base64 of 16 or 32 bytes. The T-Deck keyboard has
+  name and key. Type the key as hex (as the MeshCore app shows it) or base64, of
+  16 or 32 bytes. The T-Deck keyboard has
   no `=` key, so the key editor has an on-screen **=** button for base64
   padding.
 

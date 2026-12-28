@@ -492,7 +492,7 @@ static void appendConfigForm(String &out) {
            "<label>Type<select id=ch-type><option value=0>Public</option><option value=1>Hashtag</option>"
            "<option value=2>Private</option></select></label>"
            "<label>Name<input type=text id=ch-name maxlength=31 autocomplete=off></label>"
-           "<div id=ch-keyrow><label>Key (base64)<input type=text id=ch-key maxlength=44 autocomplete=off "
+           "<div id=ch-keyrow><label>Key (hex or base64)<input type=text id=ch-key maxlength=64 autocomplete=off "
            "autocapitalize=off spellcheck=false></label>"
            "<button type=button class=btn-2 id=ch-gen>Generate key</button></div>"
            "<p class=hint id=ch-hint></p>"

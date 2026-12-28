@@ -22,6 +22,11 @@ const char* mcSplitSender(const char* text, char* sender_out, size_t sender_cap)
 // bad character or when out_cap is too small.
 int mcBase64Decode(const char* in, uint8_t* out, size_t out_cap);
 
+// A channel key as people pass it on: hex (the MeshCore apps) or base64, of 16
+// or 32 bytes. Hex read as base64 is never one of those lengths, so neither can
+// be taken for the other. out is zeroed past the key. Returns 16, 32 or -1.
+int mcChannelKeyDecode(const char* in, uint8_t out[32]);
+
 // Standard base64 with padding. Returns the encoded length, or -1 when out_cap
 // cannot hold it and its terminator.
 int mcBase64Encode(const uint8_t* in, size_t len, char* out, size_t out_cap);
@@ -44,11 +49,11 @@ bool mcChannelMatches(const char* cur_name, const uint8_t cur_secret[32], const 
                       const char* psk_base64);
 
 // A channel edit, checked and turned into setChannel()'s arguments. cur_secret
-// is the slot's present key, or null for an empty slot: a Private edit with no
+// is the slot's present key, or null for an empty slot; key_text is hex or base64: a Private edit with no
 // key keeps it, if it is a private one. Returns null, or why it was refused.
 struct McChannelEdit {
   char name[32];
   char psk[48];   // base64; empty for a hashtag channel
 };
-const char* mcChannelResolve(McChanKind kind, const char* name, const char* key_base64,
+const char* mcChannelResolve(McChanKind kind, const char* name, const char* key_text,
                              const char* cur_name, const uint8_t* cur_secret, McChannelEdit& out);

@@ -120,6 +120,24 @@ static void test_channel_kind() {
   TEST_ASSERT_EQUAL(McChanKind::Private, mcChannelKind(priv, "Public"));
 }
 
+static void test_channel_key_decode() {
+  uint8_t k[32];
+  TEST_ASSERT_EQUAL(16, mcChannelKeyDecode("000102030405060708090A0B0C0D0E0f", k));
+  for (int i = 0; i < 32; i++) TEST_ASSERT_EQUAL_UINT8(i < 16 ? i : 0, k[i]);
+  TEST_ASSERT_EQUAL(32, mcChannelKeyDecode("000102030405060708090a0b0c0d0e0f"
+                                           "101112131415161718191a1b1c1d1e1f", k));
+  for (int i = 0; i < 32; i++) TEST_ASSERT_EQUAL_UINT8(i, k[i]);
+  TEST_ASSERT_EQUAL(16, mcChannelKeyDecode(MC_PUBLIC_PSK, k));
+  TEST_ASSERT_EQUAL(-1, mcChannelKeyDecode("000102030405060708090a0b0c0d0e", k));    // 15 bytes
+  TEST_ASSERT_EQUAL(-1, mcChannelKeyDecode("000102030405060708090a0b0c0d0e0g", k));  // not hex
+  TEST_ASSERT_EQUAL(-1, mcChannelKeyDecode("", k));
+  // The editor stores a hex key as base64.
+  McChannelEdit e;
+  TEST_ASSERT_NULL(mcChannelResolve(McChanKind::Private, "club", "000102030405060708090a0b0c0d0e0f",
+                                    nullptr, nullptr, e));
+  TEST_ASSERT_EQUAL_STRING("AAECAwQFBgcICQoLDA0ODw==", e.psk);
+}
+
 static void test_channel_matches() {
   uint8_t pub[32] = {};
   mcBase64Decode(MC_PUBLIC_PSK, pub, sizeof pub);
@@ -182,6 +200,7 @@ int main() {
   RUN_TEST(test_base64_encode);
   RUN_TEST(test_channel_key_len);
   RUN_TEST(test_channel_kind);
+  RUN_TEST(test_channel_key_decode);
   RUN_TEST(test_channel_matches);
   RUN_TEST(test_channel_resolve_public_and_hashtag);
   RUN_TEST(test_channel_resolve_private);
