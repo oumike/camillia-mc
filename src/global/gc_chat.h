@@ -24,8 +24,9 @@ struct ChatMsg : McMsg {
 
 // Loads the history; call once LittleFS and the mesh's settings are up.
 void gcBegin();
-// Runs the connection and the saving. True when Global's thread changed.
-bool gcService();
+// Runs the connection and the saving. True when Global's thread changed;
+// new_message when that was someone's message, not a name or a reaction.
+bool gcService(bool& new_message);
 void gcSaveNow();
 bool gcEnabled();
 bool gcConnected();

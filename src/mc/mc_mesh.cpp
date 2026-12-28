@@ -884,7 +884,8 @@ void McMesh::markRead(const McThreadKey& key) {
   store_.markRead(key);
 }
 
-void McMesh::addIncoming(const McThreadKey& key, const char* sender, uint32_t ts, uint8_t hops, const char* text) {
+void McMesh::addIncoming(const McThreadKey& key, const char* sender, uint32_t ts, uint8_t hops, const char* text,
+                         bool alert) {
   McMsg m{};
   m.ts = ts;
   m.outgoing = false;
@@ -895,7 +896,7 @@ void McMesh::addIncoming(const McThreadKey& key, const char* sender, uint32_t ts
   memcpy(m.text, text, len);
   m.text[len] = '\0';
   uint32_t seq = store_.add(key, m);
-  post(McEvt::MsgAdded, key, seq);
+  post(McEvt::MsgAdded, key, seq, alert ? 1 : 0);
 }
 
 static uint8_t hopsOf(const mesh::Packet* pkt) {
@@ -988,7 +989,7 @@ void McMesh::onMessageRecv(const ContactInfo& contact, mesh::Packet* pkt, uint32
 // CLI replies from a repeater or room server, into its thread (the admin
 // screen draws that thread as its console).
 void McMesh::onCommandDataRecv(const ContactInfo& contact, mesh::Packet* pkt, uint32_t sender_timestamp, const char* text) {
-  addIncoming(dmKey(contact.id.pub_key), contact.name, sender_timestamp, hopsOf(pkt), text);
+  addIncoming(dmKey(contact.id.pub_key), contact.name, sender_timestamp, hopsOf(pkt), text, /*alert=*/false);
   if (sink_) sink_->onContactMsg(contact, TXT_TYPE_CLI_DATA, pkt, sender_timestamp, nullptr, 0, text);
 }
 

@@ -678,6 +678,21 @@ Leave these alone unless your mesh asks you to change them.
 | **Channel panel** | Tanmatsu only. **Locked** keeps the channel list beside the chat; **Unlocked** opens it over the chat. | Locked |
 | **Chat style** | How messages look: **Classic**, **Bubbles**, **Outline** or **IRC**. Applies at once. | Classic |
 
+### Sound
+
+A new message plays the alert sound and buzzes the vibration motor, on boards
+that have them. The motor buzzes once for a channel, twice for a direct message
+or a room post. Reactions, repeater command replies and your own messages stay
+silent. The Mesh Deck needs a LoRa Pager for both.
+
+| Row | What it does | Default |
+| --- | --- | --- |
+| **Mute alerts** | Silences the alert sound. Vibration has its own setting. | Off |
+| **Alert sound** | **Default**, **Chirpy** or **Bass**. | Default |
+| **Volume** | How loud, in steps of 10%. Plays a sample. | |
+| **Vibration** | Mesh Deck with a LoRa Pager only. **Off**, **Pulse**, **Gentle**, **Long** or **Heartbeat**. | Pulse |
+| **Keyboard blink** | T-Deck only. Blinks the keyboard light while the screen is off and something is unread. Any key press stops it until the next message. | On |
+
 ### Firmware Update
 
 | Row | What it does | Default |

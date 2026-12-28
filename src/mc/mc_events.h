@@ -7,7 +7,7 @@
 #include "mc/mc_store.h"
 
 enum class McEvt : uint8_t {
-  MsgAdded,         // key, seq
+  MsgAdded,         // key, seq, arg 1 if it should alert: not ours, not a CLI reply
   AckChanged,       // key, seq 0, arg = the ACK code
   ContactChanged,   // key = the contact's DM key, arg 1 if new
   ContactRemoved,   // key = the evicted contact's DM key

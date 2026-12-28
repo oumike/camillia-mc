@@ -661,6 +661,10 @@ static void appendConfigForm(String &out) {
     }
     out += "</select></label>";
 #endif
+#if HAS_KB_BLINK
+    appendCheckbox(out, "kblink", "Blink the keyboard for unread messages while the screen is off",
+                   s_cfg.kbBlinkEnabled);
+#endif
     out += "</section>";
     }
 #endif
@@ -1139,6 +1143,12 @@ static void handleSave() {
 
 #if HAS_AUDIO_ALERTS
     if (boardAudioPresent()) {   // the form has these fields only then
+#if HAS_KB_BLINK
+        if (sServer.hasArg("kblink") != s_cfg.kbBlinkEnabled) {
+            s_cfg.kbBlinkEnabled = !s_cfg.kbBlinkEnabled;
+            uiDirty = true;
+        }
+#endif
 #if HAS_HAPTIC
         long vib = cfgHapticStyle(s_cfg);
         argInt("vib", vib);

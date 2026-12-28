@@ -54,7 +54,8 @@ bool gcEnabled() { return GLOBAL_CHANNEL_ENABLED && s_ready && the_mesh.globalEn
 
 bool gcConnected() { return gcClientConnected(); }
 
-bool gcService() {
+bool gcService(bool& new_message) {
+  new_message = false;
   if (!s_ready) return false;
   char name[kGcNameMax + 1];
   the_mesh.nodeName(name, sizeof name);
@@ -64,7 +65,7 @@ bool gcService() {
   static GcIncoming in;
   for (int i = 0; i < 8 && gcClientPoll(in); i++) {
     if (!gcEnabled()) continue;
-    s_store.receive(in, the_mesh.rtcNow());
+    if (s_store.receive(in, the_mesh.rtcNow())) new_message = true;
     changed = true;  // a name may retitle messages already shown
   }
 

@@ -1216,7 +1216,8 @@ static void setGlobalChannelOn(bool on) {
 static void serviceGlobalChannel() {
     static bool wasConnected = false;
     static bool begun = false;
-    bool changed = gcService();
+    bool newMessage = false;
+    bool changed = gcService(newMessage);
     if (!begun && gcEnabled()) {
         begun = true;
         changed = true;   // unread from before the restart
@@ -1229,6 +1230,7 @@ static void serviceGlobalChannel() {
     if (!changed || !globalTabShown()) return;
     mcNoteChannelActivity(CHAN_GLOBAL);
     if (s_activeChannel == CHAN_GLOBAL) chatInvalidateThread();
+    if (newMessage) triggerMessageAlert(/*isDm=*/false);
 }
 
 static void mcHandleChannelEvent(const McEvent &ev) {

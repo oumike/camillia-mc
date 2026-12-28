@@ -1367,11 +1367,6 @@ static void playAlertSound(uint8_t mode) {
 #endif
 }
 
-enum : uint8_t {
-    MSG_ALERT_VISUAL_CHANNEL = 0,
-    MSG_ALERT_VISUAL_DM = 1,
-};
-
 // ── Light-notification window ────────────────────────────────────────────────
 // The LED and the keyboard blink both repeat once a second for as long as
 // something is unread, which means overnight they repeat all night. This is the
@@ -1401,7 +1396,8 @@ static bool lightNotifyWindowOpen() {
            < (uint32_t)s_cfg.notifyLightTimeoutS * 1000UL;
 }
 
-static void triggerMessageAlert(uint8_t visualSource) {
+// A message arrived, on a channel or as a DM (a room post counts as one).
+static void triggerMessageAlert(bool isDm) {
     static uint32_t lastAlertMs = 0;
     uint32_t nowMs = millis();
     if (nowMs - lastAlertMs < 120) return;
@@ -1416,13 +1412,13 @@ static void triggerMessageAlert(uint8_t visualSource) {
     // device is exactly when a buzz matters. Started before the tone, whose
     // blocking I2S writes would otherwise delay it. Once for a channel message,
     // twice for a DM.
-    hapticPlay(cfgHapticStyle(s_cfg), visualSource == MSG_ALERT_VISUAL_DM ? 2 : 1);
+    hapticPlay(cfgHapticStyle(s_cfg), isDm ? 2 : 1);
 #endif
 
     // Ahead of the sound, for the same reason as the Mesh Deck LED: a device
     // with the alert tone off is exactly when a visual cue matters. Called for every message; it decides
     // for itself whether the current board permits a pulse while awake.
-    kbBlinkNotify(visualSource == MSG_ALERT_VISUAL_DM);
+    kbBlinkNotify(isDm);
 
     if (!cfgAlertMuted(s_cfg.msgAlertSound)) playAlertSound(cfgAlertStyle(s_cfg.msgAlertSound));
 }
