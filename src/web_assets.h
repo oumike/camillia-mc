@@ -24,6 +24,7 @@ static const char kAppCss[] = R"CSS(
 --brand:"Martian Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
 --rail:200px;--hd:52px;--tabbar:58px}
 *,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;font:15px/1.5 var(--sans);background:var(--bg);color:var(--text)}
 a{color:var(--accent)}
@@ -631,6 +632,61 @@ all('#tab-map .node-filters input,#nf-q').forEach(function(i){i.addEventListener
 byId('node-refresh').addEventListener('click',nodesLoad);
 }
 
+/* Channels: saved one at a time through /api/channels, apart from the form. */
+var chan={list:[],max:0,at:-1,cur:null},CKIND=['Public','Hashtag','Private'];
+function chanSay(t,bad){var s=byId('ch-status');s.textContent=t||'';s.style.color=bad?'var(--bad)':'';}
+function chanLoad(){
+return api('/api/channels').then(function(j){
+chan.list=j.c;chan.max=j.max;var box=byId('ch-list');box.textContent='';
+if(!j.c.length)box.appendChild(el('div','empty','No channels.'));
+j.c.forEach(function(c){var r=el('div','list-row'),l=el('span');l.appendChild(el('div','',c.n));
+l.appendChild(el('div','sub',CKIND[c.t]+(c.t===2?' · AES-'+c.b:'')));r.appendChild(l);
+var b=el('button','btn-2','Edit');b.type='button';b.setAttribute('aria-label','Edit '+c.n);
+b.addEventListener('click',function(){chanEdit(c);});r.appendChild(b);box.appendChild(r);});
+byId('ch-add').disabled=j.c.length>=j.max;
+}).catch(function(e){chanSay('The channels could not be read: '+e.message,true);});
+}
+function chanKind(){
+var t=+byId('ch-type').value,keep=chan.cur&&chan.cur.t===2;
+byId('ch-keyrow').hidden=t!==2;byId('ch-key').placeholder=keep?'Leave empty to keep the saved key':'16 or 32 bytes';
+byId('ch-hint').textContent=t===0?'The standard MeshCore channel, with the key every device knows.':
+t===1?'The key comes from the name: anyone using the same #name hears it.':
+'Everyone on it needs the same key. '+(keep?'The saved key is not shown here; it is on the device, in the channel editor.':'Copy a generated key before saving: it is not shown here again.');
+}
+function chanEdit(c){
+chan.cur=c;chan.at=c?c.i:-1;chanSay('');
+byId('ch-title').textContent=c?'Edit '+c.n:'New channel';
+byId('ch-type').value=String(c?c.t:1);byId('ch-name').value=c?c.n:'';byId('ch-key').value='';
+byId('ch-del').hidden=!c||chan.list.length<2;chanKind();
+byId('ch-edit').hidden=false;byId('ch-name').focus();
+}
+function chanClose(){byId('ch-edit').hidden=true;byId('ch-key').value='';chan.cur=null;}
+function chanSend(p,done){
+var bs=all('#ch-edit button');bs.forEach(function(b){b.disabled=true;});chanSay('Saving…');p.i=chan.at;
+api('/api/channels',p).then(function(){chanClose();return chanLoad().then(function(){chanSay(done);});})
+.catch(function(e){chanSay(e.message==='403'?'The page has expired; reload it.':e.message,true);})
+.then(function(){bs.forEach(function(b){b.disabled=false;});});
+}
+function chanSave(){chanSend({t:byId('ch-type').value,n:byId('ch-name').value,k:byId('ch-type').value==='2'?byId('ch-key').value:''},'Channel saved.');}
+function chanInit(){
+if(!byId('ch-list'))return;
+byId('ch-add').addEventListener('click',function(){chanEdit(null);});
+byId('ch-cancel').addEventListener('click',function(){chanClose();chanSay('');});
+byId('ch-type').addEventListener('change',function(){
+/* A # name on another kind of channel would read as a hashtag. */
+var n=byId('ch-name');if(this.value!=='1')n.value=n.value.replace(/^#+/,'');chanKind();});
+byId('ch-gen').addEventListener('click',function(){
+var k=new Uint8Array(16),s='';crypto.getRandomValues(k);k.forEach(function(x){s+=String.fromCharCode(x);});
+byId('ch-key').value=btoa(s);byId('ch-key').select();});
+byId('ch-save').addEventListener('click',chanSave);
+byId('ch-del').addEventListener('click',function(){
+if(confirm('Delete '+chan.cur.n+' and its messages?'))chanSend({del:1},'Channel deleted.');});
+/* Enter here saves the channel, not the whole settings form. */
+['ch-name','ch-key'].forEach(function(id){byId(id).addEventListener('keydown',function(e){
+if(e.key==='Enter'){e.preventDefault();if(!byId('ch-save').disabled)chanSave();}});});
+chanLoad();
+}
+
 /* Utilities */
 var disc={timer:null,until:0};
 function discPoll(){
@@ -657,7 +713,7 @@ api('/api/reboot',{go:1}).then(function(){byId('reboot-status').textContent='Res
 
 D.addEventListener('DOMContentLoaded',function(){
 var c=byId('scrim');if(c)c.addEventListener('click',W.appCloseSheets);
-buildSectionNav();buildThemes();chatInit();nodesInit();pickInit();utilsInit();
+buildSectionNav();buildThemes();chatInit();nodesInit();pickInit();chanInit();utilsInit();
 trackForm(byId('cfg-form'));
 restoreLocation();spy();
 });

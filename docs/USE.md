@@ -785,12 +785,19 @@ the battery level and the GPS state.
 
 | Page | What it has |
 | --- | --- |
-| **Config** | The same settings as on the device, in sections: **Radio & identity**, **Location** (including manual latitude and longitude, typed or chosen with **Pick on map**), **Contacts**, **Telemetry**, **Companion**, **MeshCore advanced**, **Wi-Fi** (with the **Global channel** switch), and **Display** with a theme picker. Press **Save** to apply. The Wi-Fi password field stays empty; leave it empty to keep the saved password. |
+| **Config** | The same settings as on the device, in sections: **Radio & identity**, **Channels** (see below), **Location** (including manual latitude and longitude, typed or chosen with **Pick on map**), **Contacts**, **Telemetry**, **Companion**, **MeshCore advanced**, **Wi-Fi** (with the **Global channel** switch), and **Display** with a theme picker. Press **Save** to apply. The Wi-Fi password field stays empty; leave it empty to keep the saved password. |
 | **Live** | Updates every 2 seconds: stats, charts of channel utilization, SNR and RSSI, and **Recently heard**. |
 | **Chat** | Pick a channel or conversation, read it and send messages. Your messages show the same delivery marks and **↻N** repeats. |
 | **Nodes** | Your contacts and heard nodes on a map and in a list, with search and filters (Chat, Repeater, Room, Sensor, Other, Favourites, With location, Heard, not added). The map needs internet access in the browser. |
 | **Utilities** | **Zero-hop advert** and **Flood advert**; **Discover** (listens for 12 seconds); **Take screenshot** (saves the device screen as a PNG); **Restart** (saves settings first). |
 | **About** | The firmware version, who made it, and links to the website and GitHub, with the same QR codes as the device. They work offline, on the device's hotspot. |
+
+In **Config → Channels** you can add, edit and delete channels, as in the
+[channel editor](#adding-and-editing-channels) on the device. Each channel has
+its own **Save channel** button, apart from the page's **Save**. The page never
+shows a saved channel key: leave the key empty to keep it, or look it up on the
+device. Copy a key made with **Generate key** before saving. The page is not
+encrypted, so set private keys only on a Wi-Fi network you trust.
 
 The web config never shows or exports your private key.
 

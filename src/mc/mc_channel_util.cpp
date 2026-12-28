@@ -122,3 +122,54 @@ McChanKind mcChannelKind(const uint8_t secret[32], const char* name) {
   }
   return McChanKind::Private;
 }
+
+bool mcChannelMatches(const char* cur_name, const uint8_t cur_secret[32], const char* name,
+                      const char* psk_base64) {
+  if (!cur_name || !cur_name[0] || !name) return false;
+  uint8_t secret[32] = {};
+  char expect[32];
+  snprintf(expect, sizeof expect, "%s", name);
+  if (psk_base64 && psk_base64[0]) {
+    const int n = mcBase64Decode(psk_base64, secret, sizeof secret);
+    if (n != 16 && n != 32) return false;
+  } else if (!mcHashtagSecret(name, secret, expect, sizeof expect)) {
+    return false;
+  }
+  return strcmp(cur_name, expect) == 0 && memcmp(cur_secret, secret, sizeof secret) == 0;
+}
+
+const char* mcChannelResolve(McChanKind kind, const char* name, const char* key_base64,
+                             const char* cur_name, const uint8_t* cur_secret, McChannelEdit& out) {
+  memset(&out, 0, sizeof out);
+  if (!name) name = "";
+  for (const char* p = name; *p; p++) {
+    if ((unsigned char)*p < 0x20 || *p == 0x7F) return "The name has characters it cannot use.";
+  }
+  const bool addHash = kind == McChanKind::Hashtag && name[0] != '#';
+  if (strlen(name) + (addHash ? 1 : 0) >= sizeof out.name) return "The name is too long.";
+  snprintf(out.name, sizeof out.name, "%s%s", addHash ? "#" : "", name);
+
+  if (kind == McChanKind::Public) {
+    if (!out.name[0]) strcpy(out.name, "Public");
+    strcpy(out.psk, MC_PUBLIC_PSK);
+    return nullptr;
+  }
+  if (kind == McChanKind::Hashtag) {
+    return out.name[1] ? nullptr : "A hashtag channel needs a name.";
+  }
+  if (!out.name[0]) return "A private channel needs a name.";
+  uint8_t key[32] = {};
+  int len;
+  if (key_base64 && key_base64[0]) {
+    len = mcBase64Decode(key_base64, key, sizeof key);
+    if (len != 16 && len != 32) return "The key must be base64 of 16 or 32 bytes.";
+  } else {
+    if (!cur_secret || mcChannelKind(cur_secret, cur_name) != McChanKind::Private) {
+      return "A private channel needs a key.";
+    }
+    len = mcChannelKeyLen(cur_secret);
+    memcpy(key, cur_secret, (size_t)len);
+  }
+  mcBase64Encode(key, (size_t)len, out.psk, sizeof out.psk);
+  return nullptr;
+}

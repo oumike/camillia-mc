@@ -24,6 +24,7 @@
 #include "hal/mesh_deck_pager.h"
 #include "global/gc_chat.h"
 #include "gps.h"
+#include "mc/mc_channel_util.h"
 #include "mc/mc_companion.h"
 #include "mc/mc_mesh.h"
 #include "mc/mc_opts.h"
@@ -481,6 +482,24 @@ static void appendConfigForm(String &out) {
     }
 #endif
     out += "</section>";
+
+    // Channels: listed and saved by the script (/api/channels), one at a time and
+    // apart from this form, so none of these controls has a name.
+    sectionOpen(out, "channels", "Channels",
+                "Each channel saves on its own. Changing or deleting one clears its messages on this device.");
+    out += "<div class=list id=ch-list></div><button type=button class=btn-2 id=ch-add>Add channel</button>"
+           "<div class=map-wrap id=ch-edit hidden><h3 id=ch-title></h3>"
+           "<label>Type<select id=ch-type><option value=0>Public</option><option value=1>Hashtag</option>"
+           "<option value=2>Private</option></select></label>"
+           "<label>Name<input type=text id=ch-name maxlength=31 autocomplete=off></label>"
+           "<div id=ch-keyrow><label>Key (base64)<input type=text id=ch-key maxlength=44 autocomplete=off "
+           "autocapitalize=off spellcheck=false></label>"
+           "<button type=button class=btn-2 id=ch-gen>Generate key</button></div>"
+           "<p class=hint id=ch-hint></p>"
+           "<button type=button id=ch-save>Save channel</button> "
+           "<button type=button class=btn-2 id=ch-cancel>Cancel</button> "
+           "<button type=button class=btn-danger id=ch-del>Delete</button></div>"
+           "<p class=note id=ch-status role=status></p></section>";
 
     // Location
     sectionOpen(out, "location", "Location", nullptr);
@@ -1586,6 +1605,92 @@ static void handleApiNodes() {
     js.end();
 }
 
+// The channel slots in use. Keys stay on the device: a private channel says only
+// how long its key is.
+static void handleApiChannels() {
+    if (!apiAllowed(false)) return;
+    JsonStream js;
+    String &j = js.out();
+    char b[56];
+    snprintf(b, sizeof b, "{\"max\":%d,\"c\":[", (int)MESH_CHANNELS);
+    j += b;
+    bool first = true;
+    for (int i = 0; i < MESH_CHANNELS; i++) {
+        ChannelDetails ch;
+        if (!the_mesh.channelAt(i, ch) || !ch.name[0]) continue;
+        snprintf(b, sizeof b, "%s{\"i\":%d,\"t\":%d,\"b\":%d,\"n\":", first ? "" : ",", i,
+                 (int)mcChannelKind(ch.channel.secret, ch.name),
+                 mcChannelKeyLen(ch.channel.secret) * 8);
+        j += b;
+        appendJsonStr(j, ch.name);
+        j += '}';
+        first = false;
+        js.maybeFlush();
+    }
+    j += "]}";
+    js.end();
+}
+
+// Saves (t, n, k) or deletes (del) one slot; i is -1 to add one.
+static void handleApiChannelSet() {
+    if (!apiAllowed(true)) return;
+    long slot = -1, kind = -1;
+    if (!argInt("i", slot) || slot < -1 || slot >= MESH_CHANNELS) {
+        sServer.send(400, "text/plain", "No such channel.");
+        return;
+    }
+    int used = 0, empty = -1;
+    ChannelDetails ch;
+    for (int i = 0; i < MESH_CHANNELS; i++) {
+        if (the_mesh.channelAt(i, ch)) used++;
+        else if (empty < 0) empty = i;
+    }
+    const bool adding = slot < 0;
+    const bool have = !adding && the_mesh.channelAt((int)slot, ch) && ch.name[0];
+    if (!adding && !have) {
+        sServer.send(409, "text/plain", "That channel is no longer there.");
+        return;
+    }
+    if (sServer.arg("del") == "1") {
+        if (adding || used <= 1) {   // the chat needs somewhere to land
+            sServer.send(400, "text/plain", "The last channel cannot be deleted.");
+            return;
+        }
+        if (!the_mesh.setChannel((int)slot, "", "")) {
+            sServer.send(500, "text/plain", "The channel could not be deleted.");
+            return;
+        }
+        sendJson("{\"ok\":1}");
+        return;
+    }
+    if (adding && empty < 0) {
+        sServer.send(400, "text/plain", "Every channel slot is in use.");
+        return;
+    }
+    if (!argInt("t", kind) || kind < 0 || kind > (long)McChanKind::Private) {
+        sServer.send(400, "text/plain", "Unknown channel type.");
+        return;
+    }
+    String name = sServer.arg("n"), key = sServer.arg("k");
+    name.trim();
+    key.trim();
+    McChannelEdit edit;
+    const char *err = mcChannelResolve((McChanKind)kind, name.c_str(), key.c_str(),
+                                       have ? ch.name : nullptr,
+                                       have ? ch.channel.secret : nullptr, edit);
+    if (err) {
+        sServer.send(400, "text/plain", err);
+        return;
+    }
+    if (adding) slot = empty;
+    if (!(have && mcChannelMatches(ch.name, ch.channel.secret, edit.name, edit.psk))
+        && !the_mesh.setChannel((int)slot, edit.name, edit.psk)) {
+        sServer.send(500, "text/plain", "The channel could not be saved.");
+        return;
+    }
+    sendJson("{\"ok\":1}");
+}
+
 static void handleApiAdvert() {
     if (!apiAllowed(true)) return;
     const bool flood = sServer.arg("f") == "1";
@@ -1715,6 +1820,8 @@ bool webCfgStart(bool apMode) {
     sServer.on("/api/msgs", HTTP_GET, handleApiMsgs);
     sServer.on("/api/send", HTTP_POST, handleApiSend);
     sServer.on("/api/nodes", HTTP_GET, handleApiNodes);
+    sServer.on("/api/channels", HTTP_GET, handleApiChannels);
+    sServer.on("/api/channels", HTTP_POST, handleApiChannelSet);
     sServer.on("/api/advert", HTTP_POST, handleApiAdvert);
     sServer.on("/api/discover", HTTP_GET, handleApiDiscover);
     sServer.on("/api/discover", HTTP_POST, handleApiDiscoverStart);

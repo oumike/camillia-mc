@@ -36,3 +36,19 @@ int mcChannelKeyLen(const uint8_t secret[32]);
 // hashtag channel whose key is derived from its "#name", or a private key.
 enum class McChanKind : uint8_t { Public, Hashtag, Private };
 McChanKind mcChannelKind(const uint8_t secret[32], const char* name);
+
+// True when a slot holding cur_name and cur_secret already is the channel that
+// McMesh::setChannel(name, psk_base64) would store. setChannel() forgets the
+// slot's messages, so an unchanged save must not reach it.
+bool mcChannelMatches(const char* cur_name, const uint8_t cur_secret[32], const char* name,
+                      const char* psk_base64);
+
+// A channel edit, checked and turned into setChannel()'s arguments. cur_secret
+// is the slot's present key, or null for an empty slot: a Private edit with no
+// key keeps it, if it is a private one. Returns null, or why it was refused.
+struct McChannelEdit {
+  char name[32];
+  char psk[48];   // base64; empty for a hashtag channel
+};
+const char* mcChannelResolve(McChanKind kind, const char* name, const char* key_base64,
+                             const char* cur_name, const uint8_t* cur_secret, McChannelEdit& out);

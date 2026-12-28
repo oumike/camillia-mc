@@ -804,22 +804,11 @@ static bool chanEditResolve(char *name, size_t nameCap, char *b64, size_t b64Cap
     }
 }
 
-// Whether `slot` already holds exactly this channel. setChannel() forgets the
-// slot's history, so an unchanged Save must not reach it.
+// Whether `slot` already holds exactly this channel.
 static bool chanSlotMatches(int slot, const char *name, const char *b64) {
     ChannelDetails cur;
-    if (!the_mesh.channelAt(slot, cur) || !cur.name[0]) return false;
-    uint8_t secret[32] = {};
-    char expectName[32];
-    snprintf(expectName, sizeof(expectName), "%s", name);
-    if (b64[0]) {
-        const int n = mcBase64Decode(b64, secret, sizeof(secret));
-        if (n != 16 && n != 32) return false;
-    } else if (!mcHashtagSecret(name, secret, expectName, sizeof(expectName))) {
-        return false;
-    }
-    return strcmp(cur.name, expectName) == 0
-           && memcmp(cur.channel.secret, secret, sizeof(secret)) == 0;
+    return the_mesh.channelAt(slot, cur)
+           && mcChannelMatches(cur.name, cur.channel.secret, name, b64);
 }
 
 static void chanEditSave() {
