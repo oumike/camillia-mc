@@ -3318,7 +3318,7 @@ static void serviceSettings(uint32_t now) {
 // ── Help ─────────────────────────────────────────────────────────────────────
 // About borrows Help's screen (and so its key routing); these are its extras.
 static bool s_legendIsAbout = false;
-static uint16_t *s_aboutQrBuf[2] = {};
+static uint16_t *s_aboutQrBuf[3] = {};
 
 static void closeLegendModal() {
     lvObjDeleteSafe(s_legendModal);
@@ -3535,6 +3535,10 @@ static void openAboutModal() {
     lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
     aboutAddQr(row, 0, kAboutQrSite, scale, colW, bodyColor);
     aboutAddQr(row, 1, kAboutQrGithub, scale, colW, bodyColor);
+
+    legendAddText(TR(kAboutThanksTitle), &lv_font_montserrat_14, headColor);
+    legendAddText(TR(kAboutThanks), &lv_font_montserrat_12, bodyColor);
+    aboutAddQr(s_legendScroll, 2, kAboutQrWadamesh, scale, bodyW, bodyColor);
 #if UI_TOUCH_NAV_BAR
     appendHeltecBottomNav(s_legendModal, HELTEC_NAV_LEGEND);
 #endif

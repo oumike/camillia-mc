@@ -738,16 +738,19 @@ static void drawBootSplash() {
     const int cardW = screenW - cardMargin * 2;
 #endif
 
+#if !UI_CARDPUTER_COMPACT
     const float flowerScale = 1.15f;
+#endif
 
     // `alpha` fades the whole mark into the splash background: 255 is the
     // mark as designed, lower is fainter. Each colour is mixed with the
     // gradient at the height it is drawn at, since the shapes are opaque.
     auto drawCamelliaMark = [&](int cx, int cy, float scale, uint8_t alpha = 255) {
-        const uint16_t PETAL_OUTER  = 0xF9CF;
-        const uint16_t PETAL_MID    = 0xFADF;
-        const uint16_t PETAL_INNER  = 0xFF7D;
-        const uint16_t PETAL_EDGE   = 0xD8A7;
+        // Light blue, where camillia-mt's is pink, to tell the two apart.
+        const uint16_t PETAL_OUTER  = 0x5DBE;
+        const uint16_t PETAL_MID    = 0xA6DF;
+        const uint16_t PETAL_INNER  = 0xEFDF;
+        const uint16_t PETAL_EDGE   = 0x23B6;
         const uint16_t CENTER       = 0xFD20;
         const uint16_t CENTER_DOT   = 0xFEA0;
         const uint16_t STEM         = 0x64EC;
@@ -885,6 +888,26 @@ static void drawBootSplash() {
 
     const char *version = APP_VERSION;
 
+#if UI_CARDPUTER_COMPACT
+    // The CardputerZero's short panel, as camillia-mt's Cardputer splash: the
+    // flower in the middle and the version centred under it. No room is kept
+    // for a boot-progress line, so none is registered.
+    const int flowerCx = cardX + (cardW / 2);
+    const int flowerCy = cardY + (cardH / 2) - 10;
+    const float compactFlowerScale = 0.90f;
+    const int flowerBottom = flowerCy + (int)lroundf(36.0f * compactFlowerScale);
+    drawCamelliaMark(flowerCx, flowerCy, compactFlowerScale);
+
+    char verLine[72];
+    snprintf(verLine, sizeof(verLine), "Version: %s", version);
+    splashDev().setFont(&fonts::DejaVu12);
+    splashDev().setTextSize(1.0f);
+    splashDev().setTextColor(dimCol, cardBg);
+    // Between the flower and the bottom of the display.
+    const int versionTopY = (flowerBottom + screenH) / 2 - splashDev().fontHeight() / 2;
+    const int verW = splashDev().textWidth(verLine);
+    splashDev().drawString(verLine, cardX + max(0, (cardW - verW) / 2), versionTopY);
+#else
     // The mesh is not up yet, so the name comes straight from its preferences.
     char nodeLine[72];
     McPrefs mp = {};
@@ -954,6 +977,7 @@ static void drawBootSplash() {
     s_splashStatusFg = dimCol;
     s_splashStatusBg = cardBg;
     s_splashStatusOn = true;
+#endif
 
 
     // Held, then left on screen. Everything between here and buildUi() — WiFi

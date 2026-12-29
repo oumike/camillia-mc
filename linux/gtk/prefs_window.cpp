@@ -283,7 +283,12 @@ private:
             showApplyIcon();
             break;
         case Kind::Info:
-            m_value.set_text(ui::validUtf8(m_s.value));
+            if (m_s.value.rfind("https://", 0) == 0) {
+                const Glib::ustring url = Glib::Markup::escape_text(ui::validUtf8(m_s.value));
+                m_value.set_markup("<a href=\"" + url + "\">" + url + "</a>");
+            } else {
+                m_value.set_text(ui::validUtf8(m_s.value));
+            }
             break;
         case Kind::Action:
             m_value.set_text(ui::validUtf8(m_s.value));

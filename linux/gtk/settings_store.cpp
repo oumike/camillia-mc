@@ -16,6 +16,7 @@
 #include <functional>
 #include <memory>
 
+#include "about_qr.h"
 #include "app/czero_app.h"
 #include "config_store.h"
 #include "core_thread.h"
@@ -156,7 +157,10 @@ public:
         r.set = [set = std::move(set)](const SettingChange &c) { return set(c.text); };
         return r;
     }
-    void info(const char *title, std::string value) { add(Kind::Info, title, "").s.value = std::move(value); }
+    // An https:// value shows as a link.
+    void info(const char *title, std::string value, const char *subtitle = "") {
+        add(Kind::Info, title, subtitle).s.value = std::move(value);
+    }
     Row &action(const char *title, const char *subtitle, const char *button,
                 std::function<std::string(const SettingChange &)> set) {
         Row &r = add(Kind::Action, title, subtitle);
@@ -433,8 +437,9 @@ void build() {
         reset.s.warning = "This cannot be undone. Export the settings with the private key first to keep this node's identity.";
     }
     t.group = "About";
-    t.info("Camillia for MeshCore", APP_VERSION);
-
+    t.info(kAboutName, APP_VERSION);
+    t.info("Website", kAboutUrlSite);
+    t.info(kAboutThanksTitle, kAboutUrlWadamesh, kAboutThanks);
 }
 
 std::vector<ChannelSetting> channelSettings() {

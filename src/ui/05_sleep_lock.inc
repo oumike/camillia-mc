@@ -749,7 +749,7 @@ static void updateTdeckProSleepClock() {
 // showing anything.
 
 #if !defined(HAS_EINK)
-// A small camellia: five pink petals round a gold centre, d units across, its
+// A small camellia: five light blue petals round a gold centre, d units across, its
 // top-left corner at (x, y) from the parent's top-middle.
 static void glanceAddCamellia(lv_obj_t *parent, int d, int x, int y) {
     lv_obj_t *f = lv_obj_create(parent);
@@ -777,7 +777,7 @@ static void glanceAddCamellia(lv_obj_t *parent, int d, int x, int y) {
     const int petal = (d * 52) / 100;
     const int reach = c - petal / 2;
     for (const auto &v : kDir) {
-        dot(petal, c + (v[0] * reach) / 1000, c + (v[1] * reach) / 1000, 0xE0457B);
+        dot(petal, c + (v[0] * reach) / 1000, c + (v[1] * reach) / 1000, 0x58B6F5);
     }
     dot((d * 34) / 100, c, c, 0xF6C343);
 }

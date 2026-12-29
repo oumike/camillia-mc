@@ -788,8 +788,8 @@ static const char kOtherTabs[] =
     "<button type=button class=btn-danger id=reboot-go>Restart</button><p class=note id=reboot-status></p></div>"
     "</div>";
 
-// The About page: who made this and where to find more, with the same two QR
-// codes the device shows, as inline SVG so they work on the device's own
+// The About page: who made this and where to find more, with the same QR codes
+// the device shows, as inline SVG so they work on the device's own
 // hotspot with no internet.
 static void appendAboutQr(String &out, const AboutQrCode &q) {
     out += "<figure style='margin:0;text-align:center'><a href='";
@@ -821,6 +821,12 @@ static void appendAboutTab(String &out) {
     out += "</p></div><div style='display:flex;flex-wrap:wrap;gap:24px;justify-content:center'>";
     appendAboutQr(out, kAboutQrSite);
     appendAboutQr(out, kAboutQrGithub);
+    out += "</div><div class=tool-card style='margin-top:24px'><h3>";
+    out += kAboutThanksTitle;
+    out += "</h3><p>";
+    out += kAboutThanks;
+    out += "</p>";
+    appendAboutQr(out, kAboutQrWadamesh);
     out += "</div></div>";
 }
 

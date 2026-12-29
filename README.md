@@ -10,6 +10,15 @@ phone app.
 It is a separate firmware from Camillia for Meshtastic. Switching between the
 two means reflashing.
 
+## A big thank you to wadamesh
+
+**Thank you to the [wadamesh](https://github.com/ALLFATHER-BV/wadamesh)
+project**, the touchscreen firmware for MeshCore, and to everyone who works on
+it. wadamesh showed the way: much of Camillia's MeshCore and radio support, and
+the radio wiring for many of the boards below, builds on its open source work.
+If you like Camillia for MeshCore, go and see
+[wadamesh](https://github.com/ALLFATHER-BV/wadamesh) too.
+
 ## Boards
 
 - LilyGo T-Deck / T-Deck Plus
