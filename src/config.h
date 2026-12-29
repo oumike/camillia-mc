@@ -1320,7 +1320,7 @@ extern int VISIBLE_LINES;   // visible rows at LINE_H spacing
 // later ACK would land against a record already written off.
 #define ACK_TIMEOUT_MS  60000   // give up waiting for ACK after 60s
 
-// ── Camillia for Meshcore: features not yet ported ──────────────────────────
+// ── Camillia for MeshCore: features not yet ported ──────────────────────────
 // The Meshtastic-only features are gone for good; the optional extras come
 // back in later plans. The UI fragments were stripped with these at 0, so
 // they must stay 0 until the code that implements them returns.

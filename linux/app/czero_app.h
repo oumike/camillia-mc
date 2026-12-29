@@ -11,7 +11,7 @@ void czeroSetArgv(int argc, char **argv);
 // Re-exec this binary: ESP.restart() on a device with no reset line.
 [[noreturn]] void czeroRestart();
 // Take the one-instance lock in the data directory, held until the process
-// ends. False if another Camillia for Meshcore holds it.
+// ends. False if another Camillia for MeshCore holds it.
 bool czeroLockInstance();
 // The desktop menu entry, which starts camillia-mc-desktop, in a Radio submenu. The
 // store allows no files in /usr/share/applications, so the package keeps it,

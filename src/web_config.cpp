@@ -29,6 +29,7 @@
 #include "mc/mc_mesh.h"
 #include "mc/mc_opts.h"
 #include "mc/mc_radio.h"
+#include "tz_options.h"
 #include "ui_theme_presets.h"
 #include "web_assets.h"
 #include "web_theme.h"
@@ -649,6 +650,13 @@ static void appendConfigForm(String &out) {
         cfgScreenTimeoutLabel(kCfgScreenTimeouts[i], buf, sizeof buf);
         appendOption(out, val, buf, kCfgScreenTimeouts[i] == s_cfg.screenOnSecs);
     }
+    out += "</select></label><label>Time zone<select name=tz>";
+    {
+        const int cur = tzOptionIndex(s_cfg.tzDef);
+        if (cur < 0) appendOption(out, "", "Custom (keep)", true);   // from an imported file
+        for (int i = 0; i < kTzOptionCount; i++)
+            appendOption(out, kTzOptions[i].posix, kTzOptions[i].label, i == cur);
+    }
     out += "</select></label>";
 #endif
     out += "<label>Text size<select name=tsize>";
@@ -1208,6 +1216,18 @@ static void handleSave() {
         uiDirty = true;
         if (sHooks.displayChanged) sHooks.displayChanged();
     }
+
+#if !HAS_SYSTEM_SETTINGS   // not on the page
+    // Only a zone from the list: anything else keeps the current one.
+    const String &tz = sServer.arg("tz");
+    const int tzIdx = tz.isEmpty() ? -1 : tzOptionIndex(tz.c_str());
+    if (tzIdx >= 0 && strcmp(s_cfg.tzDef, kTzOptions[tzIdx].posix) != 0) {
+        snprintf(s_cfg.tzDef, sizeof s_cfg.tzDef, "%s", kTzOptions[tzIdx].posix);
+        setenv("TZ", s_cfg.tzDef, 1);
+        tzset();
+        uiDirty = true;
+    }
+#endif
 
 #if HAS_AUDIO_ALERTS
     if (boardAudioPresent()) {   // the form has these fields only then

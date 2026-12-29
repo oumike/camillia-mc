@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Entry point for camillia-mc-gtk, Camillia for Meshcore as a GTK desktop app
+// Entry point for camillia-mc-gtk, Camillia for MeshCore as a GTK desktop app
 // on the CardputerZero: the mesh core on a thread of its own
 // (core_host.h) behind a GTK window. From camillia-mt's linux/gtk. It keeps its state where the LVGL apps
 // keep theirs and takes their one-instance lock, so it runs instead of them,
@@ -58,7 +58,7 @@ int main(int argc, char **argv) {
     czeroMkdirs(czeroDataDir());
     signal(SIGPIPE, SIG_IGN);
 
-    printf("[gtk] Camillia for Meshcore (GTK) for CardputerZero, data in %s\n", czeroDataDir().c_str());
+    printf("[gtk] Camillia for MeshCore (GTK) for CardputerZero, data in %s\n", czeroDataDir().c_str());
     const bool haveLock = czeroLockInstance();
     if (haveLock) czeroInstallMenuEntry();
 
@@ -68,7 +68,7 @@ int main(int argc, char **argv) {
     Glib::set_prgname("camillia-mc");
     // NON_UNIQUE: the lock above is what keeps Camillia to one instance, the
     // LVGL apps included, and it needs no D-Bus session bus.
-    Glib::set_application_name("Camillia for Meshcore");   // what notifications come from
+    Glib::set_application_name("Camillia for MeshCore");   // what notifications come from
     auto app = Gtk::Application::create("io.github.oumike.camillia_mc", Gio::APPLICATION_NON_UNIQUE);
     s_app = app.get();
     for (int sig : {SIGINT, SIGTERM, SIGHUP}) g_unix_signal_add(sig, onUnixSignal, GINT_TO_POINTER(sig));
@@ -107,9 +107,9 @@ int main(int argc, char **argv) {
         if (busy) return;
         if (!haveLock) {
             printf("[gtk] already running\n");
-            busy = std::make_unique<Gtk::MessageDialog>("Camillia for Meshcore is already running", false,
+            busy = std::make_unique<Gtk::MessageDialog>("Camillia for MeshCore is already running", false,
                                                         Gtk::MESSAGE_INFO, Gtk::BUTTONS_OK);
-            busy->set_title("Camillia for Meshcore");
+            busy->set_title("Camillia for MeshCore");
             busy->set_secondary_text("Close it first: the two would share one radio and one set of settings.");
             busy->signal_response().connect([&](int) { app->quit(); });
             app->add_window(*busy);

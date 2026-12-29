@@ -285,6 +285,7 @@ enum SetRowId : int8_t {
     SET_BRIGHT,
     SET_SCREEN_TO,
     SET_CLOCK,
+    SET_TZ,
     SET_UNITS,
     SET_TEXT_SIZE,
     SET_OTA_CHECK,
@@ -394,6 +395,9 @@ static const SetRowSpec kSetRows[] = {
     {SET_BRIGHT,      TR_NOOP("Brightness")},
     {SET_SCREEN_TO,   TR_NOOP("Screen timeout")},
     {SET_CLOCK,       TR_NOOP("Clock")},
+#if !HAS_SYSTEM_SETTINGS   // the system's zone
+    {SET_TZ,          TR_NOOP("Time zone")},
+#endif
     {SET_UNITS,       TR_NOOP("Units")},
     {SET_TEXT_SIZE,   TR_NOOP("Text size")},
     {SET_CHAT_STYLE,  TR_NOOP("Chat style")},
@@ -668,6 +672,11 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             snprintf(out, cap, "%s",
                      s_cfg.clockFormat == CLOCK_FORMAT_12H ? TR("12-hour") : TR("24-hour"));
             break;
+        case SET_TZ: {
+            const int i = tzOptionIndex(s_cfg.tzDef);
+            snprintf(out, cap, "%s", i >= 0 ? kTzOptions[i].label : TR("Custom"));
+            break;
+        }
         case SET_UNITS:
             snprintf(out, cap, "%s", s_cfg.displayUnits ? TR("Imperial") : TR("Metric"));
             break;
@@ -1566,6 +1575,23 @@ static void openNavAlignMenu() {
     static const char *labels[3];
     for (int i = 0; i < 3; i++) labels[i] = navAlignName((NavAlign)i);
     openPickMenu(TR("Nav alignment"), labels, 3, "", onNavAlignPicked, (int)cfgNavAlign(s_cfg));
+}
+
+static void onTimezonePicked(int idx) {
+    if (idx < 0 || idx >= kTzOptionCount) return;
+    utf8util::copyTruncate(s_cfg.tzDef, sizeof s_cfg.tzDef, kTzOptions[idx].posix);
+    applyTimezoneFromConfig();
+    markConfigDirty();
+    refreshHeaderTime(true);
+    refreshCfgRows();
+}
+
+static void openTimezoneMenu() {
+    static const char *labels[kTzOptionCount];
+    static_assert(kTzOptionCount <= kPickMenuMaxRows, "the menu must fit every zone");
+    for (int i = 0; i < kTzOptionCount; i++) labels[i] = kTzOptions[i].label;
+    const int cur = tzOptionIndex(s_cfg.tzDef);
+    openPickMenu(TR("Time zone"), labels, kTzOptionCount, "", onTimezonePicked, cur >= 0 ? cur : 0);
 }
 
 static void setStepNavAlign(int dir) {
@@ -2782,6 +2808,7 @@ static void setActivateRow(int rowIdx) {
         case SET_NAV_BAR:   setToggleNavBar(); break;
         case SET_NAV_ALIGN: openNavAlignMenu(); break;
         case SET_CHAN_PANEL: setToggleChannelPanel(); break;
+        case SET_TZ:        openTimezoneMenu(); break;
         case SET_CLOCK:
             s_cfg.clockFormat = (s_cfg.clockFormat == CLOCK_FORMAT_12H) ? CLOCK_FORMAT_24H
                                                                         : CLOCK_FORMAT_12H;

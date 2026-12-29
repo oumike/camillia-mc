@@ -129,7 +129,7 @@ bool czeroWindowOpen() {
         SDL_Window *win = nullptr;
         SDL_Renderer *ren = nullptr;
         if (SDL_Init(SDL_INIT_VIDEO) == 0
-            && (win = SDL_CreateWindow("Camillia for Meshcore", SDL_WINDOWPOS_CENTERED,
+            && (win = SDL_CreateWindow("Camillia for MeshCore", SDL_WINDOWPOS_CENTERED,
                                        SDL_WINDOWPOS_CENTERED, kW * kScale, kH * kScale,
                                        SDL_WINDOW_RESIZABLE))
             && (ren = SDL_CreateRenderer(win, -1, 0))) {

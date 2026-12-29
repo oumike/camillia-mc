@@ -102,7 +102,7 @@ Gtk::Box &HomeView::card(const char *title) {
 }
 
 void HomeView::setState(const corehost::HomeState &h) {
-    m_name.set_text(ui::validUtf8(h.name.empty() ? "Camillia for Meshcore" : h.name));
+    m_name.set_text(ui::validUtf8(h.name.empty() ? "Camillia for MeshCore" : h.name));
     if (m_key.get_text() != h.key) m_key.set_text(h.key);
     m_radio.set_markup(h.radioReady ? line("Preset", h.preset) + "\n" + line("Settings", h.radio)
                                     : line("Radio", "did not start", kBad));

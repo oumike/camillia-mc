@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Flash Camillia for Meshcore to a connected LilyGo T-Deck (Plus).
+# Flash Camillia for MeshCore to a connected LilyGo T-Deck (Plus).
 # Expects a merged factory image (bootloader + partitions + boot_app0 + app),
 # such as the camillia-mc-*-vX.Y.Z.bin produced by the release workflow.
 # That layout is written at 0x0; an app-only firmware.bin from .pio/build/<env>

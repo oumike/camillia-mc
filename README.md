@@ -1,6 +1,6 @@
-# Camillia for Meshcore
+# Camillia for MeshCore
 
-Camillia for Meshcore puts the Camillia user interface from
+Camillia for MeshCore puts the Camillia user interface from
 [Camillia for Meshtastic](https://github.com/oumike/camillia-mt) on the
 [MeshCore](https://github.com/meshcore-dev/MeshCore) network. MeshCore
 networking comes from [meshcomod](https://github.com/ALLFATHER-BV/meshcomod),

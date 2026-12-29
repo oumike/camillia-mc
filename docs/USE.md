@@ -214,7 +214,7 @@ There is no touch screen: the wheel and the keyboard do everything.
 
 The CardputerZero runs Camillia as an app. Install the `.deb` from the release
 with `sudo apt install ./camillia-mc-cardputer-zero-<version>_arm64.deb`, then
-start **Camillia for Meshcore** from the launcher; it uses the keyboard as the
+start **Camillia for MeshCore** from the launcher; it uses the keyboard as the
 T-Deck does. Close other apps that use the LoRa cap first, Camillia for
 Meshtastic included.
 
@@ -222,8 +222,9 @@ Wi-Fi, GPS, volume, brightness, the screen timeout and the clock are the
 system's: set them in the launcher's Settings app. Camillia has no rows for
 them, nor for firmware updates. The web config is on port **18765**.
 
-On the Raspberry Pi desktop, Camillia is under **Radio** in the menu once it has
-been started from the launcher. That is a desktop app of its own, on the same
+On the Raspberry Pi desktop, **Camillia for MeshCore** is under **Radio** in the
+menu once it has been started from the launcher; to add it without starting it,
+run `/usr/share/APPLaunch/bin/camillia-mc-launch --menu`. That is a desktop app of its own, on the same
 messages, contacts and settings:
 
 - **Home**, **Chats** and **Contacts** are in the header bar, or **Ctrl+1**,
@@ -740,6 +741,7 @@ Leave these alone unless your mesh asks you to change them.
 | **Brightness** | 10 to 100%, in steps of 10. | 50% |
 | **Screen timeout** | **Never**, 15 s, 30 s, 1, 2, 5, 10 or 30 min. | 30 s |
 | **Clock** | 24-hour or 12-hour. | 24-hour |
+| **Time zone** | Pick yours from the list; the summer time change is automatic. Shows **Custom** for a zone from an imported settings file. Not on the CardputerZero. | US Eastern |
 | **Units** | **Metric** or **Imperial**. | Metric |
 | **Nav bar** | Shows the bar of screen buttons, or hides it for a line of key hints. Not on touch-only boards, which always have the bar. | On for touch boards and the Tanmatsu |
 | **Nav alignment** | **Center** puts the bar along the bottom; **Left** or **Right** makes it a column down that edge. | Center |
@@ -749,10 +751,11 @@ Leave these alone unless your mesh asks you to change them.
 #### Setting the clock
 
 Whenever Wi-Fi is connected, the clock sets itself over the internet (NTP) and
-stays in step. A GPS fix sets it too. The zone is US Eastern and the server
-`pool.ntp.org` unless you change `timezone` and `ntp_server` in an exported
-settings file and import it. On the CardputerZero the clock and zone are the
-system's.
+stays in step. A GPS fix sets it too. Pick your zone under **Time zone**, here or
+in the web config. For a zone not in the list, or a time server other than
+`pool.ntp.org`, edit `timezone` (a POSIX TZ string) and `ntp_server` in an
+exported settings file and import it. On the CardputerZero the clock and zone
+are the system's.
 
 ### Sound
 
@@ -801,7 +804,7 @@ See [Exporting and importing settings](#exporting-and-importing-settings) and
 ### About
 
 **Settings → Help → About** shows the firmware version, who made it, and two QR
-codes with their addresses printed under them: the Camillia for Meshcore page on
+codes with their addresses printed under them: the Camillia for MeshCore page on
 the website and the author's GitHub. Scan one with a phone to open it.
 
 ## Web config

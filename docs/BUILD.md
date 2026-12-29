@@ -1,6 +1,6 @@
-# Building Camillia for Meshcore
+# Building Camillia for MeshCore
 
-Camillia for Meshcore builds with [PlatformIO](https://platformio.org/). Every
+Camillia for MeshCore builds with [PlatformIO](https://platformio.org/). Every
 shipping board is listed, one env per line, in [`RELEASE_ENVS`](../RELEASE_ENVS);
 today that is `tdeck` (LilyGo T-Deck Plus), `m9` (Elecrow ThinkNode M9),
 `wio-tracker-l2` (Seeed Wio Tracker L2), `mesh-deck` (Attaky Mesh Deck 1.0, with

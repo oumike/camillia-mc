@@ -6,7 +6,7 @@
 # which ties it to this entry and its icon.
 [Desktop Entry]
 Type=Application
-Name=Camillia for Meshcore
+Name=Camillia for MeshCore
 Comment=MeshCore messaging over the LoRa cap
 TryExec=/usr/share/APPLaunch/bin/camillia-mc-gtk
 Exec=/usr/share/APPLaunch/bin/camillia-mc-launch --desktop

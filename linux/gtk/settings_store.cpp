@@ -412,7 +412,7 @@ void build() {
     t.page = "Data";
     if (s_radioReady) {
         t.group = "Settings file";
-        t.action("Export settings", "To a file any Camillia for Meshcore can import.", "Export\u2026",
+        t.action("Export settings", "To a file any Camillia for MeshCore can import.", "Export\u2026",
                  [](const SettingChange &c) { return exportTo(c.text, c.withKey); })
             .s.opens = Setting::Opens::ExportConfig;
         Row &imp = t.action("Import settings", "From that file, or a MeshCore app's JSON backup.", "Import\u2026",
@@ -433,7 +433,7 @@ void build() {
         reset.s.warning = "This cannot be undone. Export the settings with the private key first to keep this node's identity.";
     }
     t.group = "About";
-    t.info("Camillia for Meshcore", APP_VERSION);
+    t.info("Camillia for MeshCore", APP_VERSION);
 
 }
 
@@ -649,7 +649,7 @@ std::string importFrom(const std::string &path) {
     const bool json = mcBackupJsonLooksLike(text.data(), n);
     const bool parsed = json ? mcBackupJsonParse(text.data(), n, *backup) : mcCfgParse(text.data(), n, s);
     memset(text.data(), 0, n);
-    if (!parsed) return "Not a complete Camillia for Meshcore settings file, or a MeshCore backup.";
+    if (!parsed) return "Not a complete Camillia for MeshCore settings file, or a MeshCore backup.";
     s.has &= ~kSystemFields;
 
     // applyImport(). A setting refused does not stop the rest; the restart is

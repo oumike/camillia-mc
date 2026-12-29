@@ -1,13 +1,13 @@
-# Contributing to Camillia for Meshcore
+# Contributing to Camillia for MeshCore
 
-Thanks for your interest. Camillia for Meshcore puts the Camillia UI from
+Thanks for your interest. Camillia for MeshCore puts the Camillia UI from
 [camillia-mt](https://github.com/oumike/camillia-mt) on the MeshCore network. It
 is a hobby project, open by design, and contributions are welcome: code, board
 ports, translations, bug reports and testing on hardware.
 
 ## License of contributions
 
-Camillia for Meshcore is licensed under **GPL-3.0-or-later** (see [LICENSE](LICENSE)). By
+Camillia for MeshCore is licensed under **GPL-3.0-or-later** (see [LICENSE](LICENSE)). By
 submitting a contribution you agree that it is licensed under the same terms
 (inbound = outbound). This keeps every build and fork open.
 
@@ -36,7 +36,7 @@ relicense other people's code; only your own additions are GPL.
 - **Prefer pulling in a library over hand-rolling.** If a maintained library
   solves it, depend on it. Pin it to an exact version or commit in
   `platformio.ini`, and credit it in the README's Acknowledgments.
-- **Don't regress what ships.** Camillia for Meshcore runs on real devices.
+- **Don't regress what ships.** Camillia for MeshCore runs on real devices.
   The UI builds as one file (`src/main_lvgl.cpp` and the `src/ui/*.inc`
   fragments it includes), so a change in one screen can break another. Keep
   board-specific code behind the capability macros in `src/config.h` and

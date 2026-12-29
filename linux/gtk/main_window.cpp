@@ -29,7 +29,7 @@ constexpr int kNarrowWidth = 640;
 constexpr int kWideWidth = 680;
 constexpr unsigned kNoticeSeconds = 6;   // how long a note that went well stays
 
-constexpr char kTitle[] = "Camillia for Meshcore";
+constexpr char kTitle[] = "Camillia for MeshCore";
 
 }  // namespace
 

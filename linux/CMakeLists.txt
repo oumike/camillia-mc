@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Camillia for Meshcore on the M5Stack CardputerZero (Linux, aarch64): the
+# Camillia for MeshCore on the M5Stack CardputerZero (Linux, aarch64): the
 # firmware from ../src, with meshcomod (MeshCore) inside, built as a launcher
 # app and a desktop app. See docs/BUILD.md ("CardputerZero") and
 # linux/build.sh. Adapted from camillia-mt linux/CMakeLists.txt.
@@ -380,7 +380,7 @@ set(CPACK_PACKAGE_VERSION "${APP_DEB_VERSION}")
 set(CPACK_PACKAGE_FILE_NAME "camillia-mc-cardputer-zero-${APP_VERSION}_arm64")
 set(CPACK_PACKAGING_INSTALL_PREFIX /usr)
 set(CPACK_PACKAGE_CONTACT "oumike <michael.cojocari@gmail.com>")
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Camillia for Meshcore: MeshCore messaging on the Cap LoRa-1262")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Camillia for MeshCore: MeshCore messaging on the Cap LoRa-1262")
 set(CPACK_DEBIAN_PACKAGE_DESCRIPTION
   "MeshCore chat, direct messages, contacts and channels for the M5Stack CardputerZero\n with the Cap LoRa-1262. Works with stock MeshCore nodes.")
 set(CPACK_DEBIAN_PACKAGE_SECTION APPLaunch)

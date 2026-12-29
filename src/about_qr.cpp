@@ -7,7 +7,7 @@
 #include "about_qr_data.h"
 #include "i18n.h"
 
-const char kAboutName[] = "Camillia for Meshcore";
+const char kAboutName[] = "Camillia for MeshCore";
 const char kAboutAuthor[] = "Rhino (@oumike)";
 const char *const kAboutMadeBy = TR_NOOP("Made by %s");
 const char *const kAboutBio =

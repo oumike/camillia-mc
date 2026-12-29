@@ -52,7 +52,7 @@ int main(int argc, char **argv) {
     sigaction(SIGHUP, &sa, nullptr);
     signal(SIGPIPE, SIG_IGN);
 
-    printf("[app] Camillia for Meshcore (CardputerZero), data in %s\n", czeroDataDir().c_str());
+    printf("[app] Camillia for MeshCore (CardputerZero), data in %s\n", czeroDataDir().c_str());
     if (!czeroLockInstance()) {
         printf("[app] already running\n");
         return 0;

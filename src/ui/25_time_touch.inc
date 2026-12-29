@@ -889,7 +889,7 @@ static void drawBootSplash() {
     char nodeLine[72];
     McPrefs mp = {};
     mcPrefsLoad(mp, "");
-    snprintf(nodeLine, sizeof(nodeLine), "%s", mp.node_name[0] ? mp.node_name : "Camillia for Meshcore");
+    snprintf(nodeLine, sizeof(nodeLine), "%s", mp.node_name[0] ? mp.node_name : "Camillia for MeshCore");
 
     // Native-size Roboto GFX fonts (crisp at this size, no bitmap upscaling).
     int splashContentBottom = cardY + 40;
@@ -907,11 +907,11 @@ static void drawBootSplash() {
     drawCentered("Camillia", brandY);
     const int brandCap = max(8, (int)splashDev().fontHeight() - MY_SPLASH_SUBTITLE_GAP_TRIM);
 
-    // "for Meshcore" underneath (Roboto Medium 14pt).
+    // "for MeshCore" underneath (Roboto Medium 14pt).
     splashDev().setFont(&Roboto_Medium14pt7b);
     splashDev().setTextSize(MY_SPLASH_SUBTITLE_SCALE);
     const int subY = brandY + brandCap;
-    drawCentered("for Meshcore", subY);
+    drawCentered("for MeshCore", subY);
     splashContentBottom = subY + splashDev().fontHeight();
 
     // Version tucked under the subtitle in a small face. It moved here from the

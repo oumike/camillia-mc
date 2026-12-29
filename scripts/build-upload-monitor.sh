@@ -215,7 +215,7 @@ run_cardputer_zero() {
 	remote="$(basename "$deb")"   # in the home folder: the Zero's /tmp is a 32 MB tmpfs
 	echo "[CZ] Installing $(basename "$deb") on $CZ_HOST..."
 	scp "$deb" "$CZ_HOST:$remote"
-	ssh -t "$CZ_HOST" "sudo apt-get install -y --reinstall './$remote' && rm -f '$remote'"
+	ssh -t "$CZ_HOST" "sudo apt-get install -y --reinstall './$remote' && rm -f '$remote' && /usr/share/APPLaunch/bin/camillia-mc-launch --menu"
 }
 
 for arg in "$@"; do

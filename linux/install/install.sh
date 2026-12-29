@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Installs Camillia for Meshcore on a CardputerZero without the .deb. Run it on
+# Installs Camillia for MeshCore on a CardputerZero without the .deb. Run it on
 # the device, from a folder holding it, the files beside it in linux/install/
 # and the two binaries from linux/build/:
 #   sudo ./install.sh            install or update
@@ -41,7 +41,7 @@ if pgrep -x camillia >/dev/null || pgrep -f "$LAUNCH/bin/camillia-(desktop|gtk)"
   echo "warning: Camillia for Meshtastic is running and uses the same radio; run one at a time" >&2
 fi
 if pgrep -x camillia-mc >/dev/null || pgrep -f "$LAUNCH/bin/camillia-mc-(desktop|gtk)" >/dev/null; then
-  echo "note: Camillia for Meshcore is running; the update takes effect when it is next started" >&2
+  echo "note: Camillia for MeshCore is running; the update takes effect when it is next started" >&2
 fi
 
 install -d "$LAUNCH/bin" "$LAUNCH/applications" "$LAUNCH/share/images"
@@ -78,5 +78,8 @@ fi
 if ldd "$LAUNCH/bin/camillia-mc-gtk" 2>/dev/null | grep -q "not found"; then
   echo "warning: the desktop app needs GTK: sudo apt install libgtkmm-3.0-1t64" >&2
 fi
+if [[ -n "$RUN_AS" && "$RUN_AS" != root ]]; then
+  sudo -u "$RUN_AS" -H "$LAUNCH/bin/camillia-mc-launch" --menu || true
+fi
 restart_launcher
-echo "installed; start Camillia for Meshcore from the launcher (log: ~/.config/camillia-mc/app.log)"
+echo "installed; start Camillia for MeshCore from the launcher (log: ~/.config/camillia-mc/app.log)"
