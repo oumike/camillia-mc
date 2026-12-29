@@ -74,7 +74,7 @@
 (D)iscovery	Keşif (D)
 (F)avorite	Favori (F)
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Ana panel\n(C) Sohbet (tekrar: kanallar)\n(F) Yapılandırma\n(D) Doğrudan mesajlar\n(N) Düğümler\n(L) Araçlar (Canlı, grafikler)\n(A) Kanal eylemleri\n(P) Yardım (bu ekran)\n(E) Emoji\n(Space) Yaz/Yanıtla\n(Enter) Mesajlara odaklan
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	Ana (H) Sohbet (C) Yapl. (F) (D)M Düğüm (N) Araç (L)
+(H)ome (C)hat C(f)g (N)odes Too(l)s	Ana (H) Sohbet (C) Yapl. (F) Düğüm (N) Araç (L)
 (L)ive	Canlı (L)
 (L)ocate	Konum bul (L)
 (L)ocation: %s	Konum (L): %s
@@ -393,6 +393,7 @@ LINE OF SIGHT	GÖRÜŞ HATTI
 LIVE	CANLI
 LONGEST SILENT	EN UZUN SESSİZ
 Landscape	Yatay
+Landscape 180	Yatay 180
 Language	Dil
 Language: %s	Dil: %s
 Large	Büyük
@@ -725,6 +726,7 @@ Spell Check: %s%s	Yazım denetimi: %s%s
 Splash Melody: %s	Açılış melodisi: %s
 Splash melody: %s	Açılış melodisi: %s
 Stale - 	Eski -
+Startup sound	Açılış melodisi
 State Map	Bölge haritası
 State map disabled	Bölge haritası devre dışı
 State map unavailable	Bölge haritası kullanılamıyor

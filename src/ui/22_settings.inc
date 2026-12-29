@@ -312,6 +312,7 @@ enum SetRowId : int8_t {
     SET_PATH_HASH,
     SET_SCOPE,
     SET_ALERT_MUTE,
+    SET_STARTUP_SOUND,
     SET_ALERT_SOUND,
     SET_VOLUME,
     SET_VIBRATION,
@@ -322,6 +323,7 @@ enum SetRowId : int8_t {
     SET_CHAN_PANEL,
     SET_GLOBAL,
     SET_CHAT_STYLE,
+    SET_ORIENT,
 };
 
 static void openAboutModal();
@@ -349,6 +351,8 @@ static const SetRowSpec kSetRows[] = {
     {SET_HIGH_POWER,  TR_NOOP("High power")},
 #endif
     {SET_ADVERT,      TR_NOOP("Send advert")},
+    // Its button opens the channel list itself (cfgOpenSection()).
+    {SET_HEADER,      TR_NOOP("Channels"), "#"},
     {SET_CHANNELS,    TR_NOOP("Channels")},
     {SET_HEADER,      TR_NOOP("Connections"), LV_SYMBOL_WIFI},
     {SET_WIFI,        TR_NOOP("Wi-Fi")},
@@ -356,7 +360,7 @@ static const SetRowSpec kSetRows[] = {
     {SET_WIFI_IP,     TR_NOOP("IP address")},
     {SET_GLOBAL,      TR_NOOP("Global channel")},
     {SET_WEBCFG,      TR_NOOP("Web config")},
-    {SET_HEADER,      TR_NOOP("Companion (phone app)"), LV_SYMBOL_BLUETOOTH},
+    {SET_HEADER,      TR_NOOP("Companion"), LV_SYMBOL_BLUETOOTH},
     {SET_BLE,         TR_NOOP("Bluetooth")},
     {SET_BLE_PIN,     TR_NOOP("Bluetooth PIN")},
     {SET_USB_COMP,    TR_NOOP("USB companion")},
@@ -384,6 +388,9 @@ static const SetRowSpec kSetRows[] = {
     {SET_SCOPE,       TR_NOOP("Flood scope")},
     {SET_HEADER,      TR_NOOP("Display"), LV_SYMBOL_IMAGE},
     {SET_THEME,       TR_NOOP("Theme")},
+#if HAS_RUNTIME_ORIENTATION
+    {SET_ORIENT,      TR_NOOP("Screen orientation")},
+#endif
     {SET_BRIGHT,      TR_NOOP("Brightness")},
     {SET_SCREEN_TO,   TR_NOOP("Screen timeout")},
     {SET_CLOCK,       TR_NOOP("Clock")},
@@ -403,6 +410,7 @@ static const SetRowSpec kSetRows[] = {
     {SET_HEADER,      TR_NOOP("Sound"), LV_SYMBOL_BELL},
     {SET_ALERT_MUTE,  TR_NOOP("Mute alerts")},
     {SET_ALERT_SOUND, TR_NOOP("Alert sound")},
+    {SET_STARTUP_SOUND, TR_NOOP("Startup sound")},
 #if HAS_VOLUME_CONTROL
     {SET_VOLUME,      TR_NOOP("Volume")},
 #endif
@@ -436,7 +444,7 @@ static bool setRowShown(SetRowId id) {
         case SET_LORA_MODULE: return meshDeckPagerPresent();
         case SET_HIGH_POWER:  return meshDeckPagerPresent() && the_mesh.pager1w();
 #endif
-        case SET_ALERT_MUTE: case SET_ALERT_SOUND: case SET_VOLUME:
+        case SET_ALERT_MUTE: case SET_ALERT_SOUND: case SET_STARTUP_SOUND: case SET_VOLUME:
             return boardAudioPresent();
         case SET_VIBRATION:   return boardHapticPresent();
         default:              return true;
@@ -635,6 +643,11 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             snprintf(out, cap, "%s", t >= 0 ? kUiThemePresets[t].name : TR("Custom"));
             break;
         }
+#if HAS_RUNTIME_ORIENTATION
+        case SET_ORIENT:
+            snprintf(out, cap, "%s", uiOrientName(s_cfg.uiOrientation));
+            break;
+#endif
         case SET_BRIGHT:
             snprintf(out, cap, "%u%%", (unsigned)s_cfg.brightness);
             break;
@@ -666,6 +679,9 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             break;
         case SET_ALERT_MUTE:
             snprintf(out, cap, "%s", onOff(cfgAlertMuted(s_cfg.msgAlertSound)));
+            break;
+        case SET_STARTUP_SOUND:
+            snprintf(out, cap, "%s", onOff(s_cfg.splashMelodyEnabled));
             break;
         case SET_ALERT_SOUND:
             snprintf(out, cap, "%s", msgAlertSoundName(cfgAlertStyle(s_cfg.msgAlertSound)));
@@ -1291,11 +1307,11 @@ static bool webHookThemeColors(WebThemeColors *out) {
     return true;
 }
 
-// The rebuild runs from loop() and repaints in the new palette; Settings is
-// put back if it was open.
+// The web page restarts the device once its answer has gone out. The palette is
+// taken now so that answer is drawn in the new colors.
 static void webHookThemeChanged() {
     applyUiThemePalette();
-    scheduleUiRebuild(s_cfgModal != nullptr);
+    openCfgActionMessageModal(TR("Rebooting..."), TR("Web config"));
 }
 
 static int webHookChartSnapshot(int which, float *out, int cap) {
@@ -1473,6 +1489,42 @@ static void openThemeMenu() {
     }
 }
 
+#if HAS_RUNTIME_ORIENTATION
+// The panel is turned once, before anything is drawn, so this restarts too.
+static uint8_t s_setOrientPick = UI_ORIENT_LANDSCAPE;
+
+static void onOrientConfirmed(int idx) {
+    if (idx != 0) return;
+    openCfgActionMessageModal(TR("Rebooting..."), TR("Screen orientation"));
+    lv_refr_now(NULL);
+    s_cfg.uiOrientation = s_setOrientPick;
+    persistConfigToPrefs();
+    flushPersistentState();
+    the_mesh.saveNow();
+    gcSaveNow();
+    delay(900);
+    ESP.restart();
+}
+
+static void onOrientPicked(int idx) {
+    if (idx < 0 || idx >= UI_ORIENT_COUNT || idx == s_cfg.uiOrientation) return;
+    s_setOrientPick = (uint8_t)idx;
+    static char title[96];
+    snprintf(title, sizeof title, TR("Switch to %s and reboot?"), uiOrientName(s_setOrientPick));
+    static const char *labels[2];
+    labels[0] = TR("Switch and reboot");
+    labels[1] = TR("Cancel");
+    openPickMenu(title, labels, 2, "sc", onOrientConfirmed, 0);
+}
+
+static void openOrientMenu() {
+    static const char *labels[UI_ORIENT_COUNT];
+    for (uint8_t i = 0; i < UI_ORIENT_COUNT; i++) labels[i] = uiOrientName(i);
+    openPickMenu(TR("Screen orientation"), labels, UI_ORIENT_COUNT, "", onOrientPicked,
+                 s_cfg.uiOrientation);
+}
+#endif
+
 // The nav bar on or off, and which edge it is on. Every screen is laid out
 // around it, so both rebuild the UI and put Settings back.
 static void setToggleNavBar() {
@@ -1522,6 +1574,11 @@ static void setStepBrightness(int dir) {
 // ── Sound ────────────────────────────────────────────────────────────────────
 static void setToggleAlertMute() {
     s_cfg.msgAlertSound = cfgAlertSoundPack(s_cfg.msgAlertSound, !cfgAlertMuted(s_cfg.msgAlertSound));
+    markConfigDirty();
+}
+
+static void setToggleStartupSound() {
+    s_cfg.splashMelodyEnabled = !s_cfg.splashMelodyEnabled;
     markConfigDirty();
 }
 
@@ -1619,7 +1676,6 @@ static void applyTextSize(int size) {
     s_lastRenderedChannel = -1;
     s_lastRenderedCount = -1;
     refreshChatView(true);
-    refreshDmModal(true);
     refreshLiveView(true);
 }
 
@@ -1646,7 +1702,6 @@ static void setStepTextSize(int dir) {
 static void applyChatStyle(int style) {
     s_cfg.chatStyle = cfgCoerceChatStyle(style);
     refreshChatView(false);
-    refreshDmModal(false);
 }
 
 static void onChatStylePicked(int idx) {
@@ -1700,11 +1755,16 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
 #if HAS_KB_BLINK
     s.has |= MC_CFG_KB_BLINK;
 #endif
+#if HAS_RUNTIME_ORIENTATION
+    s.orientation = s_cfg.uiOrientation;
+    s.has |= MC_CFG_ORIENT;
+#endif
 #if HAS_AUDIO_ALERTS
     if (boardAudioPresent()) {
         s.alert_sound = cfgAlertStyle(s_cfg.msgAlertSound);
         s.alert_muted = cfgAlertMuted(s_cfg.msgAlertSound);
-        s.has |= MC_CFG_ALERT_SOUND | MC_CFG_ALERT_MUTE;
+        s.startup_sound = s_cfg.splashMelodyEnabled;
+        s.has |= MC_CFG_ALERT_SOUND | MC_CFG_ALERT_MUTE | MC_CFG_STARTUP_SOUND;
 #if HAS_VOLUME_CONTROL
         s.volume_pct = s_cfg.volumePct;
         s.has |= MC_CFG_VOLUME;
@@ -1790,8 +1850,9 @@ static void exportSettingsTo(const char *path) {
 
 static void onExportNamePicked(int idx) {
     char path[64];
-    if (idx == 0) snprintf(path, sizeof path, "%s", kSetExportPath);
-    else if (idx == 1 && s_setExportName[0]) snprintf(path, sizeof path, "%s/%s", kSetExportDir, s_setExportName);
+    // Row 0 is the private key checkbox, which never gets here.
+    if (idx == 1) snprintf(path, sizeof path, "%s", kSetExportPath);
+    else if (idx == 2 && s_setExportName[0]) snprintf(path, sizeof path, "%s/%s", kSetExportDir, s_setExportName);
     else return;
     exportSettingsTo(path);
 }
@@ -1817,13 +1878,14 @@ static void exportSettings() {
     }
     static const char *labels[4];
     int count = 0;
+    labels[count++] = TR("Export private key");
+    const int plainRow = count;
     labels[count++] = "mc-config.yaml";
     if (s_setExportName[0]) labels[count++] = s_setExportName;
-    const int keyRow = count;
-    labels[count++] = TR("Export private key");
     labels[count++] = TR("Cancel");
-    openPickMenu(TR("Save settings as"), labels, count, count == 4 ? "pdkc" : "pkc", onExportNamePicked, 0);
-    pickMenuSetCheckbox(keyRow, &s_setExportKey);
+    openPickMenu(TR("Save settings as"), labels, count, count == 4 ? "kpdc" : "kpc", onExportNamePicked,
+                 plainRow);   // so Enter saves; the key is only ever ticked on purpose
+    pickMenuSetCheckbox(0, &s_setExportKey);
 }
 
 // The settings being imported. A JSON backup also brings channels and
@@ -1944,20 +2006,17 @@ static void applyImport() {
             (s.has & MC_CFG_ALERT_SOUND) ? s.alert_sound : cfgAlertStyle(s_cfg.msgAlertSound),
             (s.has & MC_CFG_ALERT_MUTE) ? s.alert_muted : cfgAlertMuted(s_cfg.msgAlertSound));
     }
-#if HAS_HAPTIC
+    if (s.has & MC_CFG_STARTUP_SOUND) s_cfg.splashMelodyEnabled = s.startup_sound;
     if (s.has & MC_CFG_KB_BLINK) s_cfg.kbBlinkEnabled = s.kb_blink;
+#if HAS_HAPTIC
     if (s.has & MC_CFG_VIBRATION) cfgSetHapticStyle(s_cfg, s.vibration);
 #endif
     if (s.has & MC_CFG_VOLUME) s_cfg.volumePct = cfgCoerceVolume(s.volume_pct);
-    bool themeChanged = false;
-    if ((s.has & MC_CFG_THEME) && uiThemeIdValid(s.ui_theme) && s.ui_theme != s_cfg.uiTheme) {
-        s_cfg.uiTheme = s.ui_theme;
-        themeChanged = true;
-    }
-    if ((s.has & MC_CFG_UI_MODE) && s.ui_mode <= UI_MODE_LIGHT && s.ui_mode != s_cfg.uiMode) {
-        s_cfg.uiMode = s.ui_mode;
-        themeChanged = true;
-    }
+    if ((s.has & MC_CFG_THEME) && uiThemeIdValid(s.ui_theme)) s_cfg.uiTheme = s.ui_theme;
+    if ((s.has & MC_CFG_UI_MODE) && s.ui_mode <= UI_MODE_LIGHT) s_cfg.uiMode = s.ui_mode;
+#if HAS_RUNTIME_ORIENTATION
+    if ((s.has & MC_CFG_ORIENT) && s.orientation < UI_ORIENT_COUNT) s_cfg.uiOrientation = s.orientation;
+#endif
     if (s.has & MC_CFG_CLOCK) s_cfg.clockFormat = cfgCoerceClockFormat(s.clock_format);
     if (s.has & MC_CFG_UNITS) s_cfg.displayUnits = s.display_units ? 1 : 0;
     if (s.has & MC_CFG_TEXT_SIZE) applyTextSize(s.text_size);
@@ -2004,21 +2063,17 @@ static void applyImport() {
         snprintf(msg + used + 1, sizeof msg - used - 1, TR("Added %d channel(s) and %d contact(s)."),
                  chAdded, ctAdded);
     }
-    if (themeChanged) {
-        const size_t used = strlen(msg);
-        snprintf(msg + used, sizeof msg - used, "\n%s", TR("Changing theme - rebooting..."));
-        openCfgActionMessageModal(msg, TR("Import settings"));
-        lv_refr_now(NULL);
-        persistConfigToPrefs();
-        flushPersistentState();
-        the_mesh.saveNow();
-        gcSaveNow();
-        delay(2500);
-        ESP.restart();
-        return;
-    }
-    refreshCfgRows();
+    // Always restarts: starting up is the one path that reads every setting.
+    const size_t used = strlen(msg);
+    snprintf(msg + used, sizeof msg - used, "\n%s", TR("Rebooting..."));
     openCfgActionMessageModal(msg, TR("Import settings"));
+    lv_refr_now(NULL);
+    persistConfigToPrefs();
+    flushPersistentState();
+    the_mesh.saveNow();
+    gcSaveNow();
+    delay(failed ? 5000 : 2500);   // longer when there is something to read
+    ESP.restart();
 }
 
 // What each row of the import confirm menu does.
@@ -2153,7 +2208,7 @@ static void importSettingsFrom(const SetImportFile &file) {
         }
     } else {
         s_setImportActs[count] = kImpApply;
-        labels[count++] = hasKey ? TR("Import, with private key (restarts)") : TR("Import");
+        labels[count++] = hasKey ? TR("Import, with private key (restarts)") : TR("Import (restarts)");
     }
     s_setImportActs[count] = kImpCancel;
     labels[count++] = TR("Cancel");
@@ -2673,7 +2728,6 @@ static void setActivateRow(int rowIdx) {
         case SET_HIGH_POWER:  setTogglePagerHighPower(); break;
 #endif
         case SET_ADVERT:    openSendAdvertMenu(); break;
-        case SET_CHANNELS:  openChanCfgModal(); break;
         case SET_WIFI:      setWifiEnabled(!s_cfg.wifiEnabled); break;
         case SET_WIFI_NET:  openWifiNetMenu(); break;
         case SET_WEBCFG:    activateWebCfgRow(); break;
@@ -2689,6 +2743,9 @@ static void setActivateRow(int rowIdx) {
         case SET_GLOBAL:    setGlobalChannelOn(!the_mesh.globalEnabled()); break;
         case SET_SHARE:     the_mesh.setShareLocation(!the_mesh.shareLocation()); break;
         case SET_THEME:     openThemeMenu(); break;
+#if HAS_RUNTIME_ORIENTATION
+        case SET_ORIENT:    openOrientMenu(); break;
+#endif
         case SET_BRIGHT:
             s_cfg.brightness = (s_cfg.brightness >= BRIGHTNESS_PCT_MAX)
                                    ? BRIGHTNESS_PCT_MIN
@@ -2713,6 +2770,7 @@ static void setActivateRow(int rowIdx) {
             markConfigDirty();
             break;
         case SET_ALERT_MUTE:  setToggleAlertMute(); break;
+        case SET_STARTUP_SOUND: setToggleStartupSound(); break;
         case SET_ALERT_SOUND: openAlertSoundMenu(); break;
         case SET_KB_BLINK:    setToggleKbBlink(); break;
         case SET_VOLUME:      setStepVolume(1, /*wrap=*/true); break;
@@ -2780,6 +2838,7 @@ static void setAdjustRow(int rowIdx, int dir) {
         case SET_NAV_ALIGN: setStepNavAlign(dir); break;
         case SET_CHAN_PANEL: setToggleChannelPanel(); break;
         case SET_ALERT_MUTE:  setToggleAlertMute(); break;
+        case SET_STARTUP_SOUND: setToggleStartupSound(); break;
         case SET_ALERT_SOUND: setStepAlertSound(dir); break;
         case SET_KB_BLINK:    setToggleKbBlink(); break;
         case SET_VOLUME:      setStepVolume(dir, /*wrap=*/false); break;
@@ -2948,8 +3007,18 @@ static void buildCfgRows() {
     const bool lightUi = (s_cfg.uiMode == UI_MODE_LIGHT);
     const lv_color_t valueColor = lightUi ? lv_color_hex(0x35567E) : lv_color_hex(0xA7C7FF);
 
+#if defined(DEVICE_CROWPANEL)
+    // camillia-mt's sizes: 24 px is under 4 mm on these panels, too small to tap.
+    const lv_font_t *font = &lv_font_montserrat_16;
+    const int rowH = 47;
+#else
+    const lv_font_t *font = &lv_font_montserrat_12;
+    const int rowH = 24;
+#endif
+
     lv_obj_set_flex_flow(s_cfgActionList, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(s_cfgActionList, 3, 0);
+    lv_obj_update_layout(s_cfgModal);
 
     for (int i = setSectionHeader(s_cfgSection) + 1;
          i < kSetRowCount && kSetRows[i].id != SET_HEADER; i++) {
@@ -2957,7 +3026,7 @@ static void buildCfgRows() {
         lv_obj_t *row = lv_btn_create(s_cfgActionList);
         s_setRowObj[i] = row;
         lv_obj_set_width(row, lv_pct(100));
-        lv_obj_set_height(row, 24);
+        lv_obj_set_height(row, rowH);
         lv_obj_set_style_radius(row, 4, 0);
         lv_obj_set_style_pad_left(row, 6, 0);
         lv_obj_set_style_pad_right(row, 6, 0);
@@ -2966,7 +3035,7 @@ static void buildCfgRows() {
         lv_obj_add_event_cb(row, onSetRowPressed, LV_EVENT_CLICKED, (void *)(intptr_t)i);
 
         lv_obj_t *label = lv_label_create(row);
-        lv_obj_set_style_text_font(label, &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(label, font, 0);
         lv_obj_set_style_text_color(label, textColor, 0);
         lv_label_set_text(label, TR(kSetRows[i].label));
         lv_obj_align(label, LV_ALIGN_LEFT_MID, 0, 0);
@@ -2974,7 +3043,14 @@ static void buildCfgRows() {
         lv_obj_t *value = lv_label_create(row);
         s_setRowValue[i] = value;
         lv_obj_set_width(value, lv_pct(55));
-        lv_obj_set_style_text_font(value, &lv_font_montserrat_12, 0);
+        if (uiPortrait()) {   // narrow: only what the name leaves it
+            lv_point_t sz = {0, 0};
+            lv_text_get_size(&sz, lv_label_get_text(label), font, 0, 0, LV_COORD_MAX,
+                             LV_TEXT_FLAG_NONE);
+            const int rowW = (int)lv_obj_get_content_width(s_cfgActionList) - 12;
+            lv_obj_set_width(value, constrain(rowW - (int)sz.x - 6, rowW / 4, rowW * 55 / 100));
+        }
+        lv_obj_set_style_text_font(value, font, 0);
         lv_obj_set_style_text_color(value, valueColor, 0);
         lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);
         lv_label_set_long_mode(value, LV_LABEL_LONG_DOT);
@@ -3017,9 +3093,17 @@ static void buildCfgBody() {
 }
 
 static void cfgOpenSection(int sec) {
-    if (setSectionHeader(sec) < 0) return;
-    s_cfgSection = sec;
+    const int head = setSectionHeader(sec);
+    if (head < 0) return;
     s_cfgGridSelection = sec;   // where the close key goes back to
+    // Channels has a screen of its own, so it opens over the grid instead of
+    // behind a list of one row.
+    if (kSetRows[head + 1].id == SET_CHANNELS) {
+        refreshCfgGridSelection();
+        openChanCfgModal();
+        return;
+    }
+    s_cfgSection = sec;
     s_cfgSelection = -1;        // the first row
     buildCfgBody();
 }
@@ -3059,7 +3143,6 @@ static void openCfgFrame() {
     if (s_pickMenuModal) closePickMenu();
     if (s_legendModal) closeLegendModal();
     closeChannelActionsModal();
-    closeDmModal();
     if (s_nodesModal) closeNodesModal();
     closeHomeDashboard();
 
@@ -3143,6 +3226,11 @@ static bool handleCfgKey(int k) {
         closeCfgModal();
         openHomeDashboard();
     } else if (cfgGridShown()) {
+#if defined(DEVICE_TLORA_PAGER_TFT)
+        // One axis: the wheel steps button to button.
+        if (k == KEY_SCROLL_UP)      k = KEY_PREV_CHAN;
+        else if (k == KEY_SCROLL_DN) k = KEY_NEXT_CHAN;
+#endif
         if (k == KEY_SCROLL_UP || k == KEY_PAGE_UP) cfgGridStep(-1, 0);
         else if (k == KEY_SCROLL_DN || k == KEY_PAGE_DN) cfgGridStep(1, 0);
         else if (k == KEY_PREV_CHAN) cfgGridStep(0, -1);
@@ -3217,7 +3305,6 @@ static bool openLegendFrame(const char *title) {
     if (s_pickMenuModal) closePickMenu();
     closeChannelActionsModal();
     if (s_cfgModal) closeCfgModal();
-    closeDmModal();
     if (s_nodesModal) closeNodesModal();
     closeHomeDashboard();
 
@@ -3272,7 +3359,6 @@ static void openLegendModal() {
     const lv_font_t *font = &lv_font_montserrat_12;
     legendAddText(TR("Keys"), &lv_font_montserrat_14, headColor);
     legendAddText(TR("H  Home          C  Chat\n"
-                     "D  Direct messages\n"
                      "N  Contacts      F  Settings\n"
                      "A  Channel actions\n"
                      "L  Tools         P  Help\n"

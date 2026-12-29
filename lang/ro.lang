@@ -70,7 +70,7 @@
 (D)iscovery	(D)escoperire
 (F)avorite	(F)avorit
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Panou principal\n(C) Chat (din nou: canale)\n(F) Configurare\n(D) Mesaje directe\n(N) Noduri\n(L) Unelte (Live, grafice)\n(A) Acțiuni canal\n(P) Ajutor (acest ecran)\n(E) Emoji\n(Space) Scrie/Răspunde\n(Enter) Focus pe mesaje
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	Acasă(H) (C)hat C(f)g (D)MD (N)oduri Unea(l)te
+(H)ome (C)hat C(f)g (N)odes Too(l)s	Acasă(H) (C)hat C(f)g (N)oduri Unea(l)te
 (L)ive	(L)ive
 (L)ocate	(L)ocalizează
 (L)ocation: %s	(L)ocație: %s
@@ -387,6 +387,7 @@ L/R=Change   Enter=Save   %s=Back	S/D=Schimbă   Enter=Salvează   %s=Înapoi
 LINE OF SIGHT	LINIE DE VEDERE
 LONGEST SILENT	CEL MAI MULT TIMP TĂCUȚI
 Landscape	Orizontal
+Landscape 180	Orizontal 180
 Language	Limbă
 Language: %s	Limbă: %s
 Large	Mare
@@ -720,6 +721,7 @@ Spell Check: %s%s	Corector ortografic: %s%s
 Splash Melody: %s	Melodie de pornire: %s
 Splash melody: %s	Melodie de pornire: %s
 Stale - 	Învechit - 
+Startup sound	Melodie de pornire
 State Map	Hartă de stat
 State map disabled	Harta statelor dezactivată
 State map unavailable	Harta de stat indisponibilă

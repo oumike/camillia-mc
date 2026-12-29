@@ -811,6 +811,11 @@ static bool handleToolsKey(int k) {
         return true;
     }
     if (!s_toolsModal) return false;
+#if defined(DEVICE_TLORA_PAGER_TFT)
+    // One axis: the wheel steps button to button.
+    if (k == KEY_SCROLL_UP)      k = KEY_PREV_CHAN;
+    else if (k == KEY_SCROLL_DN) k = KEY_NEXT_CHAN;
+#endif
     if (isModalCloseKey(k)) {
         closeToolsModal();
     } else if (k == KEY_PREV_CHAN || k == KEY_NEXT_CHAN) {

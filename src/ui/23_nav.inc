@@ -34,26 +34,18 @@ static bool prepareGlobalNavigation() {
 // Shared by the M9's dedicated buttons and the Alt+letter chords on the
 // keyboard boards. Same destinations either way — a shortcut that behaved
 // differently depending on which hardware raised it would be two features.
-static void openNavDirectMessagesShortcut() {
-    if (!prepareGlobalNavigation()) return;
-    openDmModal();
-}
-
 static void openNavToolsShortcut() {
     if (!prepareGlobalNavigation()) return;
-    closeDmModal();
     openToolsModal();
 }
 
 static void openNavNodesShortcut() {
     if (!prepareGlobalNavigation()) return;
-    closeDmModal();
     openNodesModal();
 }
 
 static void openNavConfigShortcut() {
     if (!prepareGlobalNavigation()) return;
-    closeDmModal();
     // prepareGlobalNavigation() closes Config on its way through, so this
     // reopens it clean. That also makes Alt+C from inside a Config sub-picker
     // a way back to the top of Config rather than a no-op.
@@ -62,7 +54,6 @@ static void openNavConfigShortcut() {
 
 static void openNavHelpShortcut() {
     if (!prepareGlobalNavigation()) return;
-    closeDmModal();
     // Same reopen-clean shape as Config above, and for the same reason:
     // prepareGlobalNavigation() closes Help on its way through, so the chord is
     // a way back to Help rather than a no-op when Help is already what is up.
@@ -113,7 +104,6 @@ static void openNavChatShortcut(bool allowChannelList, bool resetChannel) {
     // everything the predicate looks at.
     const bool pickChannel = allowChannelList && homeShouldOpenChannelList();
     if (!prepareGlobalNavigation()) return;
-    closeDmModal();
     if (pickChannel) {
 #if HAS_CHANNEL_PANEL_LOCK
         if (channelColumnDocked()) {
@@ -134,7 +124,6 @@ static void openNavHomeDashboardShortcut() {
     // That is the same "tear down whatever is up and go" contract every other
     // shortcut has, and it costs a dozen LVGL objects.
     if (!prepareGlobalNavigation()) return;
-    closeDmModal();
     openHomeDashboard();
 }
 
@@ -179,10 +168,6 @@ static bool handleGlobalNavigationKey(char key) {
         // pressed on chat it opens the channel list. It keeps the channel you
         // were on, as every keyboard board's chat shortcut always has.
         openNavChatShortcut(/*allowChannelList=*/true, /*resetChannel=*/false);
-        return true;
-    }
-    if (key == KEY_OPEN_DMS) {
-        openNavDirectMessagesShortcut();
         return true;
     }
     if (key == KEY_OPEN_TOOLS) {

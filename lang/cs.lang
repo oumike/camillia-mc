@@ -75,7 +75,7 @@
 (D)iscovery	(D)etekce
 (F)avorite	Oblíbený (F)
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Úvodní panel\n(C) Chat (znovu: kanály)\n(F) Nastavení\n(D) Přímé zprávy\n(N) Uzly\n(L) Nástroje (Live, grafy)\n(A) Akce kanálu\n(P) Nápověda (tato obrazovka)\n(E) Emoji\n(Space) Psát/Odpovědět\n(Enter) Přejít na zprávy
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	Domů (H) (C)hat Kon(f)ig (D)M Uzly (N) Nástr. (L)
+(H)ome (C)hat C(f)g (N)odes Too(l)s	Domů (H) (C)hat Kon(f)ig Uzly (N) Nástr. (L)
 (L)ocate	(L)okalizovat
 (L)ocation: %s	Poloha (L): %s
 (M)ute	Ztlu(m)it
@@ -392,6 +392,7 @@ LINE OF SIGHT	PŘÍMÁ VIDITELNOST
 LIVE	ŽIVĚ
 LONGEST SILENT	NEJDÉLE ZTICHLÉ
 Landscape	Na šířku
+Landscape 180	Na šířku 180
 Language	Jazyk
 Language: %s	Jazyk: %s
 Large	Velké
@@ -722,6 +723,7 @@ Spell Check: %s%s	Kontrola pravopisu: %s%s
 Splash Melody: %s	Úvodní melodie: %s
 Splash melody: %s	Úvodní melodie: %s
 Stale - 	Zastaralé -
+Startup sound	Úvodní melodie
 State Map	Mapa regionu
 State map disabled	Mapa regionu vypnuta
 State map unavailable	Mapa regionu není k dispozici

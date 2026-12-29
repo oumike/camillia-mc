@@ -249,8 +249,12 @@ enum : uint8_t {
     UI_ORIENT_LANDSCAPE    = 0,
     UI_ORIENT_PORTRAIT     = 1,
     UI_ORIENT_PORTRAIT_180 = 2,
-    UI_ORIENT_COUNT        = 3,
+    UI_ORIENT_LANDSCAPE_180 = 3,
+    UI_ORIENT_COUNT        = 4,
 };
+inline bool uiOrientIsPortrait(uint8_t o) {
+    return o == UI_ORIENT_PORTRAIT || o == UI_ORIENT_PORTRAIT_180;
+}
 
 // Letters rather than 0..2: an old pad byte must read as unset, not as a choice.
 static constexpr uint8_t kNavAlignUnset  = 0;
@@ -269,7 +273,7 @@ inline NavAlign cfgNavAlign(const McConfig &c) {
     if (c.navAlign == kNavAlignCenter) return NAV_ALIGN_CENTER;
     if (c.navAlign == kNavAlignRight)  return NAV_ALIGN_RIGHT;
 #if NAV_ALIGN_DEFAULT_SIDE_IN_LANDSCAPE
-    if (c.uiOrientation == 0) return NAV_ALIGN_LEFT;
+    if (!uiOrientIsPortrait(c.uiOrientation)) return NAV_ALIGN_LEFT;
 #endif
     return NAV_ALIGN_CENTER;
 }

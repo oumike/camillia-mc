@@ -737,8 +737,9 @@
 #define MY_NAV_BAR_ENABLED 0
 #endif
 
-// Config opens on a grid of section buttons (Radio & Identity, Connections,
-// Display, ...), and a tap or Enter lists that section's rows, on every board.
+// Config opens on a grid of section buttons (Radio & Identity, Channels,
+// Connections, ...), and a tap or Enter lists that section's rows, on every
+// board; Channels opens the channel list.
 // Two columns, three where the screen is wide enough (see buildCfgGrid()).
 // Keys walk the grid the way they walk the rows, and the close key steps back
 // out of a section before it closes Config.
@@ -1000,13 +1001,6 @@
 // follows the screen and its own on/off controls, and nothing else.
 #define MY_KB_LIGHT_TIMEOUT_S 0
 #define MY_KB_BLINK_ENABLED 1
-// Boards whose keyboard light blinks for unread messages while the screen is
-// off, and so have a setting to stop it.
-#if defined(DEVICE_TDECK)
-#define HAS_KB_BLINK 1
-#else
-#define HAS_KB_BLINK 0
-#endif
 // Flashes per notification cycle. DMs get the longer pattern: with no
 // notification LED on either board, length is what distinguishes them.
 #define MY_KB_BLINK_CHAN_FLASHES 1
@@ -1189,6 +1183,11 @@ extern int VISIBLE_LINES;   // visible rows at LINE_H spacing
 #define CHAN_GLOBAL      (-100)
 #define MAX_CHANNELS     (MESH_CHANNELS + 2)  // MESH_CHANNELS + DM + LIVE
 #endif
+// Direct-message conversations are tabs of the chat screen too, above every
+// channel: tab CHAN_DM_FIRST + n is s_dmTabs[n] (src/ui/01_core.inc).
+#define DM_TABS          24
+#define CHAN_DM_FIRST    MAX_CHANNELS
+#define CHAT_TABS        (MAX_CHANNELS + DM_TABS)
 #if defined(DEVICE_CARDPUTER_LORA_HAT)
 #define MAX_MSG_LINES    64   // DRAM-sized history for Cardputer (leave headroom for Wi-Fi/tasks)
 #else

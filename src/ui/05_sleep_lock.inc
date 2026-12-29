@@ -288,10 +288,16 @@ static int sleepOverlayMsgRowWidth() {
 // and leaves 24 px at the bottom.
 // Standard 320x240 lock screens fit six single-line messages: 6*15 + 5*6 =
 // 120 px, running 116..236 with four pixels left at the bottom.
-static constexpr int kTdeckProMsgTop        = 116;
+#if HAS_RUNTIME_ORIENTATION
+// Set at boot for portrait (orientationApplyOverlayGeometry()).
+#define OVERLAY_GEOM static int
+#else
+#define OVERLAY_GEOM static constexpr int
+#endif
+OVERLAY_GEOM kTdeckProMsgTop                = 116;
 static constexpr int kTdeckProMsgLineH      = 15;   // montserrat_12 line box
 static constexpr int kTdeckProMsgMaxLines   = 2;    // per message
-static constexpr int kTdeckProMsgTotalLines = 6;    // across the whole block
+OVERLAY_GEOM kTdeckProMsgTotalLines = 6;    // across the whole block
 static constexpr int kTdeckProMsgGapY       = 6;    // between messages, not lines
 // Space between the bold half of a row and the rest, as real pixels rather than
 // a trailing space character: whether LVGL counts a trailing space in a text's
@@ -310,14 +316,28 @@ static inline const lv_font_t *glanceBandFont() {
 // only if the two match -- a heavier date beside a lighter battery reads as two
 // unrelated things that happen to share a row.
 static constexpr int kTdeckProBandInset    = 8;    // from either edge
-static constexpr int kTdeckProBandTop      = 4;
+OVERLAY_GEOM kTdeckProBandTop      = 4;
 // Same order and grouping as the Pro, compressed into 80 px less height. The
 // smaller faces also avoid linking 24 px and 40 px LVGL glyph tables solely for
 // a backlit lock screen.
-static constexpr int kTdeckProTitleTop     = 24;   // 18 px face, 21 px line box
-static constexpr int kTdeckProNodeTop      = 54;   // 14 px face, 16 px line box
-static constexpr int kTdeckProTimeTop      = 72;   // 32 px face, 35 px line box
+OVERLAY_GEOM kTdeckProTitleTop     = 24;   // 18 px face, 21 px line box
+OVERLAY_GEOM kTdeckProNodeTop      = 54;   // 14 px face, 16 px line box
+OVERLAY_GEOM kTdeckProTimeTop      = 72;   // 32 px face, 35 px line box
+#undef OVERLAY_GEOM
+#if HAS_RUNTIME_ORIENTATION
+// camillia-mt's portrait values. Landscape is what they start as.
+static void orientationApplyOverlayGeometry() {
+    if (!uiPortrait()) return;
+    kTdeckProMsgTop        = 150;
+    kTdeckProMsgTotalLines = 8;
+    kTdeckProBandTop       = 8;
+    kTdeckProTitleTop      = 30;
+    kTdeckProNodeTop       = 58;
+    kTdeckProTimeTop       = 82;
+}
+#else
 static inline void orientationApplyOverlayGeometry() {}
+#endif
 // However tight the row gets, leave this much for the message itself -- the
 // point of the change is to show some of what was said, so a long channel name
 // and a long sender name must give way to it rather than squeeze it to nothing.
@@ -2094,7 +2114,7 @@ static bool chatScreenIsForeground() {
     // Not a modal, but it covers chat all the same, and the chat button's
     // second press must not open the channel list from behind it.
     if (s_homeDash) return false;
-    return !s_cfgModal && !s_dmModal && !s_nodesModal && !s_liveModal
+    return !s_cfgModal && !s_nodesModal && !s_liveModal
         && !s_composeModal && !s_emojiPickerModal && !s_legendModal
         && !s_channelActionsModal && !s_serversModal && !s_srvAdminModal
         && !s_releaseNotesModal && !s_sysStatsModal

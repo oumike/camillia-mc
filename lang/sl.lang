@@ -75,7 +75,7 @@
 (D)iscovery	Odkrivanje (D)
 (F)avorite	Priljubljeno (F)
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Začetna plošča\n(C) Klepet (znova: kanali)\n(F) Nastavitve\n(D) Neposredna sporočila\n(N) Vozlišča\n(L) Orodja (Live, grafi)\n(A) Dejanja kanala\n(P) Pomoč (ta zaslon)\n(E) Emoji\n(Space) Piši/Odgovori\n(Enter) Pojdi na sporočila
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	Domov (H) Klepet (C) Nast. (F) (D)M Vozl. (N) Orodja (L)
+(H)ome (C)hat C(f)g (N)odes Too(l)s	Domov (H) Klepet (C) Nast. (F) Vozl. (N) Orodja (L)
 (L)ocate	(L)ociraj
 (L)ocation: %s	(L)okacija: %s
 (M)ute	Utišaj (M)
@@ -389,6 +389,7 @@ LINE OF SIGHT	VIDNA ČRTA
 LIVE	V ŽIVO
 LONGEST SILENT	NAJDLJE TIHI
 Landscape	Ležeče
+Landscape 180	Ležeče 180
 Language	Jezik
 Language: %s	Jezik: %s
 Large	Veliko
@@ -722,6 +723,7 @@ Spell Check: %s%s	Preverjanje črkovanja: %s%s
 Splash Melody: %s	Zagonska melodija: %s
 Splash melody: %s	Zagonska melodija: %s
 Stale - 	Zastarelo -
+Startup sound	Zagonska melodija
 State Map	Zemljevid regije
 State map disabled	Zemljevid regije onemogočen
 State map unavailable	Zemljevid regije ni na voljo

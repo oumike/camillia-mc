@@ -35,6 +35,8 @@ env_label() {
 		m9)               echo "Elecrow ThinkNode M9" ;;
 		wio-tracker-l2)   echo "Seeed Wio Tracker L2" ;;
 		mesh-deck)        echo "Attaky Mesh Deck / LoRa Pager / Pager 1W" ;;
+		crowpanel-35)     echo "Elecrow CrowPanel Advance 3.5\"" ;;
+		tlora-pager-tft)  echo "LilyGo T-LoRa Pager" ;;
 		tanmatsu)         echo "Nicolai Electronics Tanmatsu" ;;
 		*)                echo "$1" ;;
 	esac
@@ -97,6 +99,8 @@ show_usage() {
 	echo "  --m9, -9                Elecrow ThinkNode M9 (m9)"
 	echo "  --wio, -w               Seeed Wio Tracker L2 (wio-tracker-l2)"
 	echo "  --mesh-deck, -M         Attaky Mesh Deck / LoRa Pager / Pager 1W (mesh-deck)"
+	echo "  --crowpanel-35          Elecrow CrowPanel Advance 3.5\" (crowpanel-35)"
+	echo "  --pager, -P             LilyGo T-LoRa Pager (tlora-pager-tft)"
 	echo "  --tanmatsu              Nicolai Electronics Tanmatsu (tanmatsu)"
 	echo "  --env=NAME              Any environment in platformio.ini"
 	echo "                          With none, you're asked."
@@ -188,6 +192,8 @@ for arg in "$@"; do
 		--m9|-9)                select_env_or_exit "m9" ;;
 		--wio|--wio-tracker-l2|-w) select_env_or_exit "wio-tracker-l2" ;;
 		--mesh-deck|--attaky|-M) select_env_or_exit "mesh-deck" ;;
+		--crowpanel-35)         select_env_or_exit "crowpanel-35" ;;
+		--pager|-P)             select_env_or_exit "tlora-pager-tft" ;;
 		--tanmatsu)             select_env_or_exit "tanmatsu" ;;
 		--env=*)                select_env_or_exit "${arg#--env=}" ;;
 		--erase|-E)       ERASE_FIRST=true ;;

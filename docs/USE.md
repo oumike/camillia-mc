@@ -127,7 +127,6 @@ These work from the main screens (not while you are typing in a text box):
 | --- | --- |
 | **H** | Home |
 | **C** | Chat (on the chat screen, opens the channel list) |
-| **D** | Direct messages |
 | **N** | Contacts |
 | **A** | Channel Actions |
 | **L** | Tools |
@@ -137,20 +136,28 @@ These work from the main screens (not while you are typing in a text box):
 | **E** | Emoji picker, sending one emoji to the current channel (on the chat screen) |
 
 **Alt** chords do the same from anywhere, including from inside other screens:
-**Alt+H** Home, **Alt+C** Chat, **Alt+D** Direct messages, **Alt+N** Contacts,
+**Alt+H** Home, **Alt+C** Chat, **Alt+N** Contacts,
 **Alt+L** Tools, **Alt+F** Settings, **Alt+P** Help, and **Alt+Backspace** Back.
 Alt chords need T-Deck keyboard firmware that reports raw key presses; with the
 stock keyboard firmware, use the plain letters.
 
 ### Touch and the nav bar
 
-The bar along the bottom has, left to right: **Home**, **Chat**, **Direct
-messages**, **Contacts**, **Tools**, **Settings** and **?** (Help). It also shows
-small status icons for GPS, Wi-Fi and new direct messages.
+The bar along the bottom has, left to right: **Home**, **Chat**,
+**Contacts**, **Tools**, **Settings** and **?** (Help). **Chat** blinks while
+there are unread messages, on a channel or direct. The bar also shows small
+status icons for GPS and Wi-Fi.
 
 **Settings → Display** can hide the bar on boards with a keyboard, or move it to
 the left or right edge. On the Tanmatsu each button also shows the shape printed
 on the coloured function key that opens it.
+
+Boards with function keys or buttons:
+
+| Board | Keys |
+| --- | --- |
+| **Tanmatsu** | The six coloured keys follow the bar: Home, Chat, Contacts, Tools, Settings, Help |
+| **M9** | **Home** Home, **Messages** Chat, the button below Home Settings, **Map** Contacts, the button below Back Tools |
 
 On the Tanmatsu, the channel list can stay beside the chat. From the chat,
 **Left** moves into the list: Up/Down choose, **Enter** switches and **Right**
@@ -175,6 +182,33 @@ The Wio Tracker L2 has no keyboard, so everything is done by touch.
 - **Wake button:** touch does not wake the screen. Tap the Wake button to turn
   the screen off, or, when it is dark, to show the lock screen. Hold it to wake
   the screen or unlock it.
+
+### On the CrowPanel 3.5"
+
+Like the Wio Tracker L2, it is used entirely by touch, with the same on-screen
+keyboard and buttons. It has no wake button: tap the screen to wake or unlock
+it. There is no battery reading and no sound. Held upright (**Settings → Display →
+Screen orientation**), its nav bar is taller and the keyboard sits at the bottom
+with the chat in view above it.
+
+### On the T-LoRa Pager
+
+There is no touch screen: the wheel and the keyboard do everything.
+
+- **Wheel:** turn it to move through lists, menus and buttons, and click it to
+  open or choose.
+- **Chat:** the channel list, with your direct messages, stays beside the chat.
+  Turning the wheel switches between them. Click it to move onto the messages,
+  where turning goes from one to the next, and click again to leave. **Enter** or
+  **Space** replies to the highlighted message.
+- **Writing:** the wheel moves the text cursor. Turn it past the end of the text
+  to reach the emoji button, then click.
+- **Map:** the wheel moves it up and down. **I**, **J**, **K** and **L** move it
+  every way; **M** and **N** zoom.
+- **Symbol+Backspace** goes to Home from anywhere. The Pager has no Alt key, so
+  use the plain letters in [Global shortcuts](#global-shortcuts).
+- **BOOT** is the screen button: tap it to put the screen away or show the lock
+  screen, and hold it to unlock.
 
 ### Screen timeout and the lock screen
 
@@ -247,7 +281,7 @@ Press **A** for **Channel Actions**:
 **(M)anage channels** shows 40 slots, empty ones as
 `N  (empty)`. Pick a slot
 with the trackball and press Enter to edit it. The same list is in **Settings →
-Radio & Identity → Channels**.
+Channels**.
 
 The channel editor has these rows:
 
@@ -268,7 +302,8 @@ The three types:
   Anyone who joins the same hashtag name hears it. Picking Hashtag puts `#` in
   front of the name for you.
 - **Private:** a channel with its own secret key. Everyone on it needs the same
-  name and key. Type the key as base64 of 16 or 32 bytes. The T-Deck keyboard has
+  name and key. Type the key as hex (as the MeshCore app shows it) or base64, of
+  16 or 32 bytes. The T-Deck keyboard has
   no `=` key, so the key editor has an on-screen **=** button for base64
   padding.
 
@@ -364,24 +399,22 @@ repeater has been heard passing this on yet.**
 
 ## Direct messages
 
-Press **D** for **Direct Messages**. The left pane, **Conversations**, lists
-your threads; the right pane, **Messages**, shows the selected one.
-
-| Key | Effect |
-| --- | --- |
-| **Up/Down** | Pick a conversation |
-| **Enter** or **Right** | Move into the thread; Up/Down then scroll it |
-| **Left** or **Backspace** | Back to the conversation list |
-| **Space** | Write to the selected contact |
-| **N** | Contacts |
+Direct messages are in the channel list, below the channels, each with an
+envelope and the contact's name. They open and work like a channel: pick one
+from the list, press **Space** to write, and select a message to see its
+details. **Edit** in Channel Actions is for channels only.
 
 To start a new conversation, open **Contacts** (**N**), pick someone and press
-**D**. A thread with a node that is no longer a contact is marked **(not a
-contact)**. To write to it again, wait until its next advert adds it back.
+**D**. Once there is a message in it, it stays in the channel list, which holds
+up to 24 conversations.
+To write to someone who is no longer a contact, wait until their next advert
+adds them back.
 
 Your own direct messages show the same marks and **↻N** as channel posts.
-Once the thread is focused, select one of your messages to see which
-repeaters were heard.
+Select one to see which repeaters were heard.
+
+Command lines to repeaters are not listed here. They have their own screen: see
+[Repeater admin](#repeater-admin).
 
 ## Contacts
 
@@ -421,7 +454,7 @@ here too.
 | Action | What it does |
 | --- | --- |
 | **Log (i)n** | Repeaters and room servers only: log in with a password. See [Repeaters and room servers](#repeaters-and-room-servers). |
-| **(D)irect message** | Opens your thread with this contact. For a repeater it reads **(D) Command line**; for a room server, **(D) Room posts**. |
+| **(D)irect message** | Opens your conversation with this contact in the chat. For a repeater it reads **(D) Command line** and opens the [repeater screen](#repeater-admin); for a room server, **(D) Room posts**. |
 | **Show (p)ath** | Lists the repeaters a direct message takes. Otherwise it says **In direct radio range, no repeaters between.** or **No path known. Messages flood until one is learned.** |
 | **(R)eset path** | Forgets the learned route: **Path reset. The next message floods and learns a new one.** Use it when messages stop getting through after the network changed. |
 | **(F)avourite** / **Un(f)avourite** | Pins the contact to the top of the list. |
@@ -487,23 +520,25 @@ Logins last until the device restarts.
 
 ### Repeater admin
 
-Opening a repeater shows the **Repeater** screen:
+Opening a repeater shows its own full-screen page, titled with its name. It has
+two views, and **Left/Right** switches between them:
 
-- **Status:** the route, whether you are admin or guest, the repeater's status
-  and its **Neighbours** (up to 10, with SNR and how long ago each was heard).
-- **Console:** a command thread. Press **Space** to write a command, for example
-  `ver`, `clock` or `get name`. The repeater's replies appear in the thread.
+- **Console:** the commands you sent (`> ver`) and the repeater's replies.
+  Press **Space** to write a command, for example `ver`, `clock` or `get name`.
   Commands need the admin password; as a guest you see **Commands need the admin
   password. I to log in again.**
+- **Status:** the route, whether you are admin or guest, the repeater's status
+  and its **Neighbours** (up to 10, with SNR and how long ago each was heard).
 
 | Key | Effect |
 | --- | --- |
-| **Space** | Write a command |
-| **R** | Refresh status |
-| **N** | Refresh neighbours |
+| **Space** or **Enter** | Write a command |
+| **C** | Console |
+| **R** | Status, refreshed |
+| **N** | Neighbours, refreshed |
 | **I** | Log in again |
-| **Up/Down** | Scroll the console |
-| **Left/Right** | Scroll the status pane |
+| **Left/Right** | Switch between the console and the status |
+| **Up/Down** | Scroll |
 | **Backspace** | Back |
 
 While waiting you see **Asking...**; then the answer, **No reply.**, **Reply not
@@ -554,7 +589,6 @@ immediately.
 | **LoRa module** | Mesh Deck with a LoRa Pager only. See [below](#mesh-deck-with-a-lora-pager). | LoRa Pager |
 | **High power** | LoRa Pager 1W only. | On |
 | **Send advert** | **(Z)ero-hop** or **(F)lood**. | |
-| **Channels** | The channel list (same as Channel Actions → Manage channels). | |
 
 Presets:
 
@@ -603,6 +637,11 @@ again. Check what your region allows before using 30 dBm.
 The MeshCore phone app and exported settings carry the radio's own setting,
 without the 8 dB.
 
+### Channels
+
+Opens the channel list, the same one as **Channel Actions → Manage channels**.
+See [Adding and editing channels](#adding-and-editing-channels).
+
 ### Connections
 
 | Row | What it does | Default |
@@ -616,7 +655,7 @@ without the 8 dB.
 When the battery runs critically low, the device turns Wi-Fi off to save power
 (**Wi-Fi is off to save the battery.**). It comes back after a restart.
 
-### Companion (phone app)
+### Companion
 
 | Row | What it does | Default |
 | --- | --- | --- |
@@ -669,6 +708,7 @@ Leave these alone unless your mesh asks you to change them.
 | Row | What it does | Default |
 | --- | --- | --- |
 | **Theme** | Pick a color theme; the squares show its background, panel and accent colors. The device asks first, then restarts to apply it. Each comes in Dark and Light: Camillia, Evergreen, Earthy, Solarized, Crimson Blue, Scarlet Pop, Ink Wash, Lavendar Fields, Wild Flowers, Quiet Luxury, Morning Dew, Winter Chill. | Camillia Dark |
+| **Screen orientation** | Wio Tracker L2 and CrowPanel 3.5" only. **Landscape**, **Portrait**, **Portrait 180** or **Landscape 180**; the 180 choices are the same shape upside down. The device asks first, then restarts to apply it. | Landscape |
 | **Brightness** | 10 to 100%, in steps of 10. | 50% |
 | **Screen timeout** | **Never**, 15 s, 30 s, 1, 2, 5, 10 or 30 min. | 30 s |
 | **Clock** | 24-hour or 12-hour. | 24-hour |
@@ -689,6 +729,7 @@ silent. The Mesh Deck needs a LoRa Pager for both.
 | --- | --- | --- |
 | **Mute alerts** | Silences the alert sound. Vibration has its own setting. | Off |
 | **Alert sound** | **Default**, **Chirpy** or **Bass**. | Default |
+| **Startup sound** | The tune played while the device starts. | On |
 | **Volume** | How loud, in steps of 10%. Plays a sample. | |
 | **Vibration** | Mesh Deck with a LoRa Pager only. **Off**, **Pulse**, **Gentle**, **Long** or **Heartbeat**. | Pulse |
 | **Keyboard blink** | T-Deck only. Blinks the keyboard light while the screen is off and something is unread. Any key press stops it until the next message. | On |
@@ -767,12 +808,19 @@ the battery level and the GPS state.
 
 | Page | What it has |
 | --- | --- |
-| **Config** | The same settings as on the device, in sections: **Radio & identity**, **Location** (including manual latitude and longitude), **Contacts**, **Telemetry**, **Companion**, **MeshCore advanced**, **Wi-Fi** (with the **Global channel** switch), and **Display** with a theme picker. Press **Save** to apply. The Wi-Fi password field stays empty; leave it empty to keep the saved password. |
+| **Config** | The same settings as on the device, in sections: **Radio & identity**, **Channels** (see below), **Location** (including manual latitude and longitude, typed or chosen with **Pick on map**), **Contacts**, **Telemetry**, **Companion**, **MeshCore advanced**, **Wi-Fi** (with the **Global channel** switch), and **Display** with a theme picker. Press **Save** to apply. Saving a new theme or screen orientation restarts the device; turn **Web config** on again there to come back. The Wi-Fi password field stays empty; leave it empty to keep the saved password. |
 | **Live** | Updates every 2 seconds: stats, charts of channel utilization, SNR and RSSI, and **Recently heard**. |
 | **Chat** | Pick a channel or conversation, read it and send messages. Your messages show the same delivery marks and **↻N** repeats. |
 | **Nodes** | Your contacts and heard nodes on a map and in a list, with search and filters (Chat, Repeater, Room, Sensor, Other, Favourites, With location, Heard, not added). The map needs internet access in the browser. |
 | **Utilities** | **Zero-hop advert** and **Flood advert**; **Discover** (listens for 12 seconds); **Take screenshot** (saves the device screen as a PNG); **Restart** (saves settings first). |
 | **About** | The firmware version, who made it, and links to the website and GitHub, with the same QR codes as the device. They work offline, on the device's hotspot. |
+
+In **Config → Channels** you can add, edit and delete channels, as in the
+[channel editor](#adding-and-editing-channels) on the device. Each channel has
+its own **Save channel** button, apart from the page's **Save**. The page never
+shows a saved channel key: leave the key empty to keep it, or look it up on the
+device. Copy a key made with **Generate key** before saving. The page is not
+encrypted, so set private keys only on a Wi-Fi network you trust.
 
 The web config never shows or exports your private key.
 
@@ -782,7 +830,7 @@ The device can act as a companion radio for the official MeshCore app.
 
 **Over Bluetooth:**
 
-1. Turn on **Settings → Companion (phone app) → Bluetooth**.
+1. Turn on **Settings → Companion → Bluetooth**.
 2. Note the **Bluetooth PIN**.
 3. In the MeshCore app, connect to the device. Its Bluetooth name starts with
    `MeshCore-`. Enter the PIN when asked.
@@ -790,7 +838,7 @@ The device can act as a companion radio for the official MeshCore app.
 If Bluetooth won't start (**Not enough free memory to start Bluetooth. Turn
 Wi-Fi off and try again.**), turn Wi-Fi off and try again.
 
-**Over USB:** turn on **Settings → Companion (phone app) → USB companion** and connect the app over USB
+**Over USB:** turn on **Settings → Companion → USB companion** and connect the app over USB
 serial. While it is on, the serial console stops taking commands.
 
 The app sees the same channel slots as the device.
@@ -810,7 +858,7 @@ name, location, contacts, telemetry, companion, advanced, Wi-Fi, Global
 switch and display settings.
 
 To include your private key (to move your identity to another device), tick
-**Export private key** (K) in the same popup before choosing the name. It is off
+**Export private key** (K) at the top of the same popup before choosing the name. It is off
 every time. The device then warns that the file **holds your
 private key: keep the card safe.** Without it, the file holds no key.
 
@@ -824,10 +872,12 @@ private key: keep the card safe.** Without it, the file holds no key.
 With more than one file it asks **Import which file?**, Camillia files first,
 newest first. It then asks **Replace settings from the card?**:
 
-- **Import** applies the settings. For a backup this row reads **Import (N
-  channels, M contacts)** and leaves your private key alone.
+- **Import (restarts)** applies the settings. For a backup this row reads
+  **Import (N channels, M contacts)** and leaves your private key alone.
 - **Import, with private key (restarts)** appears when the file holds a key.
-  It also replaces your identity, then restarts.
+  It also replaces your identity.
+
+The device always restarts after an import, so every setting takes effect.
 
 A backup adds its channels to empty slots and its contacts to your contact
 list. Channels with a key you already have, and contacts you already have, are
@@ -893,7 +943,7 @@ wait a minute and reload.
 
 **The map is blank.**
 The device map needs a Wi-Fi network connection or cached tiles on the SD card.
-The web config map needs internet access on the browser's side.
+The web config maps need internet access on the browser's side.
 
 **Firmware Update says to use Launcher, or that OTA needs the factory image.**
 See [Firmware Update](#firmware-update).

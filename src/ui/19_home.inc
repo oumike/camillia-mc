@@ -327,6 +327,11 @@ static void homeDashCarouselGo(int delta) {
 // Up/Down off the row put it away. Enter opens what the cursor is on.
 // Returns true when the key was the cursor's.
 static bool homeDashCursorKey(char k) {
+#if defined(DEVICE_TLORA_PAGER_TFT)
+    // One axis: the wheel steps across the cards.
+    if (k == KEY_SCROLL_UP || k == 'j' || k == 'J')      k = KEY_PREV_CHAN;
+    else if (k == KEY_SCROLL_DN || k == 'k' || k == 'K') k = KEY_NEXT_CHAN;
+#endif
     const bool up    = (k == KEY_SCROLL_UP || k == 'j' || k == 'J');
     const bool down  = (k == KEY_SCROLL_DN || k == 'k' || k == 'K');
     const bool left  = (k == KEY_PREV_CHAN);

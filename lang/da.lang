@@ -73,7 +73,7 @@
 (D)iscovery	Opdagelse (D)
 (F)avorite	(F)avorit
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Startpanel\n(C) Chat (igen: kanaler)\n(F) Konfiguration\n(D) Direkte beskeder\n(N) Noder\n(L) Værktøjer (Live, diagrammer)\n(A) Kanalhandlinger\n(P) Hjælp (denne skærm)\n(E) Emoji\n(Space) Skriv/Svar\n(Enter) Fokusér beskeder
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	Hjem (H) (C)hat Kon(f)ig (D)M (N)oder Værkt. (L)
+(H)ome (C)hat C(f)g (N)odes Too(l)s	Hjem (H) (C)hat Kon(f)ig (N)oder Værkt. (L)
 (L)ocate	(L)okalisér
 (L)ocation: %s	P(l)acering: %s
 (M)ute	Slå lyd fra (M)
@@ -384,6 +384,7 @@ L/R=Change   Enter=Save   %s=Back	V/H=Skift   Enter=Gem   %s=Tilbage
 LINE OF SIGHT	FRI SIGT
 LONGEST SILENT	STILLE LÆNGST
 Landscape	Liggende
+Landscape 180	Liggende 180
 Language	Sprog
 Language: %s	Sprog: %s
 Large	Stor
@@ -708,6 +709,7 @@ Spell Check: %s%s	Stavekontrol: %s%s
 Splash Melody: %s	Opstartsmelodi: %s
 Splash melody: %s	Opstartsmelodi: %s
 Stale - 	Forældet -
+Startup sound	Opstartsmelodi
 State Map	Regionskort
 State map disabled	Regionskort deaktiveret
 State map unavailable	Regionskort ikke tilgængeligt

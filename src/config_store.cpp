@@ -35,6 +35,21 @@ size_t prefsGetBytesPrefix(Preferences &p, const char *key, void *buf, size_t ma
     return got;
 }
 
+static constexpr const char* kOrientKey = "uiOrient";
+
+uint8_t cfgStoredOrientation() {
+    const uint8_t seed = (ORIENTATION_SEED_PORTRAIT != 0) ? UI_ORIENT_PORTRAIT : UI_ORIENT_LANDSCAPE;
+#if HAS_RUNTIME_ORIENTATION
+    Preferences p;
+    if (!p.begin(kCmcNvsNs, true)) return seed;
+    const uint8_t o = p.isKey(kOrientKey) ? p.getUChar(kOrientKey, seed) : seed;
+    p.end();
+    return o < UI_ORIENT_COUNT ? o : seed;
+#else
+    return seed;
+#endif
+}
+
 bool persistConfigToPrefs() {
     s_cfg.magic   = MC_CONFIG_MAGIC;
     s_cfg.version = MC_CONFIG_VERSION;
@@ -45,6 +60,9 @@ bool persistConfigToPrefs() {
         return false;
     }
     const size_t wrote = p.putBytes(kCfgBlobKey, &s_cfg, sizeof(s_cfg));
+#if HAS_RUNTIME_ORIENTATION
+    p.putUChar(kOrientKey, s_cfg.uiOrientation);
+#endif
     p.end();
     if (wrote != sizeof(s_cfg)) {
         Serial.printf("[cfg] save FAILED: wrote %u of %u bytes (NVS full?)\n",
@@ -72,6 +90,7 @@ void serviceConfigFlush(uint32_t nowMs) {
 }
 
 void applyLoadedConfigInvariants() {
+    s_cfg.uiOrientation = cfgStoredOrientation();
     s_cfg.tzDef[sizeof(s_cfg.tzDef) - 1] = '\0';
     s_cfg.ntpServer[sizeof(s_cfg.ntpServer) - 1] = '\0';
     s_cfg.wifiSsid[sizeof(s_cfg.wifiSsid) - 1] = '\0';

@@ -74,7 +74,7 @@
 (D) Direct Messages\n(C) Configuration\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(H) Channel selector\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(D) Direktnachrichten\n(C) Konfiguration\n(N) Knoten\n(L) Werkzeuge (Live, Diagramme)\n(A) Kanalaktionen\n(H) Kanalauswahl\n(P) Hilfe (dieser Bildschirm)\n(E) Emoji\n(Space) Schreiben/Antworten\n(Enter) Nachrichten fokussieren
 (F)avorite	(F)avorit
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Start-Dashboard\n(C) Chat (erneut: Kanäle)\n(F) Konfiguration\n(D) Direktnachrichten\n(N) Knoten\n(L) Werkzeuge (Live, Diagramme)\n(A) Kanalaktionen\n(P) Hilfe (dieser Bildschirm)\n(E) Emoji\n(Space) Schreiben/Antworten\n(Enter) Nachrichten fokussieren
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	Start (H) (C)hat C(f)g (D)M K(n)oten Werkz. (L)
+(H)ome (C)hat C(f)g (N)odes Too(l)s	Start (H) (C)hat C(f)g K(n)oten Werkz. (L)
 (L)ocate	Orten (L)
 (L)ocation: %s	Standort (L): %s
 (M)ute	Stu(m)m
@@ -373,6 +373,7 @@ L/R=Change   Enter=Save   %s=Back	L/R=Ändern   Enter=Speichern   %s=Zurück
 LINE OF SIGHT	SICHTVERBINDUNG
 LONGEST SILENT	AM LÄNGSTEN STILL
 Landscape	Querformat
+Landscape 180	Querformat 180
 Language	Sprache
 Language: %s	Sprache: %s
 Large	Groß
@@ -693,6 +694,7 @@ Spell Check: %s%s	Rechtschreibprüfung: %s%s
 Splash Melody: %s	Startmelodie: %s
 Splash melody: %s	Startmelodie: %s
 Stale - 	Veraltet -
+Startup sound	Startmelodie
 State Map	Regionalkarte
 State map disabled	Regionalkarte deaktiviert
 State map unavailable	Regionalkarte nicht verfügbar

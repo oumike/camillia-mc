@@ -161,13 +161,9 @@ static void handleEmojiPickerKey(char k, bool fromJkLetter) {
     }
     int delta = 0;
 #if defined(DEVICE_TLORA_PAGER_TFT)
-    // The wheel is one axis, so the grid reads to it as one long line, in the
-    // direction the chat cursor takes (camillia-mt 24_keyboard.inc).
-    const bool invertScrollNav = kPagerWheelChatNav && !fromJkLetter;
-    if (k == KEY_SCROLL_UP || k == KEY_SCROLL_DN) {
-        const bool forward = (k == KEY_SCROLL_UP) ? invertScrollNav : !invertScrollNav;
-        delta = forward ? 1 : -1;
-    }
+    // The wheel is one axis, so the grid reads to it as one long line.
+    if (k == KEY_SCROLL_UP)       delta = -1;
+    else if (k == KEY_SCROLL_DN)  delta = 1;
 #else
     if (fromJkLetter && k == KEY_SCROLL_UP)       delta = -1;
     else if (fromJkLetter && k == KEY_SCROLL_DN)  delta = 1;
@@ -336,7 +332,9 @@ static void pumpKeyboardInput() {
             // KEY_SCROLL_UP/DN. Everything past this — chat, lists, the
             // dropdown, the sliders — sees a single consistent direction, and
             // j/k are untouched because they never come through this call.
-            if (s_cfg.invertScroll) {
+            // The Pager's driver reports a forward turn as KEY_SCROLL_UP, and
+            // forward is the next row, as on camillia-mt.
+            if (s_cfg.invertScroll != kPagerWheelChatNav) {
                 if (k == KEY_SCROLL_UP)      k = KEY_SCROLL_DN;
                 else if (k == KEY_SCROLL_DN) k = KEY_SCROLL_UP;
             }
@@ -429,7 +427,7 @@ static void pumpKeyboardInput() {
             }
             // The press that wakes the screen does nothing else — it is consumed
             // here. On the M9 this used to also run the global-navigation keys,
-            // so a pocket press of Messages both woke the device and opened DMs,
+            // so a pocket press of Messages both woke the device and opened chat,
             // which is the front half of the accident described above.
             return;
         }
@@ -576,6 +574,7 @@ static void pumpKeyboardInput() {
                                || s_cfgSliderModal
                                || s_cfgBrightModal
                                || s_cfgModal
+                               || s_srvAdminModal
                                || (s_composeModal && !s_emojiPickerModal)
                                || s_nodeLocateModal;
         if (!m9FourWay) {
@@ -592,8 +591,10 @@ static void pumpKeyboardInput() {
         // Enable vim-style j/k navigation for all keyboard-capable builds.
         k = remapJkUiKey(k, !typingContext);
 
-#if defined(DEVICE_M9) || defined(DEVICE_MESH_DECK) || defined(DEVICE_TANMATSU)
-        // The physical D-pads (and the Tanmatsu's arrow keys) arrive as scroll
+#if defined(DEVICE_M9) || defined(DEVICE_MESH_DECK) || defined(DEVICE_TANMATSU) \
+    || defined(DEVICE_TLORA_PAGER_TFT)
+        // The physical D-pads (and the Tanmatsu's arrow keys, and the Pager's
+        // wheel, turned the right way round above) arrive as scroll
         // keys in one-dimensional contexts and must keep j/k direction
         // (camillia-mt's parity rule).
         if (!typingContext && (rawKey == KEY_SCROLL_UP || rawKey == KEY_SCROLL_DN)) {
@@ -669,6 +670,26 @@ static void pumpKeyboardInput() {
                 continue;
             }
 #endif
+#if defined(DEVICE_TLORA_PAGER_TFT)
+            // One axis: the wheel steps the caret a character at a time, and past
+            // the end of the text onto the emoji button (camillia-mt). Any other
+            // key goes back to the message and still does its own job.
+            if (s_composeEmojiFocused && k != KEY_SCROLL_DN) {
+                setComposeEmojiFocus(false);
+                if (k == KEY_ENTER || k == KEY_ROLLER) {
+                    openEmojiPicker(/*sendMode=*/false);
+                    continue;
+                }
+                if (k == KEY_SCROLL_UP) continue;
+            }
+            if (k == KEY_SCROLL_UP) { lv_textarea_cursor_left(s_composeInput); continue; }
+            if (k == KEY_SCROLL_DN) {
+                const uint32_t before = lv_textarea_get_cursor_pos(s_composeInput);
+                lv_textarea_cursor_right(s_composeInput);
+                if (lv_textarea_get_cursor_pos(s_composeInput) == before) setComposeEmojiFocus(true);
+                continue;
+            }
+#endif
             // The trackball rolls the caret the way the ball moves, so the
             // list-scroll invert applied where it enters the pipeline is undone.
             if (fromTrackball && s_cfg.invertScroll) {
@@ -686,12 +707,10 @@ static void pumpKeyboardInput() {
         // The pick menu sits over whichever screen raised it.
         if (handlePickMenuKey(k)) continue;
         if (handleChannelActionsKey(k)) continue;
-        // The repeater admin screen can sit over Contacts, so it goes first;
-        // DMs opened from the server list or Live sit over those, so they go
-        // after. Contacts opened from Discovery sits over Tools.
+        // The repeater screen can sit over Contacts, so it goes first.
+        // Contacts opened from Discovery sits over Tools.
         if (s_srvAdminModal && handleServerScreensKey(k)) continue;
         if (handleNodesKey(k)) continue;
-        if (handleDmKey(k)) continue;
         if (handleCfgKey(k)) continue;
         if (handleLegendKey(k)) continue;
         if (handleServerScreensKey(k)) continue;
@@ -706,6 +725,20 @@ static void pumpKeyboardInput() {
         // on the messages and move it; Enter does the same, then replies to the
         // highlighted message; Backspace drops the cursor.
         const bool chatUp = chatScreenIsForeground() && isChatTab(s_activeChannel);
+#if defined(DEVICE_TLORA_PAGER_TFT)
+        // As on camillia-mt: the wheel switches channels, and its click goes in
+        // and out of the messages. Out, not reply: it is easy to press by
+        // accident while turning. Enter and Space reply.
+        if (chatUp && !s_pagerChatCursorMode && (k == KEY_SCROLL_UP || k == KEY_SCROLL_DN)) {
+            setActiveChannel(stepChatTab(s_activeChannel, k == KEY_SCROLL_DN ? 1 : -1));
+            continue;
+        }
+        if (chatUp && s_pagerChatCursorMode && k == KEY_ROLLER) {
+            pagerExitChatCursorMode(true);
+            refreshChatView(true);
+            continue;
+        }
+#endif
         if (chatUp && (k == KEY_SCROLL_UP || k == KEY_SCROLL_DN)) {
             if (!s_pagerChatCursorMode) {
                 s_pagerChatCursorMode = true;
@@ -746,8 +779,6 @@ static void pumpKeyboardInput() {
             openToolsModal();
         } else if (k == 'a' || k == 'A') {
             openChannelActionsModal();
-        } else if (k == 'd' || k == 'D') {
-            openDmModal();
         } else if (k == 'c' || k == 'C') {
             openNavChatShortcut(/*allowChannelList=*/true, /*resetChannel=*/false);
         } else if (k == 'f' || k == 'F') {

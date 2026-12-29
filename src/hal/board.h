@@ -138,6 +138,9 @@ DEVICE_CARDPUTER_ZERO"
 // camillia-mt's value: 3 puts the keyboard below the screen with LovyanGFX
 // (wadamesh's 1 is an Adafruit_ST7789 rotation number and does not carry over).
 #  define TFT_ROTATION_DEFAULT 3
+#elif defined(DEVICE_CROWPANEL_35)
+// camillia-mt's landscape: 1 was upside down on the hardware.
+#  define TFT_ROTATION_DEFAULT 3
 #elif defined(DEVICE_CROWPANEL_50)
 // The RGB panel is native 800x480 landscape.
 #  define TFT_ROTATION_DEFAULT 0
@@ -229,6 +232,8 @@ DEVICE_CARDPUTER_ZERO"
 // TFT_ROTATION_LANDSCAPE, chosen so the screen sits the right way up relative
 // to that board's buttons.
 #  define TFT_ROTATION_PORTRAIT_180  (((TFT_ROTATION_PORTRAIT) + 2) & 3)
+// Landscape the other way up, likewise: for a case or cable that wants it.
+#  define TFT_ROTATION_LANDSCAPE_180 (((TFT_ROTATION_LANDSCAPE) + 2) & 3)
 #endif
 
 // ── Compact Cardputer UI profile ────────────────────────────────────────────

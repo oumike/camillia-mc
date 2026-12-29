@@ -467,6 +467,9 @@ static void closeChannelActionsModal() {
     memset(s_channelActionsRows, 0, sizeof(s_channelActionsRows));
 }
 
+// A channel or Global, which have something to edit, as against a DM.
+static inline bool isChannelTab(int idx) { return isMeshChannel(idx) || isGlobalTab(idx); }
+
 static void refreshChannelActionsSelection() {
     for (int i = 0; i < CHAN_ACTION_COUNT; i++) {
         paintPickerRow(s_channelActionsRows[i], i == s_channelActionsSelection);
@@ -482,7 +485,7 @@ static void channelActionsActivate(int action) {
     } else if (action == CHAN_ACTION_EDIT && isGlobalTab(slot)) {
         setGlobalChannelOn(false);
         openCfgActionMessageModal(TR("Global is off. Turn it on in Settings, Connections."), "Global");
-    } else if (action == CHAN_ACTION_EDIT && isChatTab(slot)) {
+    } else if (action == CHAN_ACTION_EDIT && isMeshChannel(slot)) {
         openChanEditModal(slot);
     } else {
         openChanCfgModal();
@@ -544,7 +547,7 @@ static void openChannelActionsModal() {
         lv_obj_set_style_pad_all(btn, 2, 0);
         lv_obj_set_style_shadow_width(btn, 0, 0);
         lv_obj_add_event_cb(btn, onChannelActionPressed, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-        if (i == CHAN_ACTION_EDIT && !isChatTab(s_activeChannel)) {
+        if (i == CHAN_ACTION_EDIT && !isChannelTab(s_activeChannel)) {
             lv_obj_set_style_opa(btn, LV_OPA_40, 0);
         }
         lv_obj_t *lbl = lv_label_create(btn);
@@ -565,7 +568,7 @@ static bool handleChannelActionsKey(int k) {
     } else if (k == KEY_SCROLL_UP || k == KEY_SCROLL_DN || k == KEY_TAB
                || k == KEY_PREV_CHAN || k == KEY_NEXT_CHAN) {
         s_channelActionsSelection = (s_channelActionsSelection + 1) % CHAN_ACTION_COUNT;
-        if (s_channelActionsSelection == CHAN_ACTION_EDIT && !isChatTab(s_activeChannel)) {
+        if (s_channelActionsSelection == CHAN_ACTION_EDIT && !isChannelTab(s_activeChannel)) {
             s_channelActionsSelection = CHAN_ACTION_MANAGE;
         }
         refreshChannelActionsSelection();
@@ -801,22 +804,11 @@ static bool chanEditResolve(char *name, size_t nameCap, char *b64, size_t b64Cap
     }
 }
 
-// Whether `slot` already holds exactly this channel. setChannel() forgets the
-// slot's history, so an unchanged Save must not reach it.
+// Whether `slot` already holds exactly this channel.
 static bool chanSlotMatches(int slot, const char *name, const char *b64) {
     ChannelDetails cur;
-    if (!the_mesh.channelAt(slot, cur) || !cur.name[0]) return false;
-    uint8_t secret[32] = {};
-    char expectName[32];
-    snprintf(expectName, sizeof(expectName), "%s", name);
-    if (b64[0]) {
-        const int n = mcBase64Decode(b64, secret, sizeof(secret));
-        if (n != 16 && n != 32) return false;
-    } else if (!mcHashtagSecret(name, secret, expectName, sizeof(expectName))) {
-        return false;
-    }
-    return strcmp(cur.name, expectName) == 0
-           && memcmp(cur.channel.secret, secret, sizeof(secret)) == 0;
+    return the_mesh.channelAt(slot, cur)
+           && mcChannelMatches(cur.name, cur.channel.secret, name, b64);
 }
 
 static void chanEditSave() {
@@ -1000,12 +992,12 @@ static void commitChanTextModal() {
         memcpy(s_chanEditName, name, sizeof(s_chanEditName));
     } else if (s_chanTextField == CHAN_EDIT_KEY) {
         uint8_t decoded[32] = {};
-        const int len = mcBase64Decode(text, decoded, sizeof(decoded));
+        const int len = mcChannelKeyDecode(text, decoded);
         // Rejected outright: a wrong-length key would leave the channel unable
         // to talk to anybody while the editor reported success.
         if (len != 16 && len != 32) {
             if (s_chanTextStatus) {
-                lv_label_set_text(s_chanTextStatus, TR("Key must be base64 of 16 or 32 bytes"));
+                lv_label_set_text(s_chanTextStatus, TR("The key must be 16 or 32 bytes."));
             }
             return;
         }
@@ -1088,10 +1080,10 @@ static void openChanTextModal(int field) {
     lv_obj_set_style_border_width(s_chanTextInput, 1, 0);
     lv_obj_set_style_border_color(s_chanTextInput, lv_color_hex(0x4C76BA), 0);
     lv_textarea_set_one_line(s_chanTextInput, true);
-    // A 32-byte key is 44 base64 characters; a name is at most 31 bytes.
-    lv_textarea_set_max_length(s_chanTextInput, editingKey ? 48u : 31u);
+    // A 32-byte key is 64 hex digits; a name is at most 31 bytes.
+    lv_textarea_set_max_length(s_chanTextInput, editingKey ? 64u : 31u);
     lv_textarea_set_placeholder_text(s_chanTextInput,
-                                     editingKey ? TR("base64 key") : TR("Channel name"));
+                                     editingKey ? TR("Key (hex or base64)") : TR("Channel name"));
     showTextareaCursor(s_chanTextInput);
 
     if (editingKey) {
@@ -1169,7 +1161,7 @@ static void applyChannelSlotVisibility() {
 // something unread pulses its tab.
 static void mcNoteChannelActivity(int slot) {
     if (!isChatTab(slot)) return;
-    const McThreadKey key = McMesh::channelKey((uint8_t)slot);
+    const McThreadKey key = chatTabKey(slot);
     if (slot == s_activeChannel && chatScreenIsForeground() && !s_screenAsleep) {
         chatMarkRead(key);
         s_channelNeedsAttention[slot] = false;
@@ -1189,7 +1181,7 @@ static void chatInvalidateThread() {
 // back from Home, or waking the panel, onto a thread that moved meanwhile.
 static void serviceActiveChannelRead() {
     if (!isChatTab(s_activeChannel) || !chatScreenIsForeground() || s_screenAsleep) return;
-    const McThreadKey key = McMesh::channelKey((uint8_t)s_activeChannel);
+    const McThreadKey key = chatTabKey(s_activeChannel);
     if (chatUnread(key) > 0) chatMarkRead(key);
     s_channelNeedsAttention[s_activeChannel] = false;
 }
@@ -1241,6 +1233,11 @@ static void mcHandleChannelEvent(const McEvent &ev) {
                 const int slot = ev.key.channel_idx;
                 mcNoteChannelActivity(slot);
                 if (slot == s_activeChannel) chatInvalidateThread();
+            } else if (isDmTab(s_activeChannel)
+                       && memcmp(ev.key.pub_prefix,
+                                 s_dmTabs[s_activeChannel - CHAN_DM_FIRST].prefix, 6) == 0) {
+                mcNoteChannelActivity(s_activeChannel);
+                chatInvalidateThread();
             } else if (ev.type == McEvt::AckChanged && isChatTab(s_activeChannel)
                        && memcmp(ev.key.pub_prefix, "\0\0\0\0\0\0", 6) == 0) {
                 // A failure can arrive without its thread; redraw in case it is this one.

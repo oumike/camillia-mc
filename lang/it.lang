@@ -70,7 +70,7 @@
 (D)iscovery	(D)iscovery
 (F)avorite	(F)avorito
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Dashboard iniziale\n(C) Chat (di nuovo: canali)\n(F) Configurazione\n(D) Messaggi diretti\n(N) Nodi\n(L) Strumenti (Live, grafici)\n(A) Azioni canale\n(P) Aiuto (questa schermata)\n(E) Emoji\n(Space) Scrivi/Rispondi\n(Enter) Vai ai messaggi
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	Home(H) (C)hat C(f)g (D)MD (N)odi Str(L)
+(H)ome (C)hat C(f)g (N)odes Too(l)s	Home(H) (C)hat C(f)g (N)odi Str(L)
 (L)ive	(L)ive
 (L)ocate	(L)ocalizza
 (L)ocation: %s	(L)ocalità: %s
@@ -386,6 +386,7 @@ L/R=Change   Enter=Save   %s=Back	S/D=Cambia   Enter=Salva   %s=Indietro
 LINE OF SIGHT	LINEA DI VISTA
 LONGEST SILENT	SILENZIOSI DA PIÙ TEMPO
 Landscape	Orizzontale
+Landscape 180	Orizzontale 180
 Language	Lingua
 Language: %s	Lingua: %s
 Large	Grande
@@ -718,6 +719,7 @@ Spell Check: %s%s	Controllo ortografico: %s%s
 Splash Melody: %s	Melodia di avvio: %s
 Splash melody: %s	Melodia di avvio: %s
 Stale - 	Obsoleto -
+Startup sound	Melodia di avvio
 State Map	Mappa di stato
 State map disabled	Mappa degli stati disattivata
 State map unavailable	Mappa di stato non disponibile

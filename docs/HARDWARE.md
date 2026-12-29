@@ -49,7 +49,7 @@ wiring from wadamesh.
 | **Build env** | `wio-tracker-l2` (`espressif32@7.0.1`, Arduino 2.0.17, LovyanGFX 1.2.27) |
 | **MCU** | ESP32-S3, 8 MB octal PSRAM |
 | **Flash** | 16 MB; [`partitions_16mb_wio.csv`](../partitions_16mb_wio.csv): two 6 MB app slots, nvs, coredump and a 3.8 MB LittleFS partition for `/cmc/` |
-| **Display** | NV3031B, 240×320 panel run as 320×240 landscape, QSPI on SPI3 (SCK 42, IO0–3 41/40/39/38, CS 46); LP5814 backlight driver on I²C |
+| **Display** | NV3031B, 240×320 panel run as 320×240 landscape by default (portrait and both 180° turns are a setting), QSPI on SPI3 (SCK 42, IO0–3 41/40/39/38, CS 46); LP5814 backlight driver on I²C |
 | **LoRa radio** | SX1262 on its own SPI bus (SCK 4, MISO 5, MOSI 6, NSS 21, DIO1 9, RST 7, BUSY 8), DIO2 RF switch, 1.8 V TCXO on DIO3, up to 22 dBm |
 | **GNSS** | UART (RX 18, TX 17, 9600 baud); power and reset on the I/O expander |
 | **Input** | GT911 capacitive touch (0x5D) on SDA 47 / SCL 48; no keyboard. GPIO0 is the user button |
@@ -133,6 +133,42 @@ Pager wiring from camillia-mt's `src/hal/hw_mesh_deck.h`; the TCXO, RXEN, card,
 buzzer and motor agree with wadamesh
 `[env:attaky_mesh_series_v19_companion_radio_touch]`.
 
+## Elecrow CrowPanel Advance 3.5″ (`crowpanel-35`)
+
+| Spec | CrowPanel Advance 3.5″ |
+| --- | --- |
+| **Build env** | `crowpanel-35` (`espressif32@7.0.1`, `esp32-s3-devkitc-1`) |
+| **MCU** | ESP32-S3, 16 MB flash, 8 MB octal PSRAM |
+| **Display** | 3.5″ ILI9488, 480×320 landscape by default (portrait and both 180° turns are a setting), SPI3 (SCK 42, MOSI 39, CS 40, DC 41), backlight on 38 |
+| **LoRa radio** | SX1262 module in the expansion slot, SPI (SCK 10, MISO 9, MOSI 3, NSS 0, DIO1 1, RST 2, BUSY 46), DIO2 RF switch, 3.3 V TCXO; GPIO45 low routes the slot to LoRa |
+| **GNSS** | Optional module on the UART1 connector (RX 18, TX 17, 9600 baud) |
+| **Input** | GT911 touch (0x5D, SDA 15 / SCL 16, INT 47, RST 48); no keyboard |
+| **Audio** | Not used |
+| **Battery sensing** | None |
+| **microSD** | Software SPI (SCK 5, MISO 4, MOSI 6, CS 7); internal LittleFS without a card. The choice is made at boot |
+
+Not tested on hardware with this firmware yet. Pins:
+[`src/hal/hw_crowpanel_35.h`](../src/hal/hw_crowpanel_35.h).
+
+## LilyGo T-LoRa Pager (`tlora-pager-tft`)
+
+| Spec | T-LoRa Pager |
+| --- | --- |
+| **Build env** | `tlora-pager-tft` (`espressif32@7.0.1`, `esp32-s3-devkitc-1`) |
+| **MCU** | ESP32-S3, 16 MB flash, 8 MB quad PSRAM |
+| **Flash** | [`partitions_16mb_fs.csv`](../partitions_16mb_fs.csv), as the T-Deck |
+| **Display** | ST7796, 480×222 landscape, SPI (SCK 35, MISO 33, MOSI 34, CS 38, DC 37), backlight on 42; its reset is on the XL9555 |
+| **LoRa radio** | SX1262 on the same SPI bus (CS 36, DIO1 14, RST 47, BUSY 48), DIO2 RF switch, 3.0 V TCXO. The LR1121 model is not supported |
+| **GNSS** | UART1 (RX 4, TX 12, 38 400 baud) |
+| **Input** | TCA8418 keyboard (0x34, INT 6, backlight 46) on SDA 3 / SCL 2; rotary wheel (A 40, B 41, press 7); BOOT button 0. No touch |
+| **Expander** | XL9555 on the same I²C bus (0x20–0x27, scanned): power for the radio, GPS, keyboard, SD card and amplifier. Switched on before the display starts |
+| **Audio** | ES8311 codec (0x18; BCK 11, WS 18, DOUT 45, DIN 17, MCLK 10) and speaker |
+| **Battery sensing** | Over I²C (charger and fuel gauge); no ADC pin |
+| **microSD** | CS 21 on the shared SPI bus |
+
+The NFC reader, motion sensor, clock chip and vibration motor are not used. Pins:
+[`src/hal/hw_tlora_pager.h`](../src/hal/hw_tlora_pager.h).
+
 ## Nicolai Electronics Tanmatsu (`tanmatsu`)
 
 | Spec | Tanmatsu |
@@ -166,5 +202,9 @@ the MeshCore radio follows wadamesh's `variants/tanmatsu/TanmatsuLoraRadio.*`.
   variant.
 - Mesh Deck and LoRa Pagers — camillia-mt's `src/hal/hw_mesh_deck.h` and
   wadamesh's `attaky_mesh_series` variants.
+- CrowPanel 3.5″ — camillia-mt's `src/hal/hw_crowpanel_35.h` and wadamesh's
+  `crowpanel_35` variant.
+- T-LoRa Pager — camillia-mt's `src/hal/hw_tlora_pager.h` and wadamesh's
+  `lilygo_tlora_pager` variant.
 - Tanmatsu — camillia-mt's `src/hal/hw_tanmatsu.h` and `tanmatsu_*`, and
   wadamesh's `variants/tanmatsu`.

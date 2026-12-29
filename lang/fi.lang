@@ -75,7 +75,7 @@
 (D)iscovery	Haku (D)
 (F)avorite	Suosikki (F)
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Aloitusnäkymä\n(C) Chat (uudelleen: kanavat)\n(F) Asetukset\n(D) Yksityisviestit\n(N) Solmut\n(L) Työkalut (Live, kaaviot)\n(A) Kanavan toiminnot\n(P) Ohje (tämä näkymä)\n(E) Emoji\n(Space) Kirjoita/Vastaa\n(Enter) Siirry viesteihin
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	Koti (H) (C)hat Ase(f) (D)M Solmut (N) Työk. (L)
+(H)ome (C)hat C(f)g (N)odes Too(l)s	Koti (H) (C)hat Ase(f) Solmut (N) Työk. (L)
 (L)ocate	Paikanna (L)
 (L)ocation: %s	Sijainti (L): %s
 (M)ute	Mykistä (M)
@@ -391,6 +391,7 @@ L/R=Change   Enter=Save   %s=Back	V/O=Muuta   Enter=Tallenna   %s=Takaisin
 LINE OF SIGHT	NÄKÖYHTEYS
 LONGEST SILENT	PISIMPÄÄN HILJAA
 Landscape	Vaaka
+Landscape 180	Vaaka 180
 Language	Kieli
 Language: %s	Kieli: %s
 Large	Suuri
@@ -724,6 +725,7 @@ Spell Check: %s%s	Oikoluku: %s%s
 Splash Melody: %s	Käynnistysmelodia: %s
 Splash melody: %s	Käynnistysmelodia: %s
 Stale - 	Vanhentunut -
+Startup sound	Käynnistysmelodia
 State Map	Aluekartta
 State map disabled	Aluekartta pois käytöstä
 State map unavailable	Aluekartta ei saatavilla

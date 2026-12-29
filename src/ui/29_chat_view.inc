@@ -648,7 +648,8 @@ static void refreshChatComposeButtonState() {
     if (isChatTab(s_activeChannel)) lv_obj_clear_flag(s_chatNewMsgBtn, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(s_chatNewMsgBtn, LV_OBJ_FLAG_HIDDEN);
     if (!lvObjValid(s_chatNewMsgLabel)) return;
-    const bool reply = s_selectedMsgReplyPacketId != 0 && s_selectedMsgSenderNodeId != 0;
+    const bool reply = s_selectedMsgReplyPacketId != 0 && s_selectedMsgSenderNodeId != 0
+                       && !isDmTab(s_activeChannel);   // a DM answers nobody else
     char text[64];
     snprintf(text, sizeof text, "%s  %s", reply ? LV_SYMBOL_NEW_LINE : LV_SYMBOL_EDIT,
              reply ? TR("Reply / New (hold)") : TR("New Message"));
@@ -686,7 +687,7 @@ static void onChatNewMessageLongPressed(lv_event_t *e) {
 
 // Builds messages [startN, endN) of a thread into list, with the date
 // markers between days, in the style the settings pick. Shared by the channel
-// chat and the DM screen; press is what a tap on a message calls.
+// chat and room screens; press is what a tap on a message calls.
 struct ChatRenderOut {
     lv_obj_t *last;
     lv_obj_t *selected;
@@ -757,7 +758,7 @@ static void refreshChatView(bool force) {
     refreshChatComposeButtonState();
 
     const bool haveChannel = isChatTab(s_activeChannel);
-    const McThreadKey key = McMesh::channelKey((uint8_t)(haveChannel ? s_activeChannel : 0));
+    const McThreadKey key = chatTabKey(haveChannel ? s_activeChannel : 0);
     const int count = haveChannel ? chatMsgCount(key) : 0;
     const uint32_t threadRev = chatThreadRevision(key, count);
     const uint32_t contextSig = chatRenderContextSignature();
@@ -896,11 +897,11 @@ static bool openRepeatersModal(const McMsg &m) {
     return true;
 }
 
-// The selected channel message, when it is one of ours: its repeaters.
+// The selected channel or direct message, when it is one of ours: its repeaters.
 static bool openSelectedRepeatersModal() {
-    if (!isMeshChannel(s_activeChannel) || s_pagerChatCursorDisplayIndex < 0) return false;
+    if (!(isMeshChannel(s_activeChannel) || isDmTab(s_activeChannel)) || s_pagerChatCursorDisplayIndex < 0) return false;
     ChatMsg m;
-    if (!chatMsgAt(McMesh::channelKey((uint8_t)s_activeChannel),
+    if (!chatMsgAt(chatTabKey(s_activeChannel),
                         s_pagerChatCursorDisplayIndex, m)) {
         return false;
     }

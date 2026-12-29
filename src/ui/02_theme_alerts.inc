@@ -553,6 +553,8 @@ static bool pagerAudioEnsureReady() {
     return true;
 }
 
+static void pagerAudioWriteSilence(uint16_t durationMs);
+
 static inline void pagerAudioStartPlayback() {
     // Power the speaker amp and let the class-D output stage settle before audio.
     pagerAudioSetAmp(true);
@@ -567,9 +569,9 @@ static inline void pagerAudioStartPlayback() {
                     &preRollWritten, 10 / portTICK_PERIOD_MS);
     // Unmute only once a clean stream of silence is already flowing → click-free.
     pagerAudioSetMute(false);
+    // The output is still coming up here, and swallowed the first note.
+    pagerAudioWriteSilence(AUDIO_WARMUP_MS);
 }
-
-static void pagerAudioWriteSilence(uint16_t durationMs);
 
 // Longer than the I2S DMA queue: 6 buffers x 256 frames at 44.1 kHz = 34.8 ms.
 static constexpr uint16_t kPagerI2SDrainMs = 40;

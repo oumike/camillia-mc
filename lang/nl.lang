@@ -380,6 +380,7 @@ L/R=Change   Enter=Save   %s=Back	L/R=Wijzigen   Enter=Opslaan   %s=Terug
 LINE OF SIGHT	ZICHTLIJN
 LONGEST SILENT	LANGST STIL
 Landscape	Liggend
+Landscape 180	Liggend 180
 Language	Taal
 Language: %s	Taal: %s
 Large	Groot
@@ -704,6 +705,7 @@ Spell Check: %s%s	Spellingcontrole: %s%s
 Splash Melody: %s	Opstartmelodie: %s
 Splash melody: %s	Opstartmelodie: %s
 Stale - 	Verouderd -
+Startup sound	Opstartmelodie
 State Map	Regiokaart
 State map disabled	Regiokaart uitgeschakeld
 State map unavailable	Regiokaart niet beschikbaar

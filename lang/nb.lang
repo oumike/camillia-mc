@@ -73,7 +73,7 @@
 (D)iscovery	Oppdagelse (D)
 (F)avorite	(F)avoritt
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Startpanel\n(C) Chat (igjen: kanaler)\n(F) Konfigurasjon\n(D) Direktemeldinger\n(N) Noder\n(L) Verktøy (Live, diagrammer)\n(A) Kanalhandlinger\n(P) Hjelp (denne skjermen)\n(E) Emoji\n(Space) Skriv/Svar\n(Enter) Fokuser meldinger
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	(H)jem (C)hat Kon(f)ig (D)M (N)oder Verkt. (L)
+(H)ome (C)hat C(f)g (N)odes Too(l)s	(H)jem (C)hat Kon(f)ig (N)oder Verkt. (L)
 (L)ocate	(L)okaliser
 (L)ocation: %s	Posisjon (L): %s
 (M)ute	De(m)p
@@ -383,6 +383,7 @@ L/R=Change   Enter=Save   %s=Back	V/H=Endre   Enter=Lagre   %s=Tilbake
 LINE OF SIGHT	FRI SIKT
 LONGEST SILENT	STILLE LENGST
 Landscape	Liggende
+Landscape 180	Liggende 180
 Language	Språk
 Language: %s	Språk: %s
 Large	Stor
@@ -712,6 +713,7 @@ Spell Check: %s%s	Stavekontroll: %s%s
 Splash Melody: %s	Oppstartsmelodi: %s
 Splash melody: %s	Oppstartsmelodi: %s
 Stale - 	Utdatert -
+Startup sound	Oppstartsmelodi
 State Map	Regionkart
 State map disabled	Regionkart deaktivert
 State map unavailable	Regionkart ikke tilgjengelig

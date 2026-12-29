@@ -75,11 +75,23 @@ static constexpr uint16_t kDrawBufLines = 40;
 // Allocated at UI init (heap_caps, internal RAM) rather than a static array.
 static uint8_t *s_drawBufMem = nullptr;
 static lv_display_t *s_lvDisplay = nullptr;
-// Sized MAX_CHANNELS so the Global tab (CHAN_GLOBAL) indexes them like a mesh
-// slot; the CHAN_DM/CHAN_LIVE entries in between stay null.
-static lv_obj_t *s_channelBtns[MAX_CHANNELS] = {};
-static lv_obj_t *s_channelLabels[MAX_CHANNELS] = {};
-static bool s_channelNeedsAttention[MAX_CHANNELS] = {};
+// Sized CHAT_TABS so the Global tab (CHAN_GLOBAL) and the DM tabs index them
+// like a mesh slot; the CHAN_DM/CHAN_LIVE entries in between stay null. The
+// unread indicators walk only the first MAX_CHANNELS: DMs have their own.
+static lv_obj_t *s_channelBtns[CHAT_TABS] = {};
+static lv_obj_t *s_channelLabels[CHAT_TABS] = {};
+static bool s_channelNeedsAttention[CHAT_TABS] = {};
+// The conversations in the channel list, kept by refreshDmTabs() (21_dm.inc).
+// A conversation keeps its entry while it is listed; s_dmTabOrder holds their
+// tabs in the order shown, newest first.
+struct DmTab {
+    bool used;
+    uint8_t prefix[6];
+    char name[32];
+};
+static DmTab s_dmTabs[DM_TABS] = {};
+static int s_dmTabOrder[DM_TABS] = {};
+static int s_dmTabCount = 0;
 // The Global internet channel's tab: compiled in and not turned off.
 static inline bool globalTabShown() {
     return gcEnabled();
@@ -109,9 +121,17 @@ static inline bool isGlobalTab(int idx) {
 static inline bool isMeshChannel(int idx) {
     return idx >= 0 && idx < MESH_CHANNELS && (chanConfiguredMask() & (1ull << idx));
 }
-// A channel the chat screen can show: a configured mesh slot, or Global.
+static inline bool isDmTab(int idx) {
+    return idx >= CHAN_DM_FIRST && idx < CHAT_TABS && s_dmTabs[idx - CHAN_DM_FIRST].used;
+}
+// What the chat screen can show: a configured mesh slot, Global, or a DM.
 static inline bool isChatTab(int idx) {
-    return isMeshChannel(idx) || isGlobalTab(idx);
+    return isMeshChannel(idx) || isGlobalTab(idx) || isDmTab(idx);
+}
+// The thread behind a tab.
+static McThreadKey chatTabKey(int idx) {
+    if (isDmTab(idx)) return McMesh::dmKey(s_dmTabs[idx - CHAN_DM_FIRST].prefix);
+    return McMesh::channelKey((uint8_t)idx);
 }
 static int firstChatTab() {
     for (int i = 0; i < MESH_CHANNELS; i++) {
@@ -120,14 +140,20 @@ static int firstChatTab() {
     return globalTabShown() ? CHAN_GLOBAL : 0;
 }
 // The tab `delta` steps from `idx`, in the list's order: Global first, then
-// the mesh slots, wrapping. Empty slots are skipped.
+// the mesh slots, then the DMs, wrapping. Empty slots are skipped.
 static inline int stepChatTab(int idx, int delta) {
     if (!isChatTab(idx)) idx = firstChatTab();
     const int step = (delta < 0) ? -1 : 1;
+    const int total = 1 + MESH_CHANNELS + s_dmTabCount;
     int pos = (idx == CHAN_GLOBAL) ? 0 : idx + 1;
-    for (int n = 0; n < MESH_CHANNELS; n++) {
-        pos = (pos + step + MESH_CHANNELS + 1) % (MESH_CHANNELS + 1);
-        const int tab = (pos == 0) ? CHAN_GLOBAL : pos - 1;
+    for (int i = 0; i < s_dmTabCount; i++) {
+        if (s_dmTabOrder[i] == idx) pos = 1 + MESH_CHANNELS + i;
+    }
+    for (int n = 1; n < total; n++) {
+        pos = (pos + step + total) % total;
+        const int tab = (pos == 0)              ? CHAN_GLOBAL
+                        : (pos <= MESH_CHANNELS) ? pos - 1
+                                                 : s_dmTabOrder[pos - 1 - MESH_CHANNELS];
         if (isChatTab(tab)) return tab;
     }
     return idx;
@@ -162,10 +188,7 @@ static lv_obj_t *s_chatHeaderBar = nullptr;
 static lv_obj_t *s_chatHeaderTime = nullptr;
 static lv_obj_t *s_chatHeaderGps = nullptr;
 static lv_obj_t *s_chatHeaderWifi = nullptr;
-// Blinking envelope icon shown left of the wifi icon whenever any DM
-// conversation has unread messages the user has not opened yet.
-static lv_obj_t *s_chatDmAlert = nullptr;
-// Unread channel traffic, immediately left of the DM envelope. The boards that
+// Unread messages, on a channel or direct, left of the wifi icon. The boards that
 // draw a nav bar blink the bar's Chats cell instead and never build this; see
 // refreshChatAlertIndicator().
 static lv_obj_t *s_chatChanAlert = nullptr;
@@ -332,16 +355,15 @@ static bool     s_lockScreenActive = false;
 static uint32_t s_lockScreenSinceMs = 0;
 
 // Right-hand cluster of the bottom bar on builds where the nav buttons share it
-// with the GPS/WiFi/DM icons. nullptr everywhere else.
+// with the GPS/WiFi icons. nullptr everywhere else.
 static lv_obj_t *s_chatStatusBox = nullptr;
-// The same cluster on the copy of the bar that Config/DM/Nodes/Live carry. They
+// The same cluster on the copy of the bar that Config/Nodes/Live carry. They
 // have to be their own objects rather than the chat screen's moved across: the
 // chat screen is still built underneath, and an object lives in exactly one
 // parent. Both sets are painted from one set of values in refreshHeaderStatus().
 static lv_obj_t *s_navStatusBox = nullptr;
 static lv_obj_t *s_navStatusGps = nullptr;
 static lv_obj_t *s_navStatusWifi = nullptr;
-static lv_obj_t *s_navStatusDm = nullptr;
 static lv_obj_t *s_navStatusChan = nullptr;
 
 // Called by every modal that carries a bar, as it closes. Explicit rather than
@@ -352,7 +374,6 @@ static inline void clearNavBarStatusIcons() {
     s_navStatusBox = nullptr;
     s_navStatusGps = nullptr;
     s_navStatusWifi = nullptr;
-    s_navStatusDm = nullptr;
     s_navStatusChan = nullptr;
 }
 
@@ -416,6 +437,7 @@ static lv_obj_t *s_composeCharCount = nullptr;
 // build where something can aim at it. A tap is the whole story on the boards
 // with a touch panel.
 static lv_obj_t *s_composeEmojiBtn = nullptr;
+static bool s_composeEmojiFocused = false;   // Pager: the wheel is on the button, not the text
 static lv_obj_t *s_cfgModal = nullptr;
 static lv_obj_t *s_cfgActionList = nullptr;
 static lv_obj_t *s_cfgInfoList = nullptr;
@@ -751,13 +773,6 @@ static lv_obj_t *s_snrStatsLabel = nullptr;
 static uint32_t s_snrRenderedSeq = 0;
 static uint32_t s_rssiRenderedSeq = 0;
 
-static lv_obj_t *s_dmModal = nullptr;
-static lv_obj_t *s_dmConvList = nullptr;
-static lv_obj_t *s_dmMsgList = nullptr;
-// The two panes' titles. With no frame round the panes, these are what show
-// which one has the keys (refreshDmPanelFocusStyles()).
-static lv_obj_t *s_dmConvTitle = nullptr;
-static lv_obj_t *s_dmMsgTitle = nullptr;
 static bool s_dmDrawerOpen = false;
 // False until the screen's first placement, which is instant: the screen opens
 // with the drawer already where it belongs rather than sliding into it.
@@ -920,6 +935,10 @@ static SerialCmdInput s_serialCmdUart = {};
 // reach the S3's own USB serial instead, which is where the web flasher then
 // talks. The CLI listens on both. Not on the 5": its native USB pins are the
 // radio's.
+#if defined(DEVICE_CROWPANEL_35) && ARDUINO_USB_MODE && !ARDUINO_USB_CDC_ON_BOOT
+#define CLI_ON_NATIVE_USB 1
+static SerialCmdInput s_serialCmdUsb = {};
+#endif
 // Where CLI replies go: the console the current command line came in on.
 static Stream *s_cliOut = &Serial;
 
@@ -930,7 +949,6 @@ enum ComposeTarget : uint8_t {
 
 enum HeltecNavTarget : uint8_t {
     HELTEC_NAV_CFG = 0,
-    HELTEC_NAV_DM,
     HELTEC_NAV_NODES,
     HELTEC_NAV_LIVE,
     HELTEC_NAV_TOOLS,
@@ -958,6 +976,9 @@ static constexpr int kBottomNavHeight = 56;
 // height of a 240x320-class screen; portrait takes 63, set once the boot's
 // orientation is read (setup()). From camillia-mt.
 static int kBottomNavHeight = 42;
+#elif defined(DEVICE_CROWPANEL_35)
+// Doubled when upright, which has the height for it (setup()).
+static int kBottomNavHeight = 28;
 #else
 static constexpr int kBottomNavHeight = 28;
 #endif
@@ -1068,27 +1089,6 @@ static inline bool glanceOverlayHidesUi() {
     return s_screenAsleep;
 }
 
-// The DM screen's selected conversation (21_dm.inc): the contact's key prefix,
-// valid while s_dmPeerValid.
-static uint8_t s_dmPeer[6] = {0};
-static bool s_dmPeerValid = false;
-
-// The DM conversation the UI currently has open, or 0 for none. MeshCore names
-// a contact by its key, so this is the prefix's first four bytes, never 0.
-static uint32_t openDmPeerNodeId() {
-    if (!s_dmModal || !s_dmPeerValid) return 0;
-    uint32_t id;
-    memcpy(&id, s_dmPeer, sizeof(id));
-    return id ? id : 1u;
-}
-
-// True only while the user can actually see that conversation. One definition,
-// so the RX gates and the resume path cannot disagree about what counts as
-// read -- a disagreement there is exactly what strands an unread badge.
-static bool dmConversationOnScreen(uint32_t nodeId) {
-    return nodeId != 0 && openDmPeerNodeId() == nodeId && !glanceOverlayHidesUi();
-}
-
 static uint32_t s_lastActivityMs = 0;
 // Quiet gap after the last keypress/touch before a debounced transcript
 // snapshot is allowed to take the SPI bus. Comfortably longer than the gap
@@ -1166,7 +1166,7 @@ static constexpr bool kModalCloseUsesEscape = false;
 static const lv_font_t *kMainScreenFont = &lv_font_montserrat_10;
 static constexpr int kMainScreenChannelBtnHeight = 22;
 #elif defined(DEVICE_TLORA_PAGER_TFT)
-static constexpr bool kPagerWheelChatNav = true;
+static constexpr bool kPagerWheelChatNav = true;   // the wheel is the only pointer
 static constexpr bool kUseScrollKeysForMainNav = true;
 static constexpr bool kModalCloseUsesEscape = false;
 static const lv_font_t *kMainScreenFont = &lv_font_montserrat_12;
@@ -1468,7 +1468,6 @@ static void insertChatDateMarker(lv_obj_t *parent, uint32_t epoch,
                                  const lv_font_t *font);
 static void refreshHeaderTime(bool force = false);
 static void refreshHeaderStatus(bool force = false);
-static void refreshDmAlertIndicator();
 static void refreshChatAlertIndicator();
 static bool chatPanelInFront();
 static void layoutHeaderInlineItems();
@@ -1668,9 +1667,6 @@ static void openBeaconsModal();
 static void closeBeaconsModal();
 static void refreshBeaconsModal(bool force = false);
 static void chartPushSample(ChartHist &h, float value);
-static void openDmModal();
-static void closeDmModal();
-static void refreshDmModal(bool force = false);
 static void refreshDmPanelFocusStyles();
 // allowCompose=false stops at focusing the message panel (Enter); the compose
 // dialog is only opened when true (Space).

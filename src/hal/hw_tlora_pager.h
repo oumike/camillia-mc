@@ -43,7 +43,7 @@
 #define TFT_BL_FREQ            12000
 #define TFT_BL_PWM_CH              7
 #define TFT_BRIGHTNESS_DEFAULT   130
-#define TFT_RST                   -1
+#define TFT_RST                   -1   // On the XL9555 (XL9555_PIN_DISP_RST): mcPagerPowerOn()
 #define TFT_PANEL_WIDTH          222   // Short axis in portrait; panel is 480-wide landscape
 #define TFT_PANEL_HEIGHT         480
 #define TFT_PANEL_OFFSET_X        49   // Hardware-calibrated blanking offset
@@ -119,6 +119,10 @@
 #define AUDIO_DAC_I2S_DIN          17
 #define AUDIO_DAC_I2S_MCLK         10
 #define AUDIO_AMP_SETTLE_MS          8
+// Silence played after unmuting, before the first note: unmuting powers the
+// codec's DAC back up, and the amp was only just switched on. As long as the
+// Wio Tracker L2 gives the same codec and its amp.
+#define AUDIO_WARMUP_MS            250
 
 // ── Battery — BQ25896 charger IC via I2C; no dedicated ADC pin ───────────────
 // Voltage is read from the BQ25896 ADC register over I2C (battery_util.cpp).

@@ -24,6 +24,7 @@
 #include "hal/mesh_deck_pager.h"
 #include "global/gc_chat.h"
 #include "gps.h"
+#include "mc/mc_channel_util.h"
 #include "mc/mc_companion.h"
 #include "mc/mc_mesh.h"
 #include "mc/mc_opts.h"
@@ -482,6 +483,24 @@ static void appendConfigForm(String &out) {
 #endif
     out += "</section>";
 
+    // Channels: listed and saved by the script (/api/channels), one at a time and
+    // apart from this form, so none of these controls has a name.
+    sectionOpen(out, "channels", "Channels",
+                "Each channel saves on its own. Changing or deleting one clears its messages on this device.");
+    out += "<div class=list id=ch-list></div><button type=button class=btn-2 id=ch-add>Add channel</button>"
+           "<div class=map-wrap id=ch-edit hidden><h3 id=ch-title></h3>"
+           "<label>Type<select id=ch-type><option value=0>Public</option><option value=1>Hashtag</option>"
+           "<option value=2>Private</option></select></label>"
+           "<label>Name<input type=text id=ch-name maxlength=31 autocomplete=off></label>"
+           "<div id=ch-keyrow><label>Key (hex or base64)<input type=text id=ch-key maxlength=64 autocomplete=off "
+           "autocapitalize=off spellcheck=false></label>"
+           "<button type=button class=btn-2 id=ch-gen>Generate key</button></div>"
+           "<p class=hint id=ch-hint></p>"
+           "<button type=button id=ch-save>Save channel</button> "
+           "<button type=button class=btn-2 id=ch-cancel>Cancel</button> "
+           "<button type=button class=btn-danger id=ch-del>Delete</button></div>"
+           "<p class=note id=ch-status role=status></p></section>";
+
     // Location
     sectionOpen(out, "location", "Location", nullptr);
     appendCheckbox(out, "gps", "GPS on", the_mesh.gpsEnabled());
@@ -493,7 +512,10 @@ static void appendConfigForm(String &out) {
     if (hasPos) { snprintf(buf, sizeof buf, "%.6f", o.manual_lat / 1e6); out += buf; }
     out += "\"></label><label>Manual longitude<input name=mlon type=number step=any min=-180 max=180 value=\"";
     if (hasPos) { snprintf(buf, sizeof buf, "%.6f", o.manual_lon / 1e6); out += buf; }
-    out += "\"></label></div><p class=hint>Used when GPS has no fix. Leave both empty for none.</p></section>";
+    out += "\"></label></div><p class=hint>Used when GPS has no fix. Leave both empty for none.</p>"
+           "<button type=button class=btn-2 id=pick-go aria-expanded=false aria-controls=pick-box>Pick on map</button>"
+           "<div class=map-wrap id=pick-box hidden><div class=map-canvas id=pick-map></div>"
+           "<p class=note id=pick-note></p></div></section>";
 
     // Contacts
     sectionOpen(out, "contacts", "Contacts", nullptr);
@@ -582,6 +604,19 @@ static void appendConfigForm(String &out) {
 
     // Display
     sectionOpen(out, "display", "Display", nullptr);
+#if HAS_RUNTIME_ORIENTATION
+    out += "<label>Screen orientation<select name=orient>";
+    {
+        static const char *const kNames[UI_ORIENT_COUNT] = {"Landscape", "Portrait", "Portrait 180",
+                                                            "Landscape 180"};
+        for (uint8_t i = 0; i < UI_ORIENT_COUNT; i++) {
+            char val[4];
+            snprintf(val, sizeof val, "%u", (unsigned)i);
+            appendOption(out, val, kNames[i], i == s_cfg.uiOrientation);
+        }
+    }
+    out += "</select></label><p class=hint>Changing it restarts the device.</p>";
+#endif
     out += "<label>Brightness<select name=bright>";
     for (int pct = BRIGHTNESS_PCT_MIN; pct <= BRIGHTNESS_PCT_MAX; pct += BRIGHTNESS_PCT_STEP) {
         char val[8];
@@ -628,6 +663,7 @@ static void appendConfigForm(String &out) {
     if (boardAudioPresent()) {
     sectionOpen(out, "sound", "Sound", nullptr);
     appendCheckbox(out, "amute", "Mute alerts", cfgAlertMuted(s_cfg.msgAlertSound));
+    appendCheckbox(out, "ssnd", "Startup sound", s_cfg.splashMelodyEnabled);
     out += "<label>Alert sound<select name=asound>";
     {
         static const char *const kNames[] = {"Default", "Chirpy", "Bass"};
@@ -931,6 +967,14 @@ static bool argInt(const char *name, long &out) {
     return end && end != v.c_str() && *end == '\0';
 }
 
+// Restarts from webCfgLoop(), once the answer being sent has gone out.
+static uint32_t sRebootAtMs = 0;
+
+static void rebootSoon(uint32_t inMs) {
+    sRebootAtMs = millis() + inMs;
+    if (!sRebootAtMs) sRebootAtMs = 1;
+}
+
 static void handleSave() {
     if (!authorised(/*mayAsk=*/false)) return;
     if (sServer.arg("tok") != sFormToken) {
@@ -1160,6 +1204,10 @@ static void handleSave() {
         long style = cfgAlertStyle(s_cfg.msgAlertSound);
         argInt("asound", style);
         if (style < 0 || style >= MSG_ALERT_SOUND_OFF) style = cfgAlertStyle(s_cfg.msgAlertSound);
+        if (sServer.hasArg("ssnd") != s_cfg.splashMelodyEnabled) {
+            s_cfg.splashMelodyEnabled = !s_cfg.splashMelodyEnabled;
+            uiDirty = true;
+        }
         const uint8_t packed = cfgAlertSoundPack((uint8_t)style, sServer.hasArg("amute"));
         if (packed != s_cfg.msgAlertSound) {
             s_cfg.msgAlertSound = packed;
@@ -1177,12 +1225,23 @@ static void handleSave() {
     }
 #endif
 
-    if (newTheme != s_cfg.uiTheme || newMode != s_cfg.uiMode) {
+    const bool themeChanged = newTheme != s_cfg.uiTheme || newMode != s_cfg.uiMode;
+    bool restart = themeChanged;
+#if HAS_RUNTIME_ORIENTATION
+    long orient = s_cfg.uiOrientation;
+    argInt("orient", orient);
+    if (orient >= 0 && orient < UI_ORIENT_COUNT && orient != s_cfg.uiOrientation) {
+        s_cfg.uiOrientation = (uint8_t)orient;
+        uiDirty = true;
+        restart = true;
+    }
+#endif
+    if (themeChanged) {
         s_cfg.uiTheme = newTheme;
         s_cfg.uiMode = newMode;
         uiDirty = true;
-        if (sHooks.themeChanged) sHooks.themeChanged();
     }
+    if (restart && sHooks.themeChanged) sHooks.themeChanged();
 
     // Wi-Fi last: in station mode, changing it may end this very connection.
     const bool wifiOn = sServer.hasArg("wifi");
@@ -1194,7 +1253,15 @@ static void handleSave() {
     }
     if (uiDirty) markConfigDirty();
 
-    sendPage(ok ? "Saved." : "Some settings could not be saved.", !ok);
+    if (restart) {
+        sendPage(ok ? "Saved. The device is restarting to apply it. Turn Web config on again "
+                      "on the device, then reload this page."
+                    : "Some settings could not be saved. The device is restarting to apply it; "
+                      "turn Web config on again there, then reload this page.", !ok);
+        rebootSoon(2500);   // the page still has its script and styles to fetch
+    } else {
+        sendPage(ok ? "Saved." : "Some settings could not be saved.", !ok);
+    }
 
     if ((ssidChanged || passChanged) && sHooks.setWifi) {
         sHooks.setWifi(ssid.length() ? ssid.c_str() : s_cfg.wifiSsid,
@@ -1417,7 +1484,9 @@ static void handleApiThreads() {
         const bool known = the_mesh.contactByPrefix(dms[i].pub_prefix, c);
         j += first ? "{\"k\":\"d" : ",{\"k\":\"d";
         appendPrefixHex(j, dms[i].pub_prefix, 6);
-        snprintf(b, sizeof b, "\",\"c\":0,\"u\":%d,\"n\":", the_mesh.unread(dms[i]));
+        // x: a repeater's terminal rather than a conversation.
+        snprintf(b, sizeof b, "\",\"c\":0,\"x\":%d,\"u\":%d,\"n\":",
+                 known && c.type == MC_TYPE_REPEATER ? 1 : 0, the_mesh.unread(dms[i]));
         j += b;
         if (known) {
             appendJsonStr(j, c.name);
@@ -1576,6 +1645,92 @@ static void handleApiNodes() {
     js.end();
 }
 
+// The channel slots in use. Keys stay on the device: a private channel says only
+// how long its key is.
+static void handleApiChannels() {
+    if (!apiAllowed(false)) return;
+    JsonStream js;
+    String &j = js.out();
+    char b[56];
+    snprintf(b, sizeof b, "{\"max\":%d,\"c\":[", (int)MESH_CHANNELS);
+    j += b;
+    bool first = true;
+    for (int i = 0; i < MESH_CHANNELS; i++) {
+        ChannelDetails ch;
+        if (!the_mesh.channelAt(i, ch) || !ch.name[0]) continue;
+        snprintf(b, sizeof b, "%s{\"i\":%d,\"t\":%d,\"b\":%d,\"n\":", first ? "" : ",", i,
+                 (int)mcChannelKind(ch.channel.secret, ch.name),
+                 mcChannelKeyLen(ch.channel.secret) * 8);
+        j += b;
+        appendJsonStr(j, ch.name);
+        j += '}';
+        first = false;
+        js.maybeFlush();
+    }
+    j += "]}";
+    js.end();
+}
+
+// Saves (t, n, k) or deletes (del) one slot; i is -1 to add one.
+static void handleApiChannelSet() {
+    if (!apiAllowed(true)) return;
+    long slot = -1, kind = -1;
+    if (!argInt("i", slot) || slot < -1 || slot >= MESH_CHANNELS) {
+        sServer.send(400, "text/plain", "No such channel.");
+        return;
+    }
+    int used = 0, empty = -1;
+    ChannelDetails ch;
+    for (int i = 0; i < MESH_CHANNELS; i++) {
+        if (the_mesh.channelAt(i, ch)) used++;
+        else if (empty < 0) empty = i;
+    }
+    const bool adding = slot < 0;
+    const bool have = !adding && the_mesh.channelAt((int)slot, ch) && ch.name[0];
+    if (!adding && !have) {
+        sServer.send(409, "text/plain", "That channel is no longer there.");
+        return;
+    }
+    if (sServer.arg("del") == "1") {
+        if (adding || used <= 1) {   // the chat needs somewhere to land
+            sServer.send(400, "text/plain", "The last channel cannot be deleted.");
+            return;
+        }
+        if (!the_mesh.setChannel((int)slot, "", "")) {
+            sServer.send(500, "text/plain", "The channel could not be deleted.");
+            return;
+        }
+        sendJson("{\"ok\":1}");
+        return;
+    }
+    if (adding && empty < 0) {
+        sServer.send(400, "text/plain", "Every channel slot is in use.");
+        return;
+    }
+    if (!argInt("t", kind) || kind < 0 || kind > (long)McChanKind::Private) {
+        sServer.send(400, "text/plain", "Unknown channel type.");
+        return;
+    }
+    String name = sServer.arg("n"), key = sServer.arg("k");
+    name.trim();
+    key.trim();
+    McChannelEdit edit;
+    const char *err = mcChannelResolve((McChanKind)kind, name.c_str(), key.c_str(),
+                                       have ? ch.name : nullptr,
+                                       have ? ch.channel.secret : nullptr, edit);
+    if (err) {
+        sServer.send(400, "text/plain", err);
+        return;
+    }
+    if (adding) slot = empty;
+    if (!(have && mcChannelMatches(ch.name, ch.channel.secret, edit.name, edit.psk))
+        && !the_mesh.setChannel((int)slot, edit.name, edit.psk)) {
+        sServer.send(500, "text/plain", "The channel could not be saved.");
+        return;
+    }
+    sendJson("{\"ok\":1}");
+}
+
 static void handleApiAdvert() {
     if (!apiAllowed(true)) return;
     const bool flood = sServer.arg("f") == "1";
@@ -1618,14 +1773,10 @@ static void handleApiDiscover() {
     sendJson(j);
 }
 
-static uint32_t sRebootAtMs = 0;
-
 static void handleApiReboot() {
     if (!apiAllowed(true)) return;
     sendJson("{\"ok\":1}");
-    // From webCfgLoop(), once this answer has gone out.
-    sRebootAtMs = millis() + 500;
-    if (!sRebootAtMs) sRebootAtMs = 1;
+    rebootSoon(500);
 }
 
 static void handleApiScreenshot() {
@@ -1705,6 +1856,8 @@ bool webCfgStart(bool apMode) {
     sServer.on("/api/msgs", HTTP_GET, handleApiMsgs);
     sServer.on("/api/send", HTTP_POST, handleApiSend);
     sServer.on("/api/nodes", HTTP_GET, handleApiNodes);
+    sServer.on("/api/channels", HTTP_GET, handleApiChannels);
+    sServer.on("/api/channels", HTTP_POST, handleApiChannelSet);
     sServer.on("/api/advert", HTTP_POST, handleApiAdvert);
     sServer.on("/api/discover", HTTP_GET, handleApiDiscover);
     sServer.on("/api/discover", HTTP_POST, handleApiDiscoverStart);
@@ -1746,8 +1899,7 @@ void webCfgStop() {
 }
 
 void webCfgLoop() {
-    if (!sRunning) return;
-    sServer.handleClient();
+    // Ahead of the running check: a Wi-Fi change saved with it may have stopped us.
     if (sRebootAtMs && (int32_t)(millis() - sRebootAtMs) >= 0) {
         Serial.println("[webcfg] restart asked for");
         flushPersistentState();
@@ -1756,6 +1908,8 @@ void webCfgLoop() {
         delay(100);
         ESP.restart();
     }
+    if (!sRunning) return;
+    sServer.handleClient();
     if (sPending.active) {
         const uint32_t now = millis();
         if (sPending.decision == WEBCFG_PENDING) {

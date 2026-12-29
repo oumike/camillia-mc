@@ -45,6 +45,8 @@ enum McCfgField : uint32_t {
   MC_CFG_GLOBAL = 1u << 26,      // the internet-only Global channel
   MC_CFG_CHAT_STYLE = 1u << 27,
   MC_CFG_KB_BLINK = 1u << 28,
+  MC_CFG_STARTUP_SOUND = 1u << 29,
+  MC_CFG_ORIENT = 1u << 30,
 };
 
 // alert_sound values, matching config.h's MSG_ALERT_SOUND_* styles.
@@ -93,6 +95,7 @@ struct McCfgSnapshot {
   bool usb_companion;
   uint8_t alert_sound;   // MC_ALERT_*
   bool alert_muted;
+  bool startup_sound;
   uint8_t volume_pct;    // 0..100
   uint8_t text_size;     // 0=Small, 1=Medium, 2=Large, 3=X-Large
   bool pager_1w;
@@ -100,6 +103,7 @@ struct McCfgSnapshot {
   bool global_on;
   bool kb_blink;
   uint8_t chat_style;    // config.h's CHAT_STYLE_*
+  uint8_t orientation;   // config_io.h's UI_ORIENT_*
   uint8_t vibration;     // config_io.h's HAPTIC_CFG_* styles, 0=off
   McMeshOpts opts;
   uint32_t opts_has;   // McOptField bits

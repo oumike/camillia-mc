@@ -20,7 +20,7 @@ static void clearSelectedMsgContext() {
 
 static bool pagerSelectChatCursorIndex(int displayIndex) {
     const int count = isChatTab(s_activeChannel)
-        ? chatMsgCount(McMesh::channelKey((uint8_t)s_activeChannel)) : 0;
+        ? chatMsgCount(chatTabKey(s_activeChannel)) : 0;
     if (count <= 0) {
         s_pagerChatCursorDisplayIndex = -1;
         clearSelectedMsgContext();
@@ -30,7 +30,7 @@ static bool pagerSelectChatCursorIndex(int displayIndex) {
     if (displayIndex < 0 || displayIndex >= count) displayIndex = count - 1;
 
     ChatMsg m;
-    if (!chatMsgAt(McMesh::channelKey((uint8_t)s_activeChannel), displayIndex, m)) {
+    if (!chatMsgAt(chatTabKey(s_activeChannel), displayIndex, m)) {
         clearSelectedMsgContext();
         return false;
     }
@@ -55,6 +55,22 @@ static void pagerExitChatCursorMode(bool clearSelection) {
     s_lastRenderedChannel = -1;
 }
 
+// Pager: moves the wheel's focus between the message and the emoji button.
+static void setComposeEmojiFocus(bool on) {
+    if (!lvObjValid(s_composeEmojiBtn)) on = false;
+    s_composeEmojiFocused = on;
+    if (lvObjValid(s_composeEmojiBtn)) {
+        lv_obj_set_style_bg_color(s_composeEmojiBtn,
+                                  lvColorFrom565(on ? s_ui.selectAccent : s_ui.panelStrong), 0);
+        lv_obj_set_style_border_width(s_composeEmojiBtn, on ? 2 : 1, 0);
+    }
+    // One lit caret at a time.
+    if (lvObjValid(s_composeInput)) {
+        lv_obj_set_style_border_opa(s_composeInput, on ? LV_OPA_TRANSP : LV_OPA_COVER,
+                                    LV_PART_CURSOR);
+    }
+}
+
 static void closeComposePrompt() {
     // The emoji picker is a child of compose; never leave it orphaned.
     closeEmojiPicker();
@@ -64,6 +80,7 @@ static void closeComposePrompt() {
     s_composeKeyboard = nullptr;
     s_composeCharCount = nullptr;
     s_composeEmojiBtn = nullptr;
+    s_composeEmojiFocused = false;
     s_composeTitle = nullptr;
     s_composeHint = nullptr;
     s_composeTarget = COMPOSE_TARGET_CHANNEL;
@@ -156,7 +173,6 @@ static void refreshEmojiPickerSelection() {
     }
 }
 
-// One glyph, sent on its own to the open channel.
 // The Global message under the chat cursor, which an emoji sent now reacts to;
 // 0 when there is none. MeshCore's own channels have no reactions.
 static uint32_t chatCursorReactionTarget() {
@@ -165,14 +181,30 @@ static uint32_t chatCursorReactionTarget() {
         return 0;
     }
     ChatMsg m;
-    return chatMsgAt(McMesh::channelKey((uint8_t)s_activeChannel),
+    return chatMsgAt(chatTabKey(s_activeChannel),
                      s_pagerChatCursorDisplayIndex, m) ? m.global_id : 0;
 }
 
+// A message to a contact. A repeater reads anything sent to it as a command; a
+// room server takes plain text as a post.
+static bool dmSend(const uint8_t prefix[6], uint8_t type, const char *text) {
+    if (type == MC_TYPE_REPEATER) return the_mesh.sendCli(prefix, text);
+    if (type == MC_TYPE_ROOM) return the_mesh.sendRoomPost(prefix, text);
+    return the_mesh.sendDirectText(prefix, text);
+}
+
+static bool chatSendToTab(int tab, const char *text) {
+    if (!isDmTab(tab)) return chatSend(chatTabKey(tab), text);
+    const uint8_t *prefix = s_dmTabs[tab - CHAN_DM_FIRST].prefix;
+    ContactInfo ci;
+    return the_mesh.contactByPrefix(prefix, ci) && dmSend(prefix, ci.type, text);
+}
+
+// One glyph, sent on its own to the open channel or conversation.
 static void sendQuickEmoji(const char *emoji, uint32_t reactTo) {
     if (!emoji || !emoji[0] || !isChatTab(s_activeChannel)) return;
     const bool sent = reactTo ? chatReact(reactTo, emoji)
-                              : chatSend(McMesh::channelKey((uint8_t)s_activeChannel), emoji);
+                              : chatSendToTab(s_activeChannel, emoji);
     if (!sent) {
         openCfgActionMessageModal(isGlobalTab(s_activeChannel) && !gcConnected()
                                       ? TR("Offline: Global needs internet")
@@ -511,6 +543,17 @@ static void openComposePrompt(uint32_t replyPacketId,
     LV_UNUSED(replyText);
     if (!s_rootScreen) return;
     if (!isChatTab(s_activeChannel)) return;
+    if (isDmTab(s_activeChannel)) {
+        const DmTab &dm = s_dmTabs[s_activeChannel - CHAN_DM_FIRST];
+        ContactInfo ci;
+        if (!the_mesh.contactByPrefix(dm.prefix, ci)) {
+            openCfgActionMessageModal(TR("No longer a contact; wait for its next advert."),
+                                      TR("Direct message"));
+            return;
+        }
+        openDmComposePrompt(dm.prefix, dm.name);
+        return;
+    }
 
     if (allowSelectedReplyFallback && replyPacketId == 0 && s_selectedMsgReplyPacketId != 0) {
         replyPacketId = s_selectedMsgReplyPacketId;
@@ -624,11 +667,27 @@ static void installOnScreenKeyboardShift(lv_obj_t *keyboard) {
     lv_obj_add_event_cb(keyboard, onScreenKeyboardEvent, LV_EVENT_VALUE_CHANGED, nullptr);
 }
 
+// Whether the on-screen keyboard is a fixed height on the bottom edge rather
+// than filling what the screen has left: the CrowPanel 3.5" upright, where that
+// would be most of its 480 px (camillia-mt).
+static inline bool oskFixedHeight() {
+#if defined(DEVICE_CROWPANEL_35)
+    return uiPortrait();
+#else
+    return false;
+#endif
+}
+
 static void configureOnScreenKeyboard(lv_obj_t *keyboard) {
     if (!keyboard) return;
     installOnScreenKeyboardShift(keyboard);
     lv_obj_set_width(keyboard, lv_pct(100));
-    lv_obj_set_flex_grow(keyboard, 1);
+    if (oskFixedHeight()) {
+        lv_obj_set_flex_grow(keyboard, 0);
+        lv_obj_set_height(keyboard, 150);   // about 24 mm
+    } else {
+        lv_obj_set_flex_grow(keyboard, 1);
+    }
 #if UI_EDGE_TO_EDGE_TEXT_ENTRY
     // Text entry owns the screen (Wio Tracker L2). Remove keyboard chrome
     // and keep only a one-pixel key gap so the narrow QWERTY rows spend their
@@ -697,6 +756,12 @@ static lv_obj_t *appendTouchTextEntry(lv_obj_t *modal, lv_obj_t *ta,
     lv_obj_center(okLbl);
 
     if (keyboardAttached()) return nullptr;
+    if (oskFixedHeight()) {   // takes up the slack, so the keyboard sits at the bottom
+        lv_obj_t *spacer = lv_obj_create(modal);
+        lv_obj_remove_style_all(spacer);
+        lv_obj_set_size(spacer, 1, 0);
+        lv_obj_set_flex_grow(spacer, 1);
+    }
     lv_obj_t *kb = lv_keyboard_create(modal);
     configureOnScreenKeyboard(kb);
     lv_keyboard_set_textarea(kb, ta);
@@ -746,8 +811,14 @@ static void composeBuildTouchModal(bool isReply, const char *mention) {
     if (modalH < 120) modalH = lv_disp_get_ver_res(NULL);
 
     s_composeModal = lv_obj_create(s_rootScreen);
-    lv_obj_set_size(s_composeModal, modalW, modalH);
-    lv_obj_align(s_composeModal, LV_ALIGN_CENTER, 0, 0);
+    if (oskFixedHeight() && !keyboardAttached()) {
+        // As tall as what it holds, on the bottom edge: the chat stays in view.
+        lv_obj_set_size(s_composeModal, modalW, LV_SIZE_CONTENT);
+        lv_obj_align(s_composeModal, LV_ALIGN_BOTTOM_MID, 0, -4);
+    } else {
+        lv_obj_set_size(s_composeModal, modalW, modalH);
+        lv_obj_align(s_composeModal, LV_ALIGN_CENTER, 0, 0);
+    }
     lv_obj_clear_flag(s_composeModal, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(s_composeModal, LV_OBJ_FLAG_CLICKABLE);
     composeStyleModal(s_composeModal, modalW, modalH);
@@ -1063,24 +1134,21 @@ static void sendComposeMessage() {
     if (!msg || !msg[0]) return;
 
     if (s_composeTarget == COMPOSE_TARGET_DM) {
-        // A repeater reads anything sent to it as a command; a room server
-        // takes plain text as a post.
-        bool sent;
-        if (s_composeDmType == MC_TYPE_REPEATER)  sent = the_mesh.sendCli(s_composeDmPrefix, msg);
-        else if (s_composeDmType == MC_TYPE_ROOM) sent = the_mesh.sendRoomPost(s_composeDmPrefix, msg);
-        else                                      sent = the_mesh.sendDirectText(s_composeDmPrefix, msg);
-        if (!sent) {
+        if (!dmSend(s_composeDmPrefix, s_composeDmType, msg)) {
             composeShowSendError();
             return;
         }
         closeComposePrompt();
-        refreshDmModal(true);
+        if (isDmTab(s_activeChannel)) {
+            if (s_pagerChatCursorMode) pagerExitChatCursorMode(true);
+            refreshChatView(true);
+        }
         refreshServerScreens();
         return;
     }
 
     int txChan = isChatTab(s_composeChannelIdx) ? s_composeChannelIdx : s_activeChannel;
-    if (!isChatTab(txChan) || !chatSend(McMesh::channelKey((uint8_t)txChan), msg)) {
+    if (!isChatTab(txChan) || !chatSend(chatTabKey(txChan), msg)) {
         composeShowSendError();
         return;
     }

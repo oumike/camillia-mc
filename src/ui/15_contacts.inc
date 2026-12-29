@@ -8,7 +8,8 @@
 // repeater, a room server or a sensor. Its route is either flood (no path
 // known yet) or the path learned from the last message that reached it.
 
-static void openDmModalFor(const uint8_t prefix[6]);
+static void openDmChatFor(const uint8_t prefix[6]);
+static void openSrvAdmin(const uint8_t prefix[6]);
 
 // What the list shows of one contact, copied out under the mesh lock so the
 // list never holds a pointer into meshcomod's table.
@@ -364,8 +365,8 @@ static void contactRunAction(int action) {
     if (!the_mesh.contactByPrefix(s_contactActionPrefix, ci)) return;
     switch (action) {
         case CONTACT_ACTION_DM:
-            closeNodesModal();
-            openDmModalFor(s_contactActionPrefix);
+            if (ci.type == MC_TYPE_REPEATER) openSrvAdmin(s_contactActionPrefix);
+            else                             openDmChatFor(s_contactActionPrefix);
             break;
         case CONTACT_ACTION_PATH:
             contactShowPath(s_contactActionPrefix);
@@ -582,7 +583,6 @@ static void openNodesModal() {
     closeServersModal();
     if (s_pickMenuModal) closePickMenu();
     closeChannelActionsModal();
-    closeDmModal();
     closeHomeDashboard();
 
     s_contacts = (ContactRow *)heap_caps_malloc(sizeof(ContactRow) * kContactsMax,

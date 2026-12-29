@@ -477,8 +477,36 @@ static void applyBrightness() {
 //
 // Changing it takes a reboot, which is what makes a plain cached bool correct
 // here: nothing can move it between boots, so no consumer has to re-read it.
+#if HAS_RUNTIME_ORIENTATION
+static uint8_t s_uiOrient = UI_ORIENT_LANDSCAPE;   // UI_ORIENT_*, config_io.h
+
+static inline bool uiPortrait() { return uiOrientIsPortrait(s_uiOrient); }
+
+// The turn itself, for setup(); everything else asks only for the shape.
+static inline uint8_t uiRotationValue() {
+    switch (s_uiOrient) {
+        case UI_ORIENT_PORTRAIT:      return TFT_ROTATION_PORTRAIT;
+        case UI_ORIENT_PORTRAIT_180:  return TFT_ROTATION_PORTRAIT_180;
+        case UI_ORIENT_LANDSCAPE_180: return TFT_ROTATION_LANDSCAPE_180;
+        default:                      return TFT_ROTATION_LANDSCAPE;
+    }
+}
+
+static const char *uiOrientName(uint8_t o) {
+    switch (o) {
+        case UI_ORIENT_PORTRAIT:      return TR("Portrait");
+        case UI_ORIENT_PORTRAIT_180:  return TR("Portrait 180");
+        case UI_ORIENT_LANDSCAPE_180: return TR("Landscape 180");
+        default:                      return TR("Landscape");
+    }
+}
+
+static void loadBootOrientation() { s_uiOrient = cfgStoredOrientation(); }
+#else
 static constexpr bool uiPortrait() { return DEVICE_UI_VERTICAL != 0; }
+static constexpr uint8_t uiRotationValue() { return TFT_ROTATION_DEFAULT; }
 static inline void loadBootOrientation() {}
+#endif
 
 // ── Nav alignment: the nav bar as a side column ─────────────────────────────
 // Left or Right (McConfig::navAlign, Config -> Nav Alignment) turns the row

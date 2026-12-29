@@ -43,20 +43,19 @@ static lv_coord_t chatBarTextW(const char *text) {
 }
 
 // How much of the chat shortcut bar's right end belongs to the status cluster
-// (GPS, Wi-Fi, the DM envelope and the channel bell) and must be kept out of
+// (GPS, Wi-Fi and the unread bell) and must be kept out of
 // the key-hint label's width. Measured from the glyphs so a new icon cannot
 // collide with the label.
 static lv_coord_t bottomStatusReserveW() {
     const lv_coord_t cluster = chatBarTextW(LV_SYMBOL_GPS " 99")
                              + 7 + chatBarTextW(LV_SYMBOL_WIFI)
-                             + 5 + chatBarTextW(LV_SYMBOL_ENVELOPE)
-                             + 4 + chatBarTextW(LV_SYMBOL_BELL);
+                             + 5 + chatBarTextW(LV_SYMBOL_BELL);
     return (lv_coord_t)(6 + 8 + cluster + 4);
 }
 
 // The footer's key-hint line, shown when the nav bar is switched off.
 static const char *chatShortcutHintText() {
-    return TR("(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s");
+    return TR("(H)ome (C)hat C(f)g (N)odes Too(l)s");
 }
 
 static void buildUi() {
@@ -84,9 +83,6 @@ static void buildUi() {
     LV_UNUSED(navBottomH);
 
     lv_obj_t *panel = nullptr;
-// Full-width chat, no side panel: these boards put channels in the overlay
-// dropdown (UI_CHANNEL_LIST_DROPDOWN) instead of an anchored list, so reserving
-// a column for one leaves an empty strip down the side.
     const int panelMargin = 6;
 #if defined(DEVICE_TLORA_PAGER_TFT)
     // 222 px tall: the header starts near the top edge and the chat closes up
@@ -106,13 +102,9 @@ static void buildUi() {
     const int chatHeaderH = 25;
     const int screenW = lv_disp_get_hor_res(NULL);
     const int screenH = lv_disp_get_ver_res(NULL);
-#if HAS_CHANNEL_PANEL_LOCK
-    // Channel panel locked: a column for it beside the chat. Unlocked, the list
-    // is the drawer and this is 0.
+    // A column for the channel list beside the chat: on the Pager, and with the
+    // channel panel locked. Where the list is the drawer this is 0.
     const int channelColW = channelListIsDropdown() ? 0 : 96;
-#else
-    const int channelColW = 0;
-#endif
     const int chatX = panelMargin + navPadL + (channelColW > 0 ? channelColW + 4 : 0);
     const int chatW = screenW - chatX - panelMargin - navPadR;
     const int chatY = headerTop + chatHeaderH + chatGap;
@@ -209,7 +201,7 @@ static void buildUi() {
     lv_obj_set_style_pad_left(s_channelSelectorBtn, 0, 0);
 
     s_channelSelectorLabel = lv_label_create(s_channelSelectorBtn);
-    lv_obj_set_style_text_font(s_channelSelectorLabel, selectorTextFont, 0);
+    lv_obj_set_style_text_font(s_channelSelectorLabel, emojiFont(selectorTextFont), 0);
     lv_obj_set_style_text_align(s_channelSelectorLabel, LV_TEXT_ALIGN_LEFT, 0);
     lv_label_set_long_mode(s_channelSelectorLabel, LV_LABEL_LONG_DOT);
     labelSingleLine(s_channelSelectorLabel);
@@ -252,7 +244,6 @@ static void buildUi() {
     lv_obj_set_style_text_color(s_chatHeaderBattText, lv_color_hex(0xBFD6FF), 0);
 
     s_chatHeaderWifi = nullptr;
-    s_chatDmAlert = nullptr;
     s_chatChanAlert = nullptr;
 
     s_chatHdrGeom.margin = panelMargin;
@@ -474,9 +465,9 @@ static void buildUi() {
 
     if (bottomNavEnabled()) {
     // Touch nav on a board that also has a keyboard: the same icon row the
-    // touch-only builds use, sharing this bar with the GPS/WiFi/DM icons that
+    // touch-only builds use, sharing this bar with the GPS/WiFi icons that
     // already lived on it. The key-hint text that used to fill the left is what
-    // pays for the room — six buttons plus the status icons is the whole line.
+    // pays for the room — the buttons plus the status icons is the whole line.
     // The keys themselves still work, and each button that has one now prints
     // it beside its icon, so the hints are on the buttons rather than gone.
     s_chatShortcutText = nullptr;
@@ -484,7 +475,7 @@ static void buildUi() {
 
     // The same cluster the modals' copies of this bar carry.
     buildNavStatusCluster(s_chatShortcutBar, &s_chatStatusBox, &s_chatHeaderGps,
-                          &s_chatHeaderWifi, &s_chatDmAlert, &s_chatChanAlert);
+                          &s_chatHeaderWifi, &s_chatChanAlert);
     } else {
     // Bar switched off: fall through to the key-hint strip below, which is the
     // footer this board had before the bar and is still what every other
@@ -512,64 +503,27 @@ static void buildUi() {
     lv_obj_set_style_text_color(s_chatHeaderWifi, lv_color_hex(0xBFD6FF), 0);
     lv_obj_align_to(s_chatHeaderWifi, s_chatHeaderGps, LV_ALIGN_OUT_LEFT_MID, -7, 0);
 
-    s_chatDmAlert = lv_label_create(s_chatShortcutBar);
-    lv_obj_set_style_text_font(s_chatDmAlert, &lv_font_montserrat_10, 0);
-    lv_obj_set_style_text_color(s_chatDmAlert, lv_color_hex(0xF4D35E), 0);
-    lv_label_set_text(s_chatDmAlert, LV_SYMBOL_ENVELOPE);
-    lv_obj_align_to(s_chatDmAlert, s_chatHeaderWifi, LV_ALIGN_OUT_LEFT_MID, -5, 0);
-    lv_obj_add_flag(s_chatDmAlert, LV_OBJ_FLAG_HIDDEN);
-
-    // Unread channel traffic, one glyph further left. A bell, not a second
-    // envelope: these two blink together and sit a few pixels apart, so shape
-    // is the only thing telling them apart.
+    // Unread messages; see refreshChatAlertIndicator().
     s_chatChanAlert = lv_label_create(s_chatShortcutBar);
     lv_obj_set_style_text_font(s_chatChanAlert, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(s_chatChanAlert, lv_color_hex(0xF4D35E), 0);
     lv_label_set_text(s_chatChanAlert, LV_SYMBOL_BELL);
-    lv_obj_align_to(s_chatChanAlert, s_chatDmAlert, LV_ALIGN_OUT_LEFT_MID, -4, 0);
+    lv_obj_align_to(s_chatChanAlert, s_chatHeaderWifi, LV_ALIGN_OUT_LEFT_MID, -5, 0);
     lv_obj_add_flag(s_chatChanAlert, LV_OBJ_FLAG_HIDDEN);
     }
 
-    // The Global tab (slot CHAN_GLOBAL) first, then the mesh slots.
+    // The Global tab (slot CHAN_GLOBAL) first, then the mesh slots, then DMs.
+    s_chatTabFont = channelNavFont;
+    s_chatTabBtnH = max(channelNavBtnH, 20);
     for (int pos = GLOBAL_CHANNEL_ENABLED ? -1 : 0; pos < MESH_CHANNELS; pos++) {
         const int i = (pos < 0) ? CHAN_GLOBAL : pos;
-        lv_obj_t *btn = lv_btn_create(s_channelList ? s_channelList : screen);
-        s_channelBtns[i] = btn;
-        lv_obj_set_width(btn, lv_pct(100));
-        lv_obj_set_height(btn, max(channelNavBtnH, 20));
-        lv_obj_set_style_radius(btn, 6, 0);
-        lv_obj_set_style_pad_left(btn, 4, 0);
-        lv_obj_set_style_pad_right(btn, 4, 0);
-        lv_obj_set_style_pad_top(btn, 2, 0);
-        lv_obj_set_style_pad_bottom(btn, 2, 0);
-        lv_obj_set_style_outline_width(btn, 0, 0);
-        lv_obj_set_style_outline_opa(btn, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_shadow_width(btn, 0, 0);
-        lv_obj_set_style_shadow_opa(btn, LV_OPA_TRANSP, 0);
-        lv_obj_add_event_cb(btn, onChannelPressed, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-
-        lv_obj_t *lbl = lv_label_create(btn);
-        s_channelLabels[i] = lbl;
-    lv_obj_set_style_text_font(lbl, channelNavFont, 0);
-        lv_obj_set_width(lbl, lv_pct(100));
-    lv_obj_set_height(lbl, lv_font_get_line_height(channelNavFont));
-        lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
-        lv_label_set_long_mode(lbl, LV_LABEL_LONG_DOT);
-
-        const char *name = channelName(i);
-        if (name[0]) {
-            lv_label_set_text(lbl, name);
-        } else {
-            lv_label_set_text(lbl, TR("Channel"));
-        }
-        lv_obj_center(lbl);
-        // Only configured slots get a tab; applyChannelSlotVisibility() keeps
-        // this current as channels are added and deleted.
-        if (!isChatTab(i)) lv_obj_add_flag(btn, LV_OBJ_FLAG_HIDDEN);
+        createChatTabButton(i);
     }
+    for (int n = 0; n < s_dmTabCount; n++) createChatTabButton(s_dmTabOrder[n]);
 
 #if HAS_CHANNEL_PANEL_LOCK
     s_channelColumnFocus = false;
+#endif
     if (channelColW > 0) {
         // Docked: the drawer's list, with every channel button in it, becomes a
         // column of the screen. The drawer's own paths stand down
@@ -584,7 +538,6 @@ static void buildUi() {
         // The lit row names the channel, so the header need not.
         if (s_channelSelectorBtn) lv_obj_add_flag(s_channelSelectorBtn, LV_OBJ_FLAG_HIDDEN);
     }
-#endif
 
 
     refreshChatComposeButtonState();
@@ -644,7 +597,6 @@ static void rebuildUiForThemeChange(bool reopenCfg) {
     s_chatHeaderTime = nullptr;
     s_chatHeaderGps = nullptr;
     s_chatHeaderWifi = nullptr;
-    s_chatDmAlert = nullptr;
     s_chatChanAlert = nullptr;
     s_chatHeaderBattText = nullptr;
     s_chatHeaderBattBar = nullptr;
@@ -830,6 +782,9 @@ static void serviceSerialInput(Stream &port, SerialCmdInput &in) {
 static void serviceSerialCommands() {
     // With the USB companion on, the phone app's frames own the port's input.
     if (!mcCompanionUsbActive()) serviceSerialInput(Serial, s_serialCmdUart);
+#if CLI_ON_NATIVE_USB
+    serviceSerialInput(USBSerial, s_serialCmdUsb);
+#endif
 #if SOC_USB_SERIAL_JTAG_SUPPORTED && ARDUINO_USB_MODE && (ARDUINO_USB_CDC_ON_BOOT || CLI_ON_NATIVE_USB)
     // Core 2.0.17's HWCDC can strand output: a write made while it thinks the
     // host is away arms the TX-empty interrupt before queueing, and if that

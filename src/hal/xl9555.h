@@ -8,7 +8,7 @@
 // peripheral resets through a single I2C address on multiple boards.
 //
 // Pin layout on the pager:
-//   Port 0 (pins 0-7):   DRV_EN, AMP_EN, KB_RST, LORA_EN, GPS_EN, NFC_EN, -, GPS_RST
+//   Port 0 (pins 0-7):   DRV_EN, AMP_EN, KB_RST, LORA_EN, GPS_EN, NFC_EN, DISP_RST, GPS_RST
 //   Port 1 (pins 8-15):  KB_EN, GPIO_EN, -, SD_PULLEN, SD_EN, -, -, -
 //
 // The expander address is auto-scanned in the 0x20–0x27 range because LilyGO
@@ -53,7 +53,7 @@ static constexpr uint8_t XL9555_PIN_KB_RST   = 2;
 static constexpr uint8_t XL9555_PIN_LORA_EN  = 3;
 static constexpr uint8_t XL9555_PIN_GPS_EN   = 4;
 static constexpr uint8_t XL9555_PIN_NFC_EN   = 5;
-// pin 6 reserved
+static constexpr uint8_t XL9555_PIN_DISP_RST = 6;   // the ST7796's reset, active low
 static constexpr uint8_t XL9555_PIN_GPS_RST  = 7;
 // Port 1
 static constexpr uint8_t XL9555_PIN_KB_EN    = 8;

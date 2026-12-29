@@ -76,7 +76,7 @@
 (D)iscovery	(D)escubrir
 (F)avorite	(F)avorito
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Panel de inicio\n(C) Chat (otra vez: canales)\n(F) Configuración\n(D) Mensajes directos\n(N) Nodos\n(L) Herramientas (Live, gráficos)\n(A) Acciones del canal\n(P) Ayuda (esta pantalla)\n(E) Emoji\n(Space) Redactar/Responder\n(Enter) Enfocar mensajes
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	Inicio(H) (C)hat C(f)g (D)M (N)odos Herr(L)
+(H)ome (C)hat C(f)g (N)odes Too(l)s	Inicio(H) (C)hat C(f)g (N)odos Herr(L)
 (L)ive	En vivo (L)
 (L)ocate	(L)ocalizar
 (L)ocation: %s	Ubicación (L): %s
@@ -412,6 +412,7 @@ LO(S)	LO(S)
 LONGEST SILENT	MÁS TIEMPO EN SILENCIO
 LOS	LOS
 Landscape	Horizontal
+Landscape 180	Horizontal 180
 Language	Idioma
 Language: %s	Idioma: %s
 Large	Grande
@@ -755,6 +756,7 @@ Spell Check: %s%s	Corrector ortográfico: %s%s
 Splash Melody: %s	Melodía de inicio: %s
 Splash melody: %s	Melodía de inicio: %s
 Stale - 	Antiguo - 
+Startup sound	Melodía de inicio
 State Map	Mapa de estado
 State map disabled	Mapa de estados desactivado
 State map unavailable	Mapa de estado no disponible

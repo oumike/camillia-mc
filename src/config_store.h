@@ -29,6 +29,9 @@ void serviceConfigFlush(uint32_t nowMs);
 // Everything debounced that must survive a reboot about to happen.
 void flushPersistentState();
 void loadConfigFromPrefs();
+// The saved UI_ORIENT_*, or this build's seed. Its own key: the panel is turned
+// before the settings blob is read, and it outlives a change of blob layout.
+uint8_t cfgStoredOrientation();
 // Coerces every loaded field into range and applies the ones that take effect
 // on load (UI language). Run after any load path.
 void applyLoadedConfigInvariants();

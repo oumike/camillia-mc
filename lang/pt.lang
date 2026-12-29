@@ -74,7 +74,7 @@
 (D)iscovery	(D)escoberta
 (F)avorite	(F)avorito
 (H) Home dashboard\n(C) Chat (again: channels)\n(F) Configuration\n(D) Direct Messages\n(N) Nodes\n(L) Tools (Live, charts)\n(A) Channel Actions\n(P) Help (this screen)\n(E) Emoji\n(Space) Compose/Reply\n(Enter) Focus Messages	(H) Painel inicial\n(C) Chat (de novo: canais)\n(F) Configuração\n(D) Mensagens diretas\n(N) Nós\n(L) Ferramentas (Live, gráficos)\n(A) Ações do canal\n(P) Ajuda (esta tela)\n(E) Emoji\n(Space) Escrever/Responder\n(Enter) Focar mensagens
-(H)ome (C)hat C(f)g (D)M (N)odes Too(l)s	Início (H) (C)hat C(f)g (D)M (N)ós Ferr. (L)
+(H)ome (C)hat C(f)g (N)odes Too(l)s	Início (H) (C)hat C(f)g (N)ós Ferr. (L)
 (L)ocate	(L)ocalizar
 (L)ocation: %s	(L)ocalização: %s
 (M)ute	Silenciar (M)
@@ -389,6 +389,7 @@ LINE OF SIGHT	LINHA DE VISADA
 LIVE	AO VIVO
 LONGEST SILENT	EM SILÊNCIO HÁ MAIS TEMPO
 Landscape	Paisagem
+Landscape 180	Paisagem 180
 Language	Idioma
 Language: %s	Idioma: %s
 Large	Grande
@@ -720,6 +721,7 @@ Spell Check: %s%s	Corretor ortográfico: %s%s
 Splash Melody: %s	Melodia de abertura: %s
 Splash melody: %s	Melodia de abertura: %s
 Stale - 	Antigo -
+Startup sound	Melodia de abertura
 State Map	Mapa regional
 State map disabled	Mapa regional desativado
 State map unavailable	Mapa regional indisponível

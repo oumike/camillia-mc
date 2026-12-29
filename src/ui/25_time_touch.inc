@@ -1009,7 +1009,7 @@ struct ChannelGlowPaint {
     uint8_t   shadowW;
     char      text[48];
 };
-static ChannelGlowPaint s_channelGlowPaint[MAX_CHANNELS] = {};
+static ChannelGlowPaint s_channelGlowPaint[CHAT_TABS] = {};
 
 struct SelectorGlowPaint {
     lv_obj_t *btn;

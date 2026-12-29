@@ -178,6 +178,9 @@ void setup() {
     Serial.setTxTimeoutMs(0);
 #endif
     Serial.begin(115200);
+#if CLI_ON_NATIVE_USB
+    USBSerial.begin();
+#endif
     delay(120);
     // First thing out of the door, before any peripheral is touched. If this
     // line is missing while the panel shows something, the hang is below the
@@ -294,6 +297,9 @@ void setup() {
     Wire.begin(I2C_SDA, I2C_SCL, 100000UL);
     meshDeckReleaseTouchReset();
 #endif
+#if defined(DEVICE_TLORA_PAGER_TFT)
+    mcPagerPowerOn();
+#endif
     // Which way up. Has to precede lcd.init() and the setRotation() below it,
     // and it is only an NVS read, so it depends on nothing that is up yet.
     loadBootOrientation();
@@ -301,6 +307,8 @@ void setup() {
 #if defined(DEVICE_TDISPLAY_P4)
     // Portrait's taller nav bar (see kBottomNavHeight), before any UI is built.
     kBottomNavHeight = uiPortrait() ? 63 : 42;
+#elif defined(DEVICE_CROWPANEL_35)
+    kBottomNavHeight = uiPortrait() ? 56 : 28;
 #endif
 
 #if (BOARD_VEXT_ENABLE >= 0) && defined(BOARD_VEXT_RAIL_ON_AT_DISPLAY) && BOARD_VEXT_RAIL_ON_AT_DISPLAY
@@ -311,7 +319,7 @@ void setup() {
     delay(50);
 #endif
     lcd.init();
-    displayDev().setRotation(TFT_ROTATION_DEFAULT);
+    displayDev().setRotation(uiRotationValue());
     displayDev().setBrightness(TFT_BRIGHTNESS_DEFAULT);
     displayDev().fillScreen(TFT_BLACK);
 #if defined(DEVICE_MESH_DECK)
@@ -970,6 +978,7 @@ void loop() {
         refreshHeaderTime(false);
         refreshHeaderStatus(meshDirty);
         refreshHomeDashboard(meshDirty);
+        refreshDmTabs();
         serviceActiveChannelRead();
         refreshChannelGlow(false);
         refreshChatView(false);

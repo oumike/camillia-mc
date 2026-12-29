@@ -168,6 +168,11 @@ bool meshDeckRadioBusBlocked();
 int8_t meshDeckPager1wGainDb();
 #endif
 
+#if defined(DEVICE_TLORA_PAGER_TFT)
+// Peripheral rails up and the panel out of reset. Before the display starts.
+void mcPagerPowerOn();
+#endif
+
 extern McBoard board;
 extern RADIO_CLASS radio;
 extern WRAPPER_CLASS radio_driver;

@@ -250,10 +250,6 @@ static void onHeltecBottomNavPressed(lv_event_t *e) {
             if (s_cfgModal) closeCfgModal();
             else openCfgModal();
             break;
-        case HELTEC_NAV_DM:
-            if (s_dmModal) closeDmModal();
-            else openDmModal();
-            break;
         case HELTEC_NAV_NODES:
             // From a screen over Contacts: back to Contacts.
             if (s_nodesModal && (s_contactInfoModal || s_serversModal || s_liveModal ||
@@ -280,7 +276,6 @@ static void onHeltecBottomNavPressed(lv_event_t *e) {
             if (s_channelActionsModal) closeChannelActionsModal();
             if (s_legendModal) closeLegendModal();
             if (s_cfgModal) closeCfgModal();
-            if (s_dmModal) closeDmModal();
             if (s_nodesModal) closeNodesModal();
             if (s_liveModal) closeLiveModal();
             openToolsModal();
@@ -309,7 +304,6 @@ static void onHeltecBottomNavPressed(lv_event_t *e) {
             if (s_channelActionsModal) closeChannelActionsModal();
             if (s_legendModal) closeLegendModal();
             if (s_cfgModal) closeCfgModal();
-            if (s_dmModal) closeDmModal();
             if (s_nodesModal) closeNodesModal();
             if (s_serversModal) closeServersModal();
             if (s_liveModal) closeLiveModal();
@@ -370,21 +364,17 @@ static int navBarActiveTarget(lv_obj_t *bar) {
     return (tag == 0) ? kNavBarNoActive : (int)(tag - 1);
 }
 
-// The DM cell's glyph, for every nav bar that currently exists — the chat
+// The Chats cell's glyph, for every nav bar that currently exists — the chat
 // screen's, plus one on whatever full-screen modal is sitting over it. Recorded
 // as the bars are built rather than searched for at blink time: the blink runs
 // at 2 Hz and has no business walking the widget tree to find its target.
 //
 // Entries go stale when a modal closes and takes its bar with it, so every
 // reader validates before touching one and clears what it finds dead.
-static constexpr int kNavDmIconSlots = 4;
-static lv_obj_t *s_navDmIcons[kNavDmIconSlots] = {nullptr};
-// Same again for the Chats cell. Same slot count for the same reason: one bar
-// on the chat screen plus one on whatever modal is over it.
-static lv_obj_t *s_navChatIcons[kNavDmIconSlots] = {nullptr};
+static constexpr int kNavChatIconSlots = 4;
+static lv_obj_t *s_navChatIcons[kNavChatIconSlots] = {nullptr};
 // Where the blink currently is, at file scope so a bar built mid-blink can be
 // painted to match rather than sitting at the wrong colour until the next flip.
-static bool s_navDmLit = false;
 static bool s_navChatLit = false;
 
 // The whole cell, not the glyph inside it. On a bar of icon buttons the glyph
@@ -423,18 +413,8 @@ static void navCellApplyInk(lv_obj_t *label, bool lit) {
     }
 }
 
-static void navDmApplyInk(lv_obj_t *label, bool lit) {
-    navCellApplyInk(label, lit);
-}
-
-// The Chats cell gets the same treatment for unread *channel* traffic that the
-// DM cell gets for private messages: it is the bar that is always on screen, it
-// is where the tap has to land anyway, and colour costs no width on a bar that
-// is already seven cells across.
-//
-// A different amber would be a puzzle, so it is the same one. The two cells sit
-// apart on the bar and carry different glyphs; what the colour says is "there is
-// something here", and that means the same thing in both places.
+// The Chats cell is where unread messages show, on a channel or direct: it is
+// on the bar that is always on screen, and it is where the tap has to land.
 static void navChatApplyInk(lv_obj_t *label, bool lit) {
     navCellApplyInk(label, lit);
 }
@@ -446,9 +426,8 @@ static void navChatApplyInk(lv_obj_t *label, bool lit) {
 // dashboard's SNR/RSSI card, once -- amber twice a second.
 static void onNavIconDeleted(lv_event_t *e) {
     lv_obj_t *label = lv_event_get_target_obj(e);
-    for (int i = 0; i < kNavDmIconSlots; i++) {
+    for (int i = 0; i < kNavChatIconSlots; i++) {
         if (s_navChatIcons[i] == label) s_navChatIcons[i] = nullptr;
-        if (s_navDmIcons[i] == label)   s_navDmIcons[i] = nullptr;
     }
 }
 
@@ -458,7 +437,7 @@ static void navIconStore(lv_obj_t **slot, lv_obj_t *label) {
 }
 
 static void navChatIconRegister(lv_obj_t *label) {
-    for (int i = 0; i < kNavDmIconSlots; i++) {
+    for (int i = 0; i < kNavChatIconSlots; i++) {
         if (s_navChatIcons[i] == label) { navChatApplyInk(label, s_navChatLit); return; }
         if (!s_navChatIcons[i] || !lv_obj_is_valid(s_navChatIcons[i])) {
             navIconStore(&s_navChatIcons[i], label);
@@ -468,19 +447,6 @@ static void navChatIconRegister(lv_obj_t *label) {
     }
     navIconStore(&s_navChatIcons[0], label);   // all live: the oldest gives way
     navChatApplyInk(label, s_navChatLit);
-}
-
-static void navDmIconRegister(lv_obj_t *label) {
-    for (int i = 0; i < kNavDmIconSlots; i++) {
-        if (s_navDmIcons[i] == label) { navDmApplyInk(label, s_navDmLit); return; }
-        if (!s_navDmIcons[i] || !lv_obj_is_valid(s_navDmIcons[i])) {
-            navIconStore(&s_navDmIcons[i], label);
-            navDmApplyInk(label, s_navDmLit);
-            return;
-        }
-    }
-    navIconStore(&s_navDmIcons[0], label);   // all live: the oldest gives way
-    navDmApplyInk(label, s_navDmLit);
 }
 
 // How a nav cell says "you are here". Pulled out of the build loop because the
@@ -668,6 +634,10 @@ static void populateHeltecBottomNav(lv_obj_t *bar, int activeTarget) {
     // largest size the CrowPanels give an emoji face (emoji_font.cpp), and
     // Chat, Nodes and Tools draw from it.
     const lv_font_t *const navIconFont = &lv_font_montserrat_24;
+#elif defined(DEVICE_CROWPANEL_35)
+    // Upright, the bottom bar is doubled and takes 24 too; the side column is not.
+    const lv_font_t *const navIconFont = (uiPortrait() && !navIsSideColumn())
+                                             ? &lv_font_montserrat_24 : &lv_font_montserrat_14;
 #else
     const lv_font_t *const navIconFont = &lv_font_montserrat_14;
 #endif
@@ -680,33 +650,7 @@ static void populateHeltecBottomNav(lv_obj_t *bar, int activeTarget) {
     // LV_SYMBOL_SETTINGS would have read as a second Config button.
     const char *const kToolsIcon = "\U0001F527";    // wrench
 
-    // DM's icon is board-dependent, and only because of how the T-Deck Pro
-    // draws. Its panel is 1-bit (the I1 flush path in the display driver), so
-    // LVGL thresholds every glyph at a hard luminance cut with no dithering —
-    // LV_DRAW_SW_I1_LUM_THRESHOLD, 127. LV_SYMBOL_ENVELOPE is FontAwesome's
-    // *solid* envelope whose flap is a pair of thin light strokes: they land on
-    // the wrong side of that cut and the whole glyph floods to a filled
-    // rectangle, which is what it looked like on the device.
-    //
-    // Noto Emoji is line art, so it survives the same treatment. U+2709 is the
-    // envelope this always wanted — an outline with an open flap rather than a
-    // solid block — and it comes out about 30% covered at 12, 14 and 16 px with
-    // the flap still legible, against the ~47% of a glyph that has flooded.
-    //
-    // It used to be the speech balloon, which survives thresholding just as
-    // well but belongs to the Chats cell beside it: taking it for DM is what
-    // pushed channels onto a bare "#" on this one board, so the private
-    // conversations wore the speech bubble and the public ones did not.
-    //
-    // Every other board anti-aliases, where FontAwesome's envelope renders
-    // correctly and is the more conventional icon, so they keep it.
-    const bool navDmIsEmoji = false;
-    const char *const kDmIcon = LV_SYMBOL_ENVELOPE;
-
-    // Chats — the channel conversations, as against DM's private ones. The
-    // speech balloon on every board whose emoji face loaded, DM included now
-    // that it wears an envelope instead: the two are different glyphs from the
-    // same face rather than a choice between them.
+    // Chats: the speech balloon on every board whose emoji face loaded.
     //
     // "#" is what is left when that face failed to load at all. It is plain
     // ASCII, so the 1-bit panel cannot threshold it into a blob, it is what a
@@ -749,7 +693,6 @@ static void populateHeltecBottomNav(lv_obj_t *bar, int activeTarget) {
         // Home briefly carried — a second tap on Home meaning "show me the chat"
         // was only ever a way around not having this cell.
         {kChatIcon,          HELTEC_NAV_CHAT,   navChatIsEmoji},
-        {kDmIcon,            HELTEC_NAV_DM,     navDmIsEmoji},
         // The node roster, and the packet feed coming in over the air.
         {navEmojiReady ? kContactIcon : LV_SYMBOL_LIST,
                              HELTEC_NAV_NODES,  navEmojiReady},
@@ -759,7 +702,7 @@ static void populateHeltecBottomNav(lv_obj_t *bar, int activeTarget) {
         {"?",                HELTEC_NAV_LEGEND, false},
     };
 
-    // Portrait is 80 px narrower and the bar carries the same seven cells, so
+    // Portrait is 80 px narrower and the bar carries the same six cells, so
     // it gives up its padding first.
     const int barPadX   = uiPortrait() ? 1 : 2;
     const int barPadY   = 1;
@@ -836,18 +779,17 @@ static void populateHeltecBottomNav(lv_obj_t *bar, int activeTarget) {
         lv_obj_center(label);
 #if defined(DEVICE_TANMATSU)
         // The shape on the function key that reaches each cell (kTmKeymap:
-        // F1..F6 are Home, Chats, DMs, Nodes, Tools, Config), small beside the
-        // glyph -- or under it in the side column, which has height to give
-        // and no width. Help has no coloured key, so no shape.
+        // F1..F6 are the bar's six cells in order), small beside the glyph --
+        // or under it in the side column, which has height to give and no width.
         {
             intptr_t shape = 0;
             switch (kItems[i].target) {
                 case HELTEC_NAV_HOME:  shape = TM_SHAPE_CROSS;    break;
                 case HELTEC_NAV_CHAT:  shape = TM_SHAPE_TRIANGLE; break;
-                case HELTEC_NAV_DM:    shape = TM_SHAPE_SQUARE;   break;
-                case HELTEC_NAV_NODES: shape = TM_SHAPE_CIRCLE;   break;
-                case HELTEC_NAV_TOOLS: shape = TM_SHAPE_CLUB;     break;
-                case HELTEC_NAV_CFG:   shape = TM_SHAPE_DIAMOND;  break;
+                case HELTEC_NAV_NODES: shape = TM_SHAPE_SQUARE;   break;
+                case HELTEC_NAV_TOOLS: shape = TM_SHAPE_CIRCLE;   break;
+                case HELTEC_NAV_CFG:   shape = TM_SHAPE_CLUB;     break;
+                case HELTEC_NAV_LEGEND: shape = TM_SHAPE_DIAMOND; break;
                 default: break;
             }
             if (shape) {
@@ -874,30 +816,26 @@ static void populateHeltecBottomNav(lv_obj_t *bar, int activeTarget) {
         // Registered on every board that draws this bar, not just the
         // touch-only ones: where the bar is a setting, the alert follows the
         // setting rather than the board.
-        if (kItems[i].target == HELTEC_NAV_DM) navDmIconRegister(label);
         if (kItems[i].target == HELTEC_NAV_CHAT) navChatIconRegister(label);
     }
 }
 
-// The GPS/WiFi/DM icons that share the nav bar with the buttons, as a fixed
+// The GPS/WiFi icons that share the nav bar with the buttons, as a fixed
 // width box at the end of the row.
 //
-// Boxed rather than dropped loose into the bar for two reasons. The buttons are
+// Boxed rather than dropped loose into the bar: the buttons are
 // flex_grow, so they divide up whatever is left after this — a bare label would
 // be measured mid-layout and the buttons would resize with the satellite count.
-// And the DM envelope blinks by toggling HIDDEN, which a flex row answers by
-// re-laying out every sibling; boxed, the blink stays inside.
 //
 // The labels are positioned by hand inside the box, packed right to left the
 // way this bar has always packed them. refreshHeaderStatus() re-runs the same
 // alignments as the GPS label grows and shrinks with the satellite count.
 static void buildNavStatusCluster(lv_obj_t *bar, lv_obj_t **boxOut, lv_obj_t **gpsOut,
-                                  lv_obj_t **wifiOut, lv_obj_t **dmOut,
-                                  lv_obj_t **chanOut) {
+                                  lv_obj_t **wifiOut, lv_obj_t **chanOut) {
     if (!bar) return;
 
     // Measured, not chosen. This cluster is only ever built as part of the nav
-    // bar, and with the bar up the unread alert lives on the Chats and DM cells
+    // bar, and with the bar up the unread alert lives on the Chats cell
     // (issue #91) -- so the envelope and bell this box used to reserve room for
     // are gone, and the width they held would otherwise sit on the bar as dead
     // space with the buttons crowded beside it.
@@ -953,13 +891,12 @@ static void buildNavStatusCluster(lv_obj_t *bar, lv_obj_t **boxOut, lv_obj_t **g
     // can never be shown would be reserving the width all over again.
     //
     // The out-params are still filled -- with null -- because the refreshers
-    // hold these handles and setDmAlertVisible() is null-safe. That keeps the
+    // hold these handles and setAlertVisible() is null-safe. That keeps the
     // callers free of a second rule about when the handles exist.
 
     if (boxOut)  *boxOut  = box;
     if (gpsOut)  *gpsOut  = gps;
     if (wifiOut) *wifiOut = wifi;
-    if (dmOut)   *dmOut   = nullptr;
     if (chanOut) *chanOut = nullptr;
 }
 
@@ -972,10 +909,10 @@ static void appendHeltecBottomNav(lv_obj_t *parent, int activeTarget) {
 
     // Match the height used by the main chat screen's shortcut bar
     // (chatLegendH) so the nav buttons render at the exact same width/height
-    // inside DM/Cfg/Nodes/Live as on the home screen.
+    // inside Cfg/Nodes/Live as on the home screen.
     const int navBarHeight = kBottomNavHeight;
 
-    // Modal containers all use pad_all=4, and a 1 px border -- except DMs,
+    // Modal containers all use pad_all=4, and a 1 px border -- except
     // Nodes, Config and Tools, which have none (the border was a frame round a
     // screen that already fills the display). The bar needs to span the full
     // display width and sit flush with the bottom edge, so it is placed with
@@ -1058,12 +995,11 @@ static void appendHeltecBottomNav(lv_obj_t *parent, int activeTarget) {
     // dark — this board keeps them on the bottom bar, and the bottom bar is
     // right here.
     buildNavStatusCluster(bar, &s_navStatusBox, &s_navStatusGps,
-                          &s_navStatusWifi, &s_navStatusDm, &s_navStatusChan);
+                          &s_navStatusWifi, &s_navStatusChan);
     // The labels are created empty, and the periodic refresh early-outs while
     // nothing has changed — which, opening a screen, is the normal case. Force
     // one pass so they arrive with the readings already on them.
     refreshHeaderStatus(true);
-    refreshDmAlertIndicator();
     refreshChatAlertIndicator();
 }
 
