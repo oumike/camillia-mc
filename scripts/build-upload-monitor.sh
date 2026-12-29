@@ -212,10 +212,10 @@ run_cardputer_zero() {
 	[ "$JUST_BUILD" = true ] && return
 	local deb remote
 	deb="$(ls -t linux/build/camillia-mc-cardputer-zero-*_arm64.deb | head -1)"
-	remote="/tmp/$(basename "$deb")"
+	remote="$(basename "$deb")"   # in the home folder: the Zero's /tmp is a 32 MB tmpfs
 	echo "[CZ] Installing $(basename "$deb") on $CZ_HOST..."
 	scp "$deb" "$CZ_HOST:$remote"
-	ssh -t "$CZ_HOST" "sudo apt-get install -y --reinstall '$remote' && rm -f '$remote'"
+	ssh -t "$CZ_HOST" "sudo apt-get install -y --reinstall './$remote' && rm -f '$remote'"
 }
 
 for arg in "$@"; do

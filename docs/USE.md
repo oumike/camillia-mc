@@ -746,6 +746,14 @@ Leave these alone unless your mesh asks you to change them.
 | **Channel panel** | Tanmatsu only. **Locked** keeps the channel list beside the chat; **Unlocked** opens it over the chat. | Locked |
 | **Chat style** | How messages look: **Classic**, **Bubbles**, **Outline** or **IRC**. Applies at once. | Classic |
 
+#### Setting the clock
+
+Whenever Wi-Fi is connected, the clock sets itself over the internet (NTP) and
+stays in step. A GPS fix sets it too. The zone is US Eastern and the server
+`pool.ntp.org` unless you change `timezone` and `ntp_server` in an exported
+settings file and import it. On the CardputerZero the clock and zone are the
+system's.
+
 ### Sound
 
 A new message plays the alert sound and buzzes the vibration motor, on boards
