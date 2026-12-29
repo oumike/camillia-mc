@@ -1,17 +1,21 @@
 ### New
-- **Global channel:** a public chat room over the internet, shared with people on Camillia for Meshtastic. It is at the top of the channel list and in the web chat, and never uses the radio. **It is on by default: once your device is on Wi-Fi with internet, its node name is announced on a public server.** To turn it off, go to Settings, Connections, Global channel.
-- Global is not private. Anyone can read it or pose as someone else. Your location is never sent there, and there are no direct messages over it.
-- **Reactions on Global** show under the message they answer, on the device and in the web chat. To send one, select a message and press E.
-- **Chat style:** pick Classic, Bubbles, Outline or IRC in Settings, Display, or in the web config.
-- **Attaky Mesh Deck** support, with the stock LoRa module, the LoRa Pager or the LoRa Pager 1W. For the first install, flash the factory image over USB, then turn the device off and on. The on-screen keyboard appears only when the keyboard module is not attached.
-- Mesh Deck with a LoRa Pager: microSD card, buzzer and vibration motor support. A message at boot tells you if a microSD card is blocking the radio.
-- **Pager 1W owners:** set Settings, Radio & Identity, LoRa module to LoRa Pager 1W. Until you do, the device transmits about 8 dB more than the screen shows. The 1W output figures are estimates.
-- Settings files now include the Global switch, the chat style, vibration, and the Mesh Deck's Pager settings.
+- **Elecrow CrowPanel Advance 3.5"** support, with the SX1262 LoRa module. It is touch only, with an on-screen keyboard. There is no sound or battery reading. For the first install, flash the factory image over USB.
+- **LilyGo T-LoRa Pager** support, for the SX1262 model only. The channel list stays beside the chat: turn the wheel to switch channels, and click it to move onto the messages. For the first install, flash the factory image over USB.
+- **Screen orientation** on the Wio Tracker L2 and CrowPanel 3.5": choose landscape or portrait, either way up, in Settings, Display, or in the web config. The device restarts to apply it.
+- **Set up channels in the web config:** add, edit and delete Public, Hashtag and Private channels under Config, Channels. Saved keys are never shown in the browser.
+- **Pick your manual position on a map** in the web config, under Config, Location. Your browser needs internet access for the map.
+- **Startup sound** can be turned off in Settings, Sound, or in the web config.
+
+### Changed
+- **Direct messages are now in the channel list**, below the channels, and open like a channel. The separate Direct Messages screen, its button and its D and Alt+D shortcuts are gone. To start a conversation, select a contact and press D. Your stored messages are kept.
+- **Repeaters have their own full-screen page**, with the console and the status as separate views. They are no longer listed as direct messages.
+- Channels has its own button in Settings, and the phone app section is now called Companion.
+- The device restarts after importing settings, and after a theme change in the web config. Web config is off after a restart, so turn it on again on the device.
+- Exporting settings: the private key choice is now the first row. It is still off every time.
+- Tanmatsu: the coloured keys now open Home, Chat, Contacts, Tools, Settings and Help, in that order.
+- M9: the button below Home now opens Settings.
 
 ### Fixed
-- **New messages now play the alert sound and vibrate.** Before, the Sound settings only played previews. This includes Global, and it is on by default: use Settings, Sound, Mute alerts to silence the sound. Vibration has its own setting.
-- T-Deck: the keyboard light blinks while the screen is off and a message is unread. Turn it off with Settings, Sound, Keyboard blink.
-- Wio Tracker L2: the highlight in the emoji and symbols pop-ups no longer stays on the close button.
-- Up and Down on a D-pad now move a whole row in the emoji and symbols pop-ups.
-
-Pull requests: #5, #6
+- Private channel keys can be entered as hex, the way the MeshCore apps show them, as well as base64.
+- The web config's node map tries again after a failed load instead of staying blank.
+- Importing settings now restores Keyboard blink on boards without a vibration motor.
