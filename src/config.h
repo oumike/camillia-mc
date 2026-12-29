@@ -1001,13 +1001,6 @@
 // follows the screen and its own on/off controls, and nothing else.
 #define MY_KB_LIGHT_TIMEOUT_S 0
 #define MY_KB_BLINK_ENABLED 1
-// Boards whose keyboard light blinks for unread messages while the screen is
-// off, and so have a setting to stop it.
-#if defined(DEVICE_TDECK)
-#define HAS_KB_BLINK 1
-#else
-#define HAS_KB_BLINK 0
-#endif
 // Flashes per notification cycle. DMs get the longer pattern: with no
 // notification LED on either board, length is what distinguishes them.
 #define MY_KB_BLINK_CHAN_FLASHES 1

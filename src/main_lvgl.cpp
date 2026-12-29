@@ -297,6 +297,9 @@ void setup() {
     Wire.begin(I2C_SDA, I2C_SCL, 100000UL);
     meshDeckReleaseTouchReset();
 #endif
+#if defined(DEVICE_TLORA_PAGER_TFT)
+    mcPagerPowerOn();
+#endif
     // Which way up. Has to precede lcd.init() and the setRotation() below it,
     // and it is only an NVS read, so it depends on nothing that is up yet.
     loadBootOrientation();

@@ -4,7 +4,8 @@ Camillia for Meshcore builds with [PlatformIO](https://platformio.org/). Every
 shipping board is listed, one env per line, in [`RELEASE_ENVS`](../RELEASE_ENVS);
 today that is `tdeck` (LilyGo T-Deck Plus), `m9` (Elecrow ThinkNode M9),
 `wio-tracker-l2` (Seeed Wio Tracker L2), `mesh-deck` (Attaky Mesh Deck 1.0, with
-or without the LoRa Pager), `crowpanel-35` (Elecrow CrowPanel Advance 3.5") and
+or without the LoRa Pager), `crowpanel-35` (Elecrow CrowPanel Advance 3.5"),
+`tlora-pager-tft` (LilyGo T-LoRa Pager) and
 `tanmatsu` (Nicolai Electronics Tanmatsu). See [HARDWARE.md](HARDWARE.md) for
 the boards themselves.
 
@@ -218,6 +219,18 @@ scripts/build-upload-monitor.sh --crowpanel-35 --just-build
   also answer on the ESP32-S3's own USB.
 - GPIO0 is both the BOOT button and the radio's chip select: hold it only to
   enter download mode.
+
+### LilyGo T-LoRa Pager (`tlora-pager-tft`)
+
+```
+pio run -e tlora-pager-tft
+scripts/build-upload-monitor.sh --pager --just-build
+```
+
+- For the SX1262 model only; the LR1121 one has a different radio.
+- The log and serial commands are on the ESP32-S3's own USB. If it will not
+  enter download mode by itself, hold **BOOT** while plugging it in.
+- The PSRAM is quad (`qio_qspi`), not octal as on the T-Deck.
 
 ### Nicolai Electronics Tanmatsu (`tanmatsu`)
 

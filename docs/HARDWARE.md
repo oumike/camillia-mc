@@ -150,6 +150,26 @@ buzzer and motor agree with wadamesh
 Not tested on hardware with this firmware yet. Pins:
 [`src/hal/hw_crowpanel_35.h`](../src/hal/hw_crowpanel_35.h).
 
+## LilyGo T-LoRa Pager (`tlora-pager-tft`)
+
+| Spec | T-LoRa Pager |
+| --- | --- |
+| **Build env** | `tlora-pager-tft` (`espressif32@7.0.1`, `esp32-s3-devkitc-1`) |
+| **MCU** | ESP32-S3, 16 MB flash, 8 MB quad PSRAM |
+| **Flash** | [`partitions_16mb_fs.csv`](../partitions_16mb_fs.csv), as the T-Deck |
+| **Display** | ST7796, 480×222 landscape, SPI (SCK 35, MISO 33, MOSI 34, CS 38, DC 37), backlight on 42; its reset is on the XL9555 |
+| **LoRa radio** | SX1262 on the same SPI bus (CS 36, DIO1 14, RST 47, BUSY 48), DIO2 RF switch, 3.0 V TCXO. The LR1121 model is not supported |
+| **GNSS** | UART1 (RX 4, TX 12, 38 400 baud) |
+| **Input** | TCA8418 keyboard (0x34, INT 6, backlight 46) on SDA 3 / SCL 2; rotary wheel (A 40, B 41, press 7); BOOT button 0. No touch |
+| **Expander** | XL9555 on the same I²C bus (0x20–0x27, scanned): power for the radio, GPS, keyboard, SD card and amplifier. Switched on before the display starts |
+| **Audio** | ES8311 codec (0x18; BCK 11, WS 18, DOUT 45, DIN 17, MCLK 10) and speaker |
+| **Battery sensing** | Over I²C (charger and fuel gauge); no ADC pin |
+| **microSD** | CS 21 on the shared SPI bus |
+
+The NFC reader, motion sensor, clock chip and vibration motor are not used. Not
+tested on hardware with this firmware yet. Pins:
+[`src/hal/hw_tlora_pager.h`](../src/hal/hw_tlora_pager.h).
+
 ## Nicolai Electronics Tanmatsu (`tanmatsu`)
 
 | Spec | Tanmatsu |
@@ -185,5 +205,7 @@ the MeshCore radio follows wadamesh's `variants/tanmatsu/TanmatsuLoraRadio.*`.
   wadamesh's `attaky_mesh_series` variants.
 - CrowPanel 3.5″ — camillia-mt's `src/hal/hw_crowpanel_35.h` and wadamesh's
   `crowpanel_35` variant.
+- T-LoRa Pager — camillia-mt's `src/hal/hw_tlora_pager.h` and wadamesh's
+  `lilygo_tlora_pager` variant.
 - Tanmatsu — camillia-mt's `src/hal/hw_tanmatsu.h` and `tanmatsu_*`, and
   wadamesh's `variants/tanmatsu`.

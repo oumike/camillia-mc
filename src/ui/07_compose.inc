@@ -55,6 +55,22 @@ static void pagerExitChatCursorMode(bool clearSelection) {
     s_lastRenderedChannel = -1;
 }
 
+// Pager: moves the wheel's focus between the message and the emoji button.
+static void setComposeEmojiFocus(bool on) {
+    if (!lvObjValid(s_composeEmojiBtn)) on = false;
+    s_composeEmojiFocused = on;
+    if (lvObjValid(s_composeEmojiBtn)) {
+        lv_obj_set_style_bg_color(s_composeEmojiBtn,
+                                  lvColorFrom565(on ? s_ui.selectAccent : s_ui.panelStrong), 0);
+        lv_obj_set_style_border_width(s_composeEmojiBtn, on ? 2 : 1, 0);
+    }
+    // One lit caret at a time.
+    if (lvObjValid(s_composeInput)) {
+        lv_obj_set_style_border_opa(s_composeInput, on ? LV_OPA_TRANSP : LV_OPA_COVER,
+                                    LV_PART_CURSOR);
+    }
+}
+
 static void closeComposePrompt() {
     // The emoji picker is a child of compose; never leave it orphaned.
     closeEmojiPicker();
@@ -64,6 +80,7 @@ static void closeComposePrompt() {
     s_composeKeyboard = nullptr;
     s_composeCharCount = nullptr;
     s_composeEmojiBtn = nullptr;
+    s_composeEmojiFocused = false;
     s_composeTitle = nullptr;
     s_composeHint = nullptr;
     s_composeTarget = COMPOSE_TARGET_CHANNEL;

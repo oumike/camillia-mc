@@ -166,6 +166,30 @@ static bool pagerPrimeLoRaRail(bool invertDirSense) {
   return true;
 }
 
+// The panel's reset is an expander pin, not a GPIO, and the keyboard's rail is
+// there too, so both are settled before the display and keyboard start. Pulse
+// from wadamesh variants/lilygo_tlora_pager/TLoraPagerBoard.cpp, which saw black
+// screens after a cold boot with the line left floating.
+void mcPagerPowerOn() {
+  // Nothing on the shared SPI bus may listen while the display is set up.
+  static const uint8_t kIdleHigh[] = {P_LORA_NSS, P_LORA_RESET, SD_CS, 39 /* NFC CS */};
+  for (uint8_t pin : kIdleHigh) {
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, HIGH);
+  }
+  Wire.begin(PIN_BOARD_SDA, PIN_BOARD_SCL);
+  if (!pagerPrimeLoRaRail(false)) return;
+  const int addr = xl9555FindAddr();
+  uint8_t out0, out1, cfg0, cfg1;
+  if (addr < 0 || !xl9555ReadAll((uint8_t)addr, out0, out1, cfg0, cfg1)) return;
+  xl9555SetOutput(XL9555_PIN_DISP_RST, false, out0, out1, cfg0, cfg1);
+  (void)xl9555WriteAll((uint8_t)addr, out0, out1, cfg0, cfg1);
+  delay(50);
+  xl9555SetOutput(XL9555_PIN_DISP_RST, true, out0, out1, cfg0, cfg1);
+  (void)xl9555WriteAll((uint8_t)addr, out0, out1, cfg0, cfg1);
+  delay(50);
+}
+
 void McBoard::begin() {
   ESP32Board::begin();   // Wire on SDA3/SCL2, where the XL9555 is
   pinMode(PIN_USER_BTN, INPUT);

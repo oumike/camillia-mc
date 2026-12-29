@@ -83,9 +83,6 @@ static void buildUi() {
     LV_UNUSED(navBottomH);
 
     lv_obj_t *panel = nullptr;
-// Full-width chat, no side panel: these boards put channels in the overlay
-// dropdown (UI_CHANNEL_LIST_DROPDOWN) instead of an anchored list, so reserving
-// a column for one leaves an empty strip down the side.
     const int panelMargin = 6;
 #if defined(DEVICE_TLORA_PAGER_TFT)
     // 222 px tall: the header starts near the top edge and the chat closes up
@@ -105,13 +102,9 @@ static void buildUi() {
     const int chatHeaderH = 25;
     const int screenW = lv_disp_get_hor_res(NULL);
     const int screenH = lv_disp_get_ver_res(NULL);
-#if HAS_CHANNEL_PANEL_LOCK
-    // Channel panel locked: a column for it beside the chat. Unlocked, the list
-    // is the drawer and this is 0.
+    // A column for the channel list beside the chat: on the Pager, and with the
+    // channel panel locked. Where the list is the drawer this is 0.
     const int channelColW = channelListIsDropdown() ? 0 : 96;
-#else
-    const int channelColW = 0;
-#endif
     const int chatX = panelMargin + navPadL + (channelColW > 0 ? channelColW + 4 : 0);
     const int chatW = screenW - chatX - panelMargin - navPadR;
     const int chatY = headerTop + chatHeaderH + chatGap;
@@ -530,6 +523,7 @@ static void buildUi() {
 
 #if HAS_CHANNEL_PANEL_LOCK
     s_channelColumnFocus = false;
+#endif
     if (channelColW > 0) {
         // Docked: the drawer's list, with every channel button in it, becomes a
         // column of the screen. The drawer's own paths stand down
@@ -544,7 +538,6 @@ static void buildUi() {
         // The lit row names the channel, so the header need not.
         if (s_channelSelectorBtn) lv_obj_add_flag(s_channelSelectorBtn, LV_OBJ_FLAG_HIDDEN);
     }
-#endif
 
 
     refreshChatComposeButtonState();

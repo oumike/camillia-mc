@@ -437,6 +437,7 @@ static lv_obj_t *s_composeCharCount = nullptr;
 // build where something can aim at it. A tap is the whole story on the boards
 // with a touch panel.
 static lv_obj_t *s_composeEmojiBtn = nullptr;
+static bool s_composeEmojiFocused = false;   // Pager: the wheel is on the button, not the text
 static lv_obj_t *s_cfgModal = nullptr;
 static lv_obj_t *s_cfgActionList = nullptr;
 static lv_obj_t *s_cfgInfoList = nullptr;
@@ -1165,7 +1166,7 @@ static constexpr bool kModalCloseUsesEscape = false;
 static const lv_font_t *kMainScreenFont = &lv_font_montserrat_10;
 static constexpr int kMainScreenChannelBtnHeight = 22;
 #elif defined(DEVICE_TLORA_PAGER_TFT)
-static constexpr bool kPagerWheelChatNav = true;
+static constexpr bool kPagerWheelChatNav = true;   // the wheel is the only pointer
 static constexpr bool kUseScrollKeysForMainNav = true;
 static constexpr bool kModalCloseUsesEscape = false;
 static const lv_font_t *kMainScreenFont = &lv_font_montserrat_12;

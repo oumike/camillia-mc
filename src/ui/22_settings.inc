@@ -3226,6 +3226,11 @@ static bool handleCfgKey(int k) {
         closeCfgModal();
         openHomeDashboard();
     } else if (cfgGridShown()) {
+#if defined(DEVICE_TLORA_PAGER_TFT)
+        // One axis: the wheel steps button to button.
+        if (k == KEY_SCROLL_UP)      k = KEY_PREV_CHAN;
+        else if (k == KEY_SCROLL_DN) k = KEY_NEXT_CHAN;
+#endif
         if (k == KEY_SCROLL_UP || k == KEY_PAGE_UP) cfgGridStep(-1, 0);
         else if (k == KEY_SCROLL_DN || k == KEY_PAGE_DN) cfgGridStep(1, 0);
         else if (k == KEY_PREV_CHAN) cfgGridStep(0, -1);

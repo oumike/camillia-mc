@@ -43,7 +43,7 @@
 #define TFT_BL_FREQ            12000
 #define TFT_BL_PWM_CH              7
 #define TFT_BRIGHTNESS_DEFAULT   130
-#define TFT_RST                   -1
+#define TFT_RST                   -1   // On the XL9555 (XL9555_PIN_DISP_RST): mcPagerPowerOn()
 #define TFT_PANEL_WIDTH          222   // Short axis in portrait; panel is 480-wide landscape
 #define TFT_PANEL_HEIGHT         480
 #define TFT_PANEL_OFFSET_X        49   // Hardware-calibrated blanking offset

@@ -191,6 +191,25 @@ it. There is no battery reading and no sound. Held upright (**Settings → Displ
 Screen orientation**), its nav bar is taller and the keyboard sits at the bottom
 with the chat in view above it.
 
+### On the T-LoRa Pager
+
+There is no touch screen: the wheel and the keyboard do everything.
+
+- **Wheel:** turn it to move through lists, menus and buttons, and click it to
+  open or choose.
+- **Chat:** the channel list, with your direct messages, stays beside the chat.
+  Turning the wheel switches between them. Click it to move onto the messages,
+  where turning goes from one to the next, and click again to leave. **Enter** or
+  **Space** replies to the highlighted message.
+- **Writing:** the wheel moves the text cursor. Turn it past the end of the text
+  to reach the emoji button, then click.
+- **Map:** the wheel moves it up and down. **I**, **J**, **K** and **L** move it
+  every way; **M** and **N** zoom.
+- **Symbol+Backspace** goes to Home from anywhere. The Pager has no Alt key, so
+  use the plain letters in [Global shortcuts](#global-shortcuts).
+- **BOOT** is the screen button: tap it to put the screen away or show the lock
+  screen, and hold it to unlock.
+
 ### Screen timeout and the lock screen
 
 After the screen timeout (**Settings → Display → Screen timeout**, default 30 s) the
