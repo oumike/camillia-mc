@@ -465,6 +465,9 @@ bool McMesh::setGlobalEnabled(bool on) {
 }
 
 bool McMesh::gpsEnabled() {
+#if defined(DEVICE_CARDPUTER_ZERO)
+  return true;   // the system's GPS: no switch of ours
+#endif
   Lock lock(mu_);
   return prefs_.gps_on;
 }

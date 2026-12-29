@@ -14,15 +14,21 @@ static uint64_t monoUs() {
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000000ULL + ts.tv_nsec / 1000;
 }
-static const uint64_t s_startUs = monoUs();
+// Set by whoever asks first. Objects built before main() ask (the mesh notes when
+// it may first transmit); a plain static, still 0 then, gave them the computer's
+// uptime, and the mesh sent nothing until the app had run that long.
+static uint64_t sinceStartUs() {
+    static const uint64_t start = monoUs();
+    return monoUs() - start;
+}
 
 extern "C" {
-uint32_t millis(void) { return (uint32_t)((monoUs() - s_startUs) / 1000); }
-uint32_t micros(void) { return (uint32_t)(monoUs() - s_startUs); }
+uint32_t millis(void) { return (uint32_t)(sinceStartUs() / 1000); }
+uint32_t micros(void) { return (uint32_t)sinceStartUs(); }
 void delay(uint32_t ms) { usleep((useconds_t)ms * 1000); }
 void delayMicroseconds(uint32_t us) { usleep(us); }
 void yield(void) { sched_yield(); }
-int64_t esp_timer_get_time(void) { return (int64_t)(monoUs() - s_startUs); }
+int64_t esp_timer_get_time(void) { return (int64_t)sinceStartUs(); }
 
 void esp_fill_random(void *buf, size_t len) {
     uint8_t *p = (uint8_t *)buf;

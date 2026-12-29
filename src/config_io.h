@@ -620,5 +620,5 @@ struct SdProbeStatus {
 void sdGetProbeStatus(SdProbeStatus &out);
 
 // Clears the settings a factory reset removes from NVS; the caller reboots.
-// Only Camillia for Meshcore's own namespaces are cleared.
+// Only Camillia for MeshCore's own namespaces are cleared.
 void cfgFactoryEraseNvs();

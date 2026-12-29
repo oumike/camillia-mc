@@ -1,7 +1,7 @@
 <!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN"
  "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
 <!-- SPDX-License-Identifier: GPL-3.0-or-later
-     Merged into the desktop's application menu: puts Camillia for Meshcore in a Radio
+     Merged into the desktop's application menu: puts Camillia for MeshCore in a Radio
      submenu, made here if no other app (Platy APRS) has made it. The entry
      has no Network category, which would also list it under Internet: an
      <Exclude> here cannot undo that, as merged menus come before the base

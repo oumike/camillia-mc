@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Build the CardputerZero app in a Debian trixie arm64 container (from
 # camillia-mt linux/build.sh).
-#   linux/build.sh        -> linux/build/camillia-mc and camillia-mc-desktop (and .stripped)
-#   linux/build.sh --deb  ...and dist/camillia-mc-cardputer-zero-<VERSION>_arm64.deb
+#   linux/build.sh            -> linux/build/camillia-mc, camillia-mc-desktop and camillia-mc-gtk (and .stripped)
+#   linux/build.sh --deb      ...and dist/camillia-mc-cardputer-zero-<VERSION>_arm64.deb
+#   linux/build.sh --deploy user@host            copy it and the installer to ~/camillia-mc/
+#   linux/build.sh --deploy user@host --install  ...and run the installer (sudo on the device)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
@@ -19,17 +21,30 @@ for gen in ("gen_release_notes", "gen_lang_builtin"):
     runpy.run_path(f"{sys.argv[1]}/tools/{gen}.py")
 PY
 DEB=false
-[[ "${1:-}" == "--deb" ]] && DEB=true
+[[ "${1:-}" == "--deb" ]] && { DEB=true; shift; }
 docker build --platform linux/arm64 -q -t "$IMAGE" "$HERE" >/dev/null
 docker run --rm --platform linux/arm64 -v "$ROOT":/src -w /src/linux "$IMAGE" \
   bash -c 'cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build build -j"$(nproc)" \
     && strip -o build/camillia-mc.stripped build/camillia-mc \
-    && strip -o build/camillia-mc-desktop.stripped build/camillia-mc-desktop'"$($DEB && echo ' && cd build && rm -f ./*.deb && cpack -G DEB >/dev/null')"
-echo "built: $HERE/build/camillia-mc, $HERE/build/camillia-mc-desktop"
+    && strip -o build/camillia-mc-desktop.stripped build/camillia-mc-desktop \
+    && strip -o build/camillia-mc-gtk.stripped build/camillia-mc-gtk'"$($DEB && echo ' && cd build && rm -f ./*.deb && cpack -G DEB >/dev/null')"
+echo "built: $HERE/build/camillia-mc, $HERE/build/camillia-mc-desktop, $HERE/build/camillia-mc-gtk"
 if $DEB; then
   mkdir -p "$ROOT/dist"
   for deb in "$HERE"/build/camillia-mc-cardputer-zero-*_arm64.deb; do
     cp "$deb" "$ROOT/dist/"
     echo "packaged: dist/$(basename "$deb")"
   done
+fi
+if [[ "${1:-}" == "--deploy" && -n "${2:-}" ]]; then
+  ssh "$2" 'mkdir -p ~/camillia-mc'
+  scp -q "$HERE/build/camillia-mc.stripped" "$2":camillia-mc/camillia-mc
+  scp -q "$HERE/build/camillia-mc-gtk.stripped" "$2":camillia-mc/camillia-mc-gtk
+  scp -q "$HERE"/install/* "$2":camillia-mc/
+  echo "deployed to $2:~/camillia-mc/"
+  if [[ "${3:-}" == "--install" ]]; then
+    ssh -t "$2" 'sudo ~/camillia-mc/install.sh'
+  else
+    echo "install with: ssh -t $2 sudo ~/camillia-mc/install.sh"
+  fi
 fi

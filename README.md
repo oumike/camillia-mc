@@ -1,6 +1,6 @@
-# Camillia for Meshcore
+# Camillia for MeshCore
 
-Camillia for Meshcore puts the Camillia user interface from
+Camillia for MeshCore puts the Camillia user interface from
 [Camillia for Meshtastic](https://github.com/oumike/camillia-mt) on the
 [MeshCore](https://github.com/meshcore-dev/MeshCore) network. MeshCore
 networking comes from [meshcomod](https://github.com/ALLFATHER-BV/meshcomod),
@@ -9,6 +9,15 @@ phone app.
 
 It is a separate firmware from Camillia for Meshtastic. Switching between the
 two means reflashing.
+
+## A big thank you to wadamesh
+
+**Thank you to the [wadamesh](https://github.com/ALLFATHER-BV/wadamesh)
+project**, the touchscreen firmware for MeshCore, and to everyone who works on
+it. wadamesh showed the way: much of Camillia's MeshCore and radio support, and
+the radio wiring for many of the boards below, builds on its open source work.
+If you like Camillia for MeshCore, go and see
+[wadamesh](https://github.com/ALLFATHER-BV/wadamesh) too.
 
 ## Boards
 
@@ -19,6 +28,7 @@ two means reflashing.
 - Elecrow CrowPanel Advance 3.5" with the SX1262 module
 - LilyGo T-LoRa Pager (SX1262 model)
 - Nicolai Electronics Tanmatsu
+- M5Stack CardputerZero with the Cap LoRa-1262: a Linux app from its launcher and a desktop app, not a firmware image
 
 ## Using it
 

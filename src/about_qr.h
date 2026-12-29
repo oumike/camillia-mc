@@ -13,14 +13,18 @@ struct AboutQrCode {
 
 extern const AboutQrCode kAboutQrSite;
 extern const AboutQrCode kAboutQrGithub;
+extern const AboutQrCode kAboutQrWadamesh;
 
 extern const char kAboutName[];
 extern const char kAboutAuthor[];   // "Made by %s" fills this in
 // English translation keys: the device draws them through TR().
 extern const char *const kAboutMadeBy;   // "%s" once
 extern const char *const kAboutBio;
+extern const char *const kAboutThanksTitle;
+extern const char *const kAboutThanks;
 extern const char kAboutUrlSite[];
 extern const char kAboutUrlGithub[];
+extern const char kAboutUrlWadamesh[];
 
 // Quiet zone the SVG adds around the code, in modules.
 constexpr int kAboutQrQuiet = 4;

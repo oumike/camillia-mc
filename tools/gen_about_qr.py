@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Writes src/about_qr_data.h: the About screen's two QR codes as module bitmaps.
+"""Writes src/about_qr_data.h: the About screen's QR codes as module bitmaps.
 
 The firmware carries no QR encoder. Both the device page and the web config draw
 from this generated header, so changing a URL means editing URLS below,
@@ -9,7 +9,7 @@ re-running this script and committing the header:
     pip install segno==1.6.6
     python3 tools/gen_about_qr.py
 
-The URLs must match kAboutUrlSite / kAboutUrlGithub in src/about_qr.cpp; the
+The URLs must match the kAboutUrl* strings in src/about_qr.cpp; the
 host test test_about_qr checks that they do.
 """
 import os
@@ -18,6 +18,7 @@ import segno
 URLS = [
     ("kAboutQrSite", "https://camillia.sumat.org/mc/"),
     ("kAboutQrGithub", "https://github.com/oumike"),
+    ("kAboutQrWadamesh", "https://github.com/ALLFATHER-BV/wadamesh"),
 ]
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "about_qr_data.h")

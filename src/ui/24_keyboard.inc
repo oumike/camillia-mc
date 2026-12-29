@@ -433,7 +433,22 @@ static void pumpKeyboardInput() {
         }
         s_lastActivityMs = millis();
 
-
+#if defined(DEVICE_CARDPUTER_ZERO)
+        // Esc twice in quick succession goes Home (from camillia-mt). The first
+        // press still does its ordinary back/close. Held, Esc quits to the
+        // launcher (linux/app/keys_linux.cpp).
+        if (k == KEY_ESCAPE) {
+            static constexpr uint32_t kZeroEscDoubleTapMs = 400;
+            static uint32_t s_lastEscMs = 0;
+            const uint32_t nowMs = millis();
+            if (s_lastEscMs && (uint32_t)(nowMs - s_lastEscMs) <= kZeroEscDoubleTapMs) {
+                s_lastEscMs = 0;
+                k = KEY_OPEN_HOME;
+            } else {
+                s_lastEscMs = nowMs;
+            }
+        }
+#endif
 
         // The Cardputer belongs on this list and was missing from it, which made
         // Alt+H a dead key on that board alone: altNavShortcut() raised
@@ -472,6 +487,17 @@ static void pumpKeyboardInput() {
         // frequency, Wi-Fi password) is s_setTextBackdrop.
         const bool typingContext = (s_composeModal && !s_emojiPickerModal) || s_chanTextModal
                                    || s_setTextBackdrop;
+#if defined(DEVICE_CARDPUTER_ZERO)
+        // Outside text entry the number row is a function row in the nav bar's
+        // order: 1 Home, 2 Chat, 3 Nodes, 4 Tools, 5 Settings, and 0 Help.
+        if (!typingContext && k >= '0' && k <= '9') {
+            static const char kNumberRow[10] = {KEY_OPEN_HELP, KEY_OPEN_HOME, KEY_OPEN_CHAT_BTN,
+                                                KEY_OPEN_NODES, KEY_OPEN_TOOLS, KEY_OPEN_CONFIG,
+                                                KEY_NONE, KEY_NONE, KEY_NONE, KEY_NONE};
+            const char dest = kNumberRow[k - '0'];
+            if (dest != KEY_NONE && handleGlobalNavigationKey(dest)) continue;
+        }
+#endif
 #if defined(DEVICE_TDECK_PRO)
         // Held Space puts the panel to sleep (serviceTdeckProSpaceHold). Outside
         // text entry the press waits for tap or hold before doing anything; a
@@ -592,8 +618,8 @@ static void pumpKeyboardInput() {
         k = remapJkUiKey(k, !typingContext);
 
 #if defined(DEVICE_M9) || defined(DEVICE_MESH_DECK) || defined(DEVICE_TANMATSU) \
-    || defined(DEVICE_TLORA_PAGER_TFT)
-        // The physical D-pads (and the Tanmatsu's arrow keys, and the Pager's
+    || defined(DEVICE_TLORA_PAGER_TFT) || defined(DEVICE_CARDPUTER_ZERO)
+        // The physical D-pads (and the Tanmatsu's and CardputerZero's arrow keys, and the Pager's
         // wheel, turned the right way round above) arrive as scroll
         // keys in one-dimensional contexts and must keep j/k direction
         // (camillia-mt's parity rule).

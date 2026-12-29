@@ -31,11 +31,13 @@ static void checkFinders(const AboutQrCode &q) {
 static void test_finders() {
     checkFinders(kAboutQrSite);
     checkFinders(kAboutQrGithub);
+    checkFinders(kAboutQrWadamesh);
 }
 
 static void test_urls_match_header() {
     TEST_ASSERT_EQUAL_STRING(kAboutUrlSite, kAboutQrSite.url);
     TEST_ASSERT_EQUAL_STRING(kAboutUrlGithub, kAboutQrGithub.url);
+    TEST_ASSERT_EQUAL_STRING(kAboutUrlWadamesh, kAboutQrWadamesh.url);
 }
 
 static void test_svg_quiet_zone() {

@@ -128,7 +128,7 @@ audit_review() {
     commits=$(gh pr view "$PR_NUMBER" --json commits \
                   -q '.commits[] | "- " + .oid[0:7] + " " + .messageHeadline' 2>/dev/null || true)
 
-    prompt="You are auditing pull request #${PR_NUMBER} of Camillia for Meshcore, MeshCore
+    prompt="You are auditing pull request #${PR_NUMBER} of Camillia for MeshCore, MeshCore
 companion firmware with an on-device LVGL UI for the LilyGo T-Deck (ESP32-S3).
 The UI lives in src/main_lvgl.cpp and the src/ui/*.inc fragments it includes;
 the MeshCore integration is under src/mc/.

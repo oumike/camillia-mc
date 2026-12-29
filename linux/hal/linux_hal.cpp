@@ -150,7 +150,9 @@ void LinuxHal::spiBegin() {
     if (_spiFd >= 0) return;
     _spiFd = open(_spiDev, O_RDWR | O_CLOEXEC);
     if (_spiFd < 0) {
-        fprintf(stderr, "[hal] open %s: %s\n", _spiDev, strerror(errno));
+        static bool said = false;   // the status bar asks again and again
+        if (!said) fprintf(stderr, "[hal] open %s: %s\n", _spiDev, strerror(errno));
+        said = true;
         return;
     }
     uint8_t mode = SPI_MODE_0, bits = 8;
@@ -161,6 +163,7 @@ void LinuxHal::spiBegin() {
 
 void LinuxHal::spiTransfer(uint8_t *out, size_t len, uint8_t *in) {
     spiBegin();
+    if (_spiFd < 0) return;
     spi_ioc_transfer t{};
     t.tx_buf = (unsigned long)out;
     t.rx_buf = (unsigned long)in;

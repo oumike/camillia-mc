@@ -162,6 +162,14 @@ BaseType_t xQueueReceive(QueueHandle_t h, void *item, TickType_t wait) {
     q->cv.notify_all();
     return pdTRUE;
 }
+BaseType_t xQueuePeek(QueueHandle_t h, void *item, TickType_t wait) {
+    if (!h) return pdFALSE;
+    Queue *q = (Queue *)h;
+    std::unique_lock<std::mutex> lk(q->m);
+    if (!waitFor(lk, q->cv, wait, [q] { return !q->items.empty(); })) return pdFALSE;
+    memcpy(item, q->items.front().data(), q->size);
+    return pdTRUE;
+}
 BaseType_t xQueueReset(QueueHandle_t h) {
     Queue *q = (Queue *)h;
     std::lock_guard<std::mutex> lk(q->m);

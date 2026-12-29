@@ -51,7 +51,7 @@ void czeroRestart() {
     _exit(1);
 }
 
-// One Camillia for Meshcore at a time: the launcher's and the desktop's would
+// One Camillia for MeshCore at a time: the launcher's and the desktop's would
 // share one radio and one set of settings. camillia-mt's app keeps its own
 // lock; against it, the radio's GPIO lines are the arbiter (mcTargetInit). The lock lasts as long as the process.
 bool czeroLockInstance() {

@@ -29,6 +29,7 @@
 #include "mc/mc_mesh.h"
 #include "mc/mc_opts.h"
 #include "mc/mc_radio.h"
+#include "tz_options.h"
 #include "ui_theme_presets.h"
 #include "web_assets.h"
 #include "web_theme.h"
@@ -37,7 +38,13 @@
 #define APP_VERSION "unknown"
 #endif
 
-static WebServer sServer(80);
+#if HAS_SYSTEM_SETTINGS
+// Port 80 is the system's to give out; camillia-mt's port there.
+static constexpr uint16_t kWebCfgPort = 18765;
+#else
+static constexpr uint16_t kWebCfgPort = 80;
+#endif
+static WebServer sServer(kWebCfgPort);
 static WebCfgHooks sHooks;
 static bool sRunning = false;
 static bool sApMode = false;
@@ -205,7 +212,8 @@ void webCfgUrl(char *out, size_t cap) {
         if (WiFi.status() != WL_CONNECTED) return;
         ip = WiFi.localIP();
     }
-    snprintf(out, cap, "http://%s", ip.toString().c_str());
+    if (kWebCfgPort == 80) snprintf(out, cap, "http://%s", ip.toString().c_str());
+    else snprintf(out, cap, "http://%s:%u", ip.toString().c_str(), (unsigned)kWebCfgPort);
 }
 
 // ── Page ─────────────────────────────────────────────────────────────────────
@@ -503,7 +511,9 @@ static void appendConfigForm(String &out) {
 
     // Location
     sectionOpen(out, "location", "Location", nullptr);
+#if !HAS_SYSTEM_SETTINGS   // the system's GPS: always on
     appendCheckbox(out, "gps", "GPS on", the_mesh.gpsEnabled());
+#endif
     appendCheckbox(out, "share", "Share location in adverts", the_mesh.shareLocation());
     McMeshOpts o;
     the_mesh.meshOpts(o);
@@ -591,16 +601,24 @@ static void appendConfigForm(String &out) {
     out += "\"></label></section>";
 
     // Wi-Fi
+#if HAS_SYSTEM_SETTINGS   // the system's network: only what we use it for
+    sectionOpen(out, "wifi", "Connections", nullptr);
+#else
     sectionOpen(out, "wifi", "Wi-Fi", nullptr);
     appendCheckbox(out, "wifi", "Wi-Fi on", s_cfg.wifiEnabled);
+#endif
     appendCheckbox(out, "global", "Global channel", the_mesh.globalEnabled());
     out += "<p class=hint>A public chat over the internet, shared with Camillia for Meshtastic. "
            "It never uses the radio. While on, your node name is announced there.</p>";
+#if HAS_SYSTEM_SETTINGS
+    out += "</section>";
+#else
     out += "<label>Network (SSID)<input type=text name=ssid maxlength=32 value=\"";
     appendEscaped(out, s_cfg.wifiSsid);
     out += "\"></label><label>Password<input name=pass type=password maxlength=63 "
            "placeholder='unchanged'></label><p class=hint>Leave the password empty to keep the "
            "saved one.</p></section>";
+#endif
 
     // Display
     sectionOpen(out, "display", "Display", nullptr);
@@ -617,6 +635,7 @@ static void appendConfigForm(String &out) {
     }
     out += "</select></label><p class=hint>Changing it restarts the device.</p>";
 #endif
+#if !HAS_SYSTEM_SETTINGS   // the system's display settings
     out += "<label>Brightness<select name=bright>";
     for (int pct = BRIGHTNESS_PCT_MIN; pct <= BRIGHTNESS_PCT_MAX; pct += BRIGHTNESS_PCT_STEP) {
         char val[8];
@@ -631,7 +650,16 @@ static void appendConfigForm(String &out) {
         cfgScreenTimeoutLabel(kCfgScreenTimeouts[i], buf, sizeof buf);
         appendOption(out, val, buf, kCfgScreenTimeouts[i] == s_cfg.screenOnSecs);
     }
-    out += "</select></label><label>Text size<select name=tsize>";
+    out += "</select></label><label>Time zone<select name=tz>";
+    {
+        const int cur = tzOptionIndex(s_cfg.tzDef);
+        if (cur < 0) appendOption(out, "", "Custom (keep)", true);   // from an imported file
+        for (int i = 0; i < kTzOptionCount; i++)
+            appendOption(out, kTzOptions[i].posix, kTzOptions[i].label, i == cur);
+    }
+    out += "</select></label>";
+#endif
+    out += "<label>Text size<select name=tsize>";
     {
         static const char *const kNames[] = {"Small", "Medium", "Large", "X-Large"};
         for (uint8_t i = 0; i <= FONT_SIZE_MAX; i++) {
@@ -760,8 +788,8 @@ static const char kOtherTabs[] =
     "<button type=button class=btn-danger id=reboot-go>Restart</button><p class=note id=reboot-status></p></div>"
     "</div>";
 
-// The About page: who made this and where to find more, with the same two QR
-// codes the device shows, as inline SVG so they work on the device's own
+// The About page: who made this and where to find more, with the same QR codes
+// the device shows, as inline SVG so they work on the device's own
 // hotspot with no internet.
 static void appendAboutQr(String &out, const AboutQrCode &q) {
     out += "<figure style='margin:0;text-align:center'><a href='";
@@ -793,6 +821,12 @@ static void appendAboutTab(String &out) {
     out += "</p></div><div style='display:flex;flex-wrap:wrap;gap:24px;justify-content:center'>";
     appendAboutQr(out, kAboutQrSite);
     appendAboutQr(out, kAboutQrGithub);
+    out += "</div><div class=tool-card style='margin-top:24px'><h3>";
+    out += kAboutThanksTitle;
+    out += "</h3><p>";
+    out += kAboutThanks;
+    out += "</p>";
+    appendAboutQr(out, kAboutQrWadamesh);
     out += "</div></div>";
 }
 
@@ -1024,8 +1058,10 @@ static void handleSave() {
         return;
     }
     long bright = s_cfg.brightness, scr = (long)s_cfg.screenOnSecs;
+#if !HAS_SYSTEM_SETTINGS
     argInt("bright", bright);
     argInt("scr", scr);
+#endif
     bool scrKnown = false;
     for (int i = 0; i < kCfgScreenTimeoutCount; i++) {
         if ((long)kCfgScreenTimeouts[i] == scr) scrKnown = true;
@@ -1146,11 +1182,13 @@ static void handleSave() {
         ok = the_mesh.setRadio(rp) && ok;
     }
 
+#if !HAS_SYSTEM_SETTINGS   // not on the page
     const bool gpsOn = sServer.hasArg("gps");
     if (gpsOn != the_mesh.gpsEnabled()) {
         ok = the_mesh.setGpsEnabled(gpsOn) && ok;
         if (sHooks.gpsChanged) sHooks.gpsChanged(gpsOn);
     }
+#endif
     const bool globalOn = sServer.hasArg("global");
     if (globalOn != the_mesh.globalEnabled()) {
         ok = the_mesh.setGlobalEnabled(globalOn) && ok;
@@ -1184,6 +1222,18 @@ static void handleSave() {
         uiDirty = true;
         if (sHooks.displayChanged) sHooks.displayChanged();
     }
+
+#if !HAS_SYSTEM_SETTINGS   // not on the page
+    // Only a zone from the list: anything else keeps the current one.
+    const String &tz = sServer.arg("tz");
+    const int tzIdx = tz.isEmpty() ? -1 : tzOptionIndex(tz.c_str());
+    if (tzIdx >= 0 && strcmp(s_cfg.tzDef, kTzOptions[tzIdx].posix) != 0) {
+        snprintf(s_cfg.tzDef, sizeof s_cfg.tzDef, "%s", kTzOptions[tzIdx].posix);
+        setenv("TZ", s_cfg.tzDef, 1);
+        tzset();
+        uiDirty = true;
+    }
+#endif
 
 #if HAS_AUDIO_ALERTS
     if (boardAudioPresent()) {   // the form has these fields only then
@@ -1244,9 +1294,9 @@ static void handleSave() {
     if (restart && sHooks.themeChanged) sHooks.themeChanged();
 
     // Wi-Fi last: in station mode, changing it may end this very connection.
-    const bool wifiOn = sServer.hasArg("wifi");
-    const bool ssidChanged = ssid.length() && strcmp(ssid.c_str(), s_cfg.wifiSsid) != 0;
-    const bool passChanged = pass.length() > 0;
+    const bool wifiOn = HAS_SYSTEM_SETTINGS || sServer.hasArg("wifi");
+    const bool ssidChanged = !HAS_SYSTEM_SETTINGS && ssid.length() && strcmp(ssid.c_str(), s_cfg.wifiSsid) != 0;
+    const bool passChanged = !HAS_SYSTEM_SETTINGS && pass.length() > 0;
     if (wifiOn != s_cfg.wifiEnabled) {
         s_cfg.wifiEnabled = wifiOn;
         uiDirty = true;

@@ -7,14 +7,19 @@
 #include "about_qr_data.h"
 #include "i18n.h"
 
-const char kAboutName[] = "Camillia for Meshcore";
+const char kAboutName[] = "Camillia for MeshCore";
 const char kAboutAuthor[] = "Rhino (@oumike)";
 const char *const kAboutMadeBy = TR_NOOP("Made by %s");
 const char *const kAboutBio =
     TR_NOOP("Rhino builds Camillia: firmware for handheld LoRa devices, made so off-grid mesh "
             "chat feels like a real messaging app.");
+const char *const kAboutThanksTitle = TR_NOOP("A big thank you to wadamesh!");
+const char *const kAboutThanks =
+    TR_NOOP("The wadamesh project, the touchscreen firmware for MeshCore, showed the way. Much of "
+            "Camillia's MeshCore and radio support builds on its open source work.");
 const char kAboutUrlSite[] = "https://camillia.sumat.org/mc/";
 const char kAboutUrlGithub[] = "https://github.com/oumike";
+const char kAboutUrlWadamesh[] = "https://github.com/ALLFATHER-BV/wadamesh";
 
 bool aboutQrModule(const AboutQrCode &q, int x, int y) {
     if (x < 0 || y < 0 || x >= q.size || y >= q.size) return false;

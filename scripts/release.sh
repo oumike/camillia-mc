@@ -1189,7 +1189,7 @@ generate_ai_summary() {
     # Commits alone are no longer the test: an uncommitted release has none.
     [[ -n "$log" || -n "$diff" ]] || return 1
 
-    prompt="You are writing release notes for Camillia for Meshcore, MeshCore
+    prompt="You are writing release notes for Camillia for MeshCore, MeshCore
 companion firmware with an on-device UI for the LilyGo T-Deck and T-Deck Plus.
 
 Summarize what changed in release ${TAG} for the people who flash and use it.
@@ -1231,7 +1231,7 @@ ${diff}"
 generate_pr_summary() {
     local material prompt
     material="$(pr_notes_material)"
-    prompt="You are writing release notes for Camillia for Meshcore, MeshCore
+    prompt="You are writing release notes for Camillia for MeshCore, MeshCore
 companion firmware with an on-device UI for the LilyGo T-Deck and T-Deck Plus.
 
 Release ${TAG} is exactly the pull request below. Summarize what changed for the

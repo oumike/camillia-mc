@@ -628,9 +628,10 @@
 
 // Settings the operating system owns. The CardputerZero's launcher sets the
 // backlight level, the screen timeout and the volume, and the OS keeps the
-// clock, timezone and battery gauge. Camillia follows those
-// (linux/app/czero_system.h) and offers no settings of its own for them:
-// two places to set one thing would disagree.
+// Wi-Fi, GPS, clock, timezone and battery gauge, and installs updates. Camillia
+// follows those (linux/app/czero_system.h) and offers no settings of its own
+// for them, on the device, in web config or in a settings file: two places to
+// set one thing would disagree.
 #if defined(DEVICE_CARDPUTER_ZERO)
 #define HAS_SYSTEM_SETTINGS 1
 #else
@@ -1319,7 +1320,7 @@ extern int VISIBLE_LINES;   // visible rows at LINE_H spacing
 // later ACK would land against a record already written off.
 #define ACK_TIMEOUT_MS  60000   // give up waiting for ACK after 60s
 
-// ── Camillia for Meshcore: features not yet ported ──────────────────────────
+// ── Camillia for MeshCore: features not yet ported ──────────────────────────
 // The Meshtastic-only features are gone for good; the optional extras come
 // back in later plans. The UI fragments were stripped with these at 0, so
 // they must stay 0 until the code that implements them returns.

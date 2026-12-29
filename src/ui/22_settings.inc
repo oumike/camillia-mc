@@ -285,6 +285,7 @@ enum SetRowId : int8_t {
     SET_BRIGHT,
     SET_SCREEN_TO,
     SET_CLOCK,
+    SET_TZ,
     SET_UNITS,
     SET_TEXT_SIZE,
     SET_OTA_CHECK,
@@ -394,6 +395,9 @@ static const SetRowSpec kSetRows[] = {
     {SET_BRIGHT,      TR_NOOP("Brightness")},
     {SET_SCREEN_TO,   TR_NOOP("Screen timeout")},
     {SET_CLOCK,       TR_NOOP("Clock")},
+#if !HAS_SYSTEM_SETTINGS   // the system's zone
+    {SET_TZ,          TR_NOOP("Time zone")},
+#endif
     {SET_UNITS,       TR_NOOP("Units")},
     {SET_TEXT_SIZE,   TR_NOOP("Text size")},
     {SET_CHAT_STYLE,  TR_NOOP("Chat style")},
@@ -447,6 +451,15 @@ static bool setRowShown(SetRowId id) {
         case SET_ALERT_MUTE: case SET_ALERT_SOUND: case SET_STARTUP_SOUND: case SET_VOLUME:
             return boardAudioPresent();
         case SET_VIBRATION:   return boardHapticPresent();
+#if HAS_SYSTEM_SETTINGS
+        // The system's: set there, followed here (config.h). Updates come from
+        // its app store. The phone link has no transport on it.
+        case SET_WIFI: case SET_WIFI_NET: case SET_WIFI_IP: case SET_GPS:
+        case SET_BRIGHT: case SET_SCREEN_TO:
+        case SET_OTA_CHECK: case SET_OTA_CHANNEL: case SET_OTA_BOOT:
+        case SET_BLE: case SET_BLE_PIN: case SET_USB_COMP:
+            return false;
+#endif
         default:              return true;
     }
 }
@@ -659,6 +672,11 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             snprintf(out, cap, "%s",
                      s_cfg.clockFormat == CLOCK_FORMAT_12H ? TR("12-hour") : TR("24-hour"));
             break;
+        case SET_TZ: {
+            const int i = tzOptionIndex(s_cfg.tzDef);
+            snprintf(out, cap, "%s", i >= 0 ? kTzOptions[i].label : TR("Custom"));
+            break;
+        }
         case SET_UNITS:
             snprintf(out, cap, "%s", s_cfg.displayUnits ? TR("Imperial") : TR("Metric"));
             break;
@@ -767,7 +785,8 @@ static int setSectionHeader(int sec);
 // Puts a selection that is not a row of the open section on its first one.
 static void setNormaliseSelection() {
     if (s_cfgSelection < 0 || s_cfgSelection >= kSetRowCount || !s_setRowObj[s_cfgSelection]) {
-        s_cfgSelection = setSectionHeader(s_cfgSection) + 1;
+        // Its first row may not be shown here (setRowShown()).
+        s_cfgSelection = setStepSelection(setSectionHeader(s_cfgSection), 1);
     }
 }
 
@@ -1073,7 +1092,7 @@ static void onScannedWifiPicked(int idx) {
         return;
     }
     // A remembered network needs no password typed again.
-    for (int i = 0; i < s_cfgKnownWifiCount; i++) {
+    for (int i = 0; i < min(s_cfgKnownWifiCount, kKnownWifiMaxCount); i++) {
         if (i != 1 && !strcmp(s_cfgKnownWifi[i].ssid, e.ssid) && s_cfgKnownWifi[i].pass[0]) {
             setWifiJoin(e.ssid, s_cfgKnownWifi[i].pass);
             return;
@@ -1558,6 +1577,23 @@ static void openNavAlignMenu() {
     openPickMenu(TR("Nav alignment"), labels, 3, "", onNavAlignPicked, (int)cfgNavAlign(s_cfg));
 }
 
+static void onTimezonePicked(int idx) {
+    if (idx < 0 || idx >= kTzOptionCount) return;
+    utf8util::copyTruncate(s_cfg.tzDef, sizeof s_cfg.tzDef, kTzOptions[idx].posix);
+    applyTimezoneFromConfig();
+    markConfigDirty();
+    refreshHeaderTime(true);
+    refreshCfgRows();
+}
+
+static void openTimezoneMenu() {
+    static const char *labels[kTzOptionCount];
+    static_assert(kTzOptionCount <= kPickMenuMaxRows, "the menu must fit every zone");
+    for (int i = 0; i < kTzOptionCount; i++) labels[i] = kTzOptions[i].label;
+    const int cur = tzOptionIndex(s_cfg.tzDef);
+    openPickMenu(TR("Time zone"), labels, kTzOptionCount, "", onTimezonePicked, cur >= 0 ? cur : 0);
+}
+
 static void setStepNavAlign(int dir) {
     onNavAlignPicked(((int)cfgNavAlign(s_cfg) + dir + 3) % 3);
 }
@@ -1720,6 +1756,16 @@ static void openChatStyleMenu() {
 }
 
 // ── Export / import ──────────────────────────────────────────────────────────
+// Fields left out of an export and ignored in an import: the system's, not ours.
+#if HAS_SYSTEM_SETTINGS
+static constexpr uint32_t kSetSystemFields =
+    MC_CFG_GPS | MC_CFG_WIFI_ON | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS | MC_CFG_BRIGHTNESS
+    | MC_CFG_SCREEN_ON | MC_CFG_TZ | MC_CFG_NTP | MC_CFG_BLE | MC_CFG_BLE_PIN | MC_CFG_USB_COMP
+    | MC_CFG_VOLUME;
+#else
+static constexpr uint32_t kSetSystemFields = 0;
+#endif
+
 static constexpr size_t kSetCfgTextCap = 4096;
 
 static void *setAlloc(size_t n) {
@@ -1790,6 +1836,7 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
         s.usb_companion = mcCompanionUsbOn();
         s.has |= MC_CFG_BLE | MC_CFG_BLE_PIN | MC_CFG_USB_COMP;
     }
+    s.has &= ~kSetSystemFields;
     the_mesh.meshOpts(s.opts);
     s.opts_has = MC_OPT_MANUAL_ADD | MC_OPT_AUTOADD_TYPES | MC_OPT_OVERWRITE | MC_OPT_MAX_HOPS
                | MC_OPT_TELEM_BASE | MC_OPT_TELEM_LOC | MC_OPT_TELEM_ENV | MC_OPT_MULTI_ACKS
@@ -2177,6 +2224,7 @@ static const char *setLoadImport(const SetImportFile &file) {
             } else if (!mcCfgParse(text, n, *s_setImport)) {
                 err = TR("Not a complete Camillia for MeshCore settings file.");
             }
+            if (!err) s_setImport->has &= ~kSetSystemFields;
         }
     }
     if (text) {
@@ -2462,6 +2510,7 @@ static bool otaUiBusy() {
 }
 
 static void serviceOta(uint32_t now) {
+    if (HAS_SYSTEM_SETTINGS) return;   // the system's app store updates this app
     if (s_otaInstallPending) {
         s_otaInstallPending = false;
         otaRunInstall();
@@ -2759,6 +2808,7 @@ static void setActivateRow(int rowIdx) {
         case SET_NAV_BAR:   setToggleNavBar(); break;
         case SET_NAV_ALIGN: openNavAlignMenu(); break;
         case SET_CHAN_PANEL: setToggleChannelPanel(); break;
+        case SET_TZ:        openTimezoneMenu(); break;
         case SET_CLOCK:
             s_cfg.clockFormat = (s_cfg.clockFormat == CLOCK_FORMAT_12H) ? CLOCK_FORMAT_24H
                                                                         : CLOCK_FORMAT_12H;
@@ -3268,7 +3318,7 @@ static void serviceSettings(uint32_t now) {
 // ── Help ─────────────────────────────────────────────────────────────────────
 // About borrows Help's screen (and so its key routing); these are its extras.
 static bool s_legendIsAbout = false;
-static uint16_t *s_aboutQrBuf[2] = {};
+static uint16_t *s_aboutQrBuf[3] = {};
 
 static void closeLegendModal() {
     lvObjDeleteSafe(s_legendModal);
@@ -3367,6 +3417,13 @@ static void openLegendModal() {
                      "Enter  Pick / reply to the highlighted message\n"
                      "Bksp  Back"),
                   font, bodyColor);
+#if defined(DEVICE_CARDPUTER_ZERO)
+    legendAddText(TR("Outside text boxes, the number row:\n"
+                     "1 Home  2 Chat  3 Contacts\n"
+                     "4 Tools  5 Settings  0 Help\n"
+                     "Esc  Back; twice, Home; held, quit"),
+                  font, bodyColor);
+#endif
     legendAddText(TR("In Contacts"), &lv_font_montserrat_14, headColor);
     legendAddText(TR("D  Message   P  Path   R  Reset path\n"
                      "F  Favourite   L  Locate   X  Delete\n"
@@ -3478,6 +3535,10 @@ static void openAboutModal() {
     lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
     aboutAddQr(row, 0, kAboutQrSite, scale, colW, bodyColor);
     aboutAddQr(row, 1, kAboutQrGithub, scale, colW, bodyColor);
+
+    legendAddText(TR(kAboutThanksTitle), &lv_font_montserrat_14, headColor);
+    legendAddText(TR(kAboutThanks), &lv_font_montserrat_12, bodyColor);
+    aboutAddQr(s_legendScroll, 2, kAboutQrWadamesh, scale, bodyW, bodyColor);
 #if UI_TOUCH_NAV_BAR
     appendHeltecBottomNav(s_legendModal, HELTEC_NAV_LEGEND);
 #endif

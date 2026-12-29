@@ -12,9 +12,14 @@
 #include "soc/gpio_struct.h"  // ::GPIO.pin[n].int_type, saved across light sleep
 #include "config_io.h"
 #include "config_store.h"
+#if HAS_SYSTEM_SETTINGS
+#include "app/czero_system.h"
+#include <vector>
+#endif
 #include "web_config.h"
 #include "ota_update.h"
 #include "about_qr.h"
+#include "tz_options.h"
 #include "mc/mc_backup_json.h"
 #include "mc/mc_cfg_text.h"
 #include "mc/mc_radio.h"
@@ -320,7 +325,13 @@ void setup() {
 #endif
     lcd.init();
     displayDev().setRotation(uiRotationValue());
+#if HAS_SYSTEM_SETTINGS
+    // At the system's level from the first frame, rather than a default that
+    // the loaded config then moves away from.
+    displayDev().setBrightness(cfgBrightnessDuty(cfgCoerceBrightness(czeroSystemBrightnessPct())));
+#else
     displayDev().setBrightness(TFT_BRIGHTNESS_DEFAULT);
+#endif
     displayDev().fillScreen(TFT_BLACK);
 #if defined(DEVICE_MESH_DECK)
     if (s_mdButtonsReady) {

@@ -42,3 +42,4 @@ linux/build/
 # Worktrees and per-plan agent scratch.
 .worktrees/
 .superpowers/
+linux/build-sim/

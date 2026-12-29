@@ -997,7 +997,7 @@ void sdGetProbeStatus(SdProbeStatus &out) {
 
 // ── YAML serialise (Meshtastic CLI-compatible format) ─────────
 
-// Every NVS namespace Camillia for Meshcore writes. A factory reset under
+// Every NVS namespace Camillia for MeshCore writes. A factory reset under
 // Launcher clears these and nothing else, so a new namespace must be added here.
 static const char *const kCmcNvsNamespaces[] = {
     "cmc",

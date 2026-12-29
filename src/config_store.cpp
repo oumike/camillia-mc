@@ -5,6 +5,9 @@
 #include <Preferences.h>
 #include <string.h>
 #include "i18n.h"
+#if HAS_SYSTEM_SETTINGS
+#include "app/czero_system.h"   // the launcher's display settings
+#endif
 
 McConfig s_cfg;
 bool s_firstBoot = false;
@@ -116,6 +119,16 @@ void applyLoadedConfigInvariants() {
     s_cfg.powerLedPct = cfgCoercePowerLedPct(s_cfg.powerLedPct);
     // 0 survives coercion on purpose: it is the "stay on the lock screen" choice.
     s_cfg.lockScreenOffSecs = cfgCoerceLockScreenOffSecs(s_cfg.lockScreenOffSecs);
+#if HAS_SYSTEM_SETTINGS
+    // The system's network, display, clock and battery: taken as the system has
+    // them on each start, whatever was stored or imported (from camillia-mt).
+    s_cfg.wifiEnabled   = true;
+    s_cfg.brightness    = cfgCoerceBrightness(czeroSystemBrightnessPct());
+    s_cfg.screenOnSecs  = czeroSystemScreenOffSecs();
+    s_cfg.timeSource    = TIME_SOURCE_AUTO;
+    s_cfg.battCalTrim   = 0;
+    s_cfg.isPowerSaving = false;
+#endif
 }
 
 void loadConfigFromPrefs() {

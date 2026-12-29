@@ -180,7 +180,7 @@ dist_write_info() {
     local dirty="$1"
     shift
     {
-        echo "Camillia for Meshcore $DIST_TAG"
+        echo "Camillia for MeshCore $DIST_TAG"
         echo "Built:   $(date -u '+%Y-%m-%d %H:%M UTC')"
         echo "Commit:  $(git rev-parse HEAD) ($(git rev-parse --abbrev-ref HEAD))"
         echo "Boards:  $*"

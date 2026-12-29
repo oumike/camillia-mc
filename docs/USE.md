@@ -210,6 +210,35 @@ There is no touch screen: the wheel and the keyboard do everything.
 - **BOOT** is the screen button: tap it to put the screen away or show the lock
   screen, and hold it to unlock.
 
+### On the CardputerZero
+
+The CardputerZero runs Camillia as an app. Install the `.deb` from the release
+with `sudo apt install ./camillia-mc-cardputer-zero-<version>_arm64.deb`, then
+start **Camillia for MeshCore** from the launcher; it uses the keyboard as the
+T-Deck does. Close other apps that use the LoRa cap first, Camillia for
+Meshtastic included.
+
+Wi-Fi, GPS, volume, brightness, the screen timeout and the clock are the
+system's: set them in the launcher's Settings app. Camillia has no rows for
+them, nor for firmware updates. The web config is on port **18765**.
+
+On the Raspberry Pi desktop, **Camillia for MeshCore** is under **Radio** in the
+menu once it has been started from the launcher; to add it without starting it,
+run `/usr/share/APPLaunch/bin/camillia-mc-launch --menu`. That is a desktop app of its own, on the same
+messages, contacts and settings:
+
+- **Home**, **Chats** and **Contacts** are in the header bar, or **Ctrl+1**,
+  **Ctrl+2** and **Ctrl+3**. **Ctrl+Q** quits.
+- Double-click a contact to message it, or to log in to a repeater or room
+  server, which opens in a window of its own.
+- The menu sends adverts and opens **Live**, **Signal**, **Channel Use**,
+  **Discovery**, **Node Map** and **Preferences** (**Ctrl+comma**), where the
+  channels are too.
+- New messages show as desktop notifications while the window is in the
+  background.
+
+Only one of the two runs at a time.
+
 ### Screen timeout and the lock screen
 
 After the screen timeout (**Settings → Display → Screen timeout**, default 30 s) the
@@ -712,11 +741,21 @@ Leave these alone unless your mesh asks you to change them.
 | **Brightness** | 10 to 100%, in steps of 10. | 50% |
 | **Screen timeout** | **Never**, 15 s, 30 s, 1, 2, 5, 10 or 30 min. | 30 s |
 | **Clock** | 24-hour or 12-hour. | 24-hour |
+| **Time zone** | Pick yours from the list; the summer time change is automatic. Shows **Custom** for a zone from an imported settings file. Not on the CardputerZero. | US Eastern |
 | **Units** | **Metric** or **Imperial**. | Metric |
 | **Nav bar** | Shows the bar of screen buttons, or hides it for a line of key hints. Not on touch-only boards, which always have the bar. | On for touch boards and the Tanmatsu |
 | **Nav alignment** | **Center** puts the bar along the bottom; **Left** or **Right** makes it a column down that edge. | Center |
 | **Channel panel** | Tanmatsu only. **Locked** keeps the channel list beside the chat; **Unlocked** opens it over the chat. | Locked |
 | **Chat style** | How messages look: **Classic**, **Bubbles**, **Outline** or **IRC**. Applies at once. | Classic |
+
+#### Setting the clock
+
+Whenever Wi-Fi is connected, the clock sets itself over the internet (NTP) and
+stays in step. A GPS fix sets it too. Pick your zone under **Time zone**, here or
+in the web config. For a zone not in the list, or a time server other than
+`pool.ntp.org`, edit `timezone` (a POSIX TZ string) and `ntp_server` in an
+exported settings file and import it. On the CardputerZero the clock and zone
+are the system's.
 
 ### Sound
 
@@ -765,7 +804,7 @@ See [Exporting and importing settings](#exporting-and-importing-settings) and
 ### About
 
 **Settings → Help → About** shows the firmware version, who made it, and two QR
-codes with their addresses printed under them: the Camillia for Meshcore page on
+codes with their addresses printed under them: the Camillia for MeshCore page on
 the website and the author's GitHub. Scan one with a phone to open it.
 
 ## Web config
@@ -813,7 +852,7 @@ the battery level and the GPS state.
 | **Chat** | Pick a channel or conversation, read it and send messages. Your messages show the same delivery marks and **↻N** repeats. |
 | **Nodes** | Your contacts and heard nodes on a map and in a list, with search and filters (Chat, Repeater, Room, Sensor, Other, Favourites, With location, Heard, not added). The map needs internet access in the browser. |
 | **Utilities** | **Zero-hop advert** and **Flood advert**; **Discover** (listens for 12 seconds); **Take screenshot** (saves the device screen as a PNG); **Restart** (saves settings first). |
-| **About** | The firmware version, who made it, and links to the website and GitHub, with the same QR codes as the device. They work offline, on the device's hotspot. |
+| **About** | The firmware version, who made it, links to the website and GitHub, and a thank you to [wadamesh](https://github.com/ALLFATHER-BV/wadamesh), with the same QR codes as the device. They work offline, on the device's hotspot. |
 
 In **Config → Channels** you can add, edit and delete channels, as in the
 [channel editor](#adding-and-editing-channels) on the device. Each channel has

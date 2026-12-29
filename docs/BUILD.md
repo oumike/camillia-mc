@@ -1,6 +1,6 @@
-# Building Camillia for Meshcore
+# Building Camillia for MeshCore
 
-Camillia for Meshcore builds with [PlatformIO](https://platformio.org/). Every
+Camillia for MeshCore builds with [PlatformIO](https://platformio.org/). Every
 shipping board is listed, one env per line, in [`RELEASE_ENVS`](../RELEASE_ENVS);
 today that is `tdeck` (LilyGo T-Deck Plus), `m9` (Elecrow ThinkNode M9),
 `wio-tracker-l2` (Seeed Wio Tracker L2), `mesh-deck` (Attaky Mesh Deck 1.0, with
@@ -104,6 +104,7 @@ request runs [`.github/workflows/build.yml`](../.github/workflows/build.yml):
 - **Host tests:** `pio test -e native`.
 - **Build:** `python3 tools/i18n_audit.py`, then `pio run` for every env in
   `RELEASE_ENVS`, then the flash headroom check (fails under 64 KB free).
+- **CardputerZero .deb:** `linux/build.sh --deb`.
 
 ## Releasing
 
@@ -237,3 +238,37 @@ scripts/build-upload-monitor.sh --pager --just-build
 - The SX1262 belongs to the ESP32-C6, which runs the vendor's firmware; the P4
   reaches it over ESP-Hosted. Do not flash ESP-Hosted onto this C6.
 - No BLE companion on this board (`MC_BLE_COMPANION=0`).
+
+### M5Stack CardputerZero (Linux)
+
+The CardputerZero runs Debian on a Raspberry Pi CM0, so it gets Linux programs,
+not a firmware image, and nothing is flashed. It is not a PlatformIO env and is
+not in `RELEASE_ENVS`. `linux/` compiles the shared sources as
+`DEVICE_CARDPUTER_ZERO` over stand-ins for the Arduino and ESP-IDF APIs in
+`linux/app/`, into:
+
+- `camillia-mc`, the app its launcher starts, drawing the LVGL interface on the LCD;
+- `camillia-mc-gtk`, the desktop app (`linux/gtk/`): GTK 3 windows on one
+  thread, the mesh on another, sharing only `gtk/core_host.h`;
+- `camillia-mc-desktop`, the LVGL interface in a window, for development. The
+  package installs a link of that name to `camillia-mc-gtk` instead.
+
+**Build** (Docker; native on Apple Silicon and arm64 Linux): `linux/build.sh`.
+`--deb` also writes `dist/camillia-mc-cardputer-zero-<VERSION>_arm64.deb`.
+`build.yml` builds the package on every pull request and `release.yml` attaches
+it to each release.
+
+**Install:** on the Zero, `sudo apt install ./camillia-mc-cardputer-zero-<VERSION>_arm64.deb`.
+For development, `scripts/build-upload-monitor.sh --cardputer-zero --cz-host=user@host`
+builds the package and installs it over ssh, and `linux/build.sh --deploy
+user@host --install` copies the binaries without packaging them
+(`sudo ~/camillia-mc/install.sh --remove` undoes that; do so before installing
+the package). It installs beside Camillia for Meshtastic, but only one program
+at a time can use the radio.
+
+**Data** is in `~/.config/camillia-mc` (or `$CAMILLIA_MC_HOME`), shared by the
+apps, with the last run's `app.log`. A lock keeps one copy running.
+
+**Without the hardware:** configure CMake with `-DCMC_SIM_RADIO=ON` and the
+radio is simulated: copies running on one computer, each with its own
+`CAMILLIA_MC_HOME`, hear each other. Never package such a build.

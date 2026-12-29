@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Camillia for Meshcore on the M5Stack CardputerZero (Linux, aarch64): the
+# Camillia for MeshCore on the M5Stack CardputerZero (Linux, aarch64): the
 # firmware from ../src, with meshcomod (MeshCore) inside, built as a launcher
 # app and a desktop app. See docs/BUILD.md ("CardputerZero") and
 # linux/build.sh. Adapted from camillia-mt linux/CMakeLists.txt.
@@ -73,12 +73,46 @@ FetchContent_Declare(lovyangfx
 pio_pin("mikalhart/TinyGPSPlus@1.1.0")
 FetchContent_Declare(tinygps
   URL https://github.com/mikalhart/TinyGPSPlus/archive/c093432911f5e1a2f54844976d3a14ec212f2403.tar.gz)
-foreach(dep meshcomod radiolib crypto cayennelpp arduinojson base64 lvgl lovyangfx tinygps)
+pio_pin("knolleary/PubSubClient@2.8.0")
+FetchContent_Declare(pubsubclient
+  URL https://github.com/knolleary/pubsubclient/archive/refs/tags/v2.8.tar.gz)
+foreach(dep meshcomod radiolib crypto cayennelpp arduinojson base64 lvgl lovyangfx tinygps pubsubclient)
   FetchContent_GetProperties(${dep})
   if(NOT ${dep}_POPULATED)
     FetchContent_Populate(${dep})
   endif()
 endforeach()
+
+# The ESP32 builds' PubSubClient topic-length fix, applied from the same
+# OLD_*/NEW_* strings in tools/patch_pubsubclient_topiclen.py.
+file(READ ${FW}/../tools/patch_pubsubclient_topiclen.py PUBSUB_PATCH)
+file(READ ${pubsubclient_SOURCE_DIR}/src/PubSubClient.cpp PUBSUB_CPP)
+function(pubsub_patch_string name out)
+  string(FIND "${PUBSUB_PATCH}" "${name} = \"\"\"" at)
+  if(at LESS 0)
+    message(FATAL_ERROR "PubSubClient patch: ${name} missing")
+  endif()
+  string(LENGTH "${name} = \"\"\"" skip)
+  math(EXPR at "${at} + ${skip}")
+  string(SUBSTRING "${PUBSUB_PATCH}" ${at} -1 rest)
+  string(FIND "${rest}" "\"\"\"" end)
+  string(SUBSTRING "${rest}" 0 ${end} value)
+  set(${out} "${value}" PARENT_SCOPE)
+endfunction()
+foreach(hunk READ LOOP)
+  pubsub_patch_string(OLD_${hunk} old)
+  pubsub_patch_string(NEW_${hunk} new)
+  string(FIND "${PUBSUB_CPP}" "${old}" first)
+  string(FIND "${PUBSUB_CPP}" "${old}" last REVERSE)
+  if(first LESS 0 OR NOT first EQUAL last)
+    message(FATAL_ERROR "PubSubClient patch: ${hunk} hunk does not match exactly once")
+  endif()
+  string(REPLACE "${old}" "${new}" PUBSUB_CPP "${PUBSUB_CPP}")
+endforeach()
+set(PUBSUB_SRC ${CMAKE_BINARY_DIR}/pubsubclient/PubSubClient.cpp)
+file(CONFIGURE OUTPUT ${PUBSUB_SRC} CONTENT "${PUBSUB_CPP}" @ONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  ${FW}/../tools/patch_pubsubclient_topiclen.py)
 
 # The shim headers stand in for the Arduino core and ESP-IDF everywhere
 # (with the arduino-core headers below, and LovyanGFX's pgmspace.h).
@@ -107,6 +141,14 @@ endforeach()
 # the T-Deck environment, less ESP32_PLATFORM: meshcomod must take its
 # portable paths here. P_LORA_SCLK stays undefined so std_init() leaves the
 # bus alone: the radio is on spidev (app/../hal/linux_hal.cpp).
+# -DCMC_SIM_RADIO=ON, for trying the apps without a cap: linux/sim/sim_radio.h.
+option(CMC_SIM_RADIO "Simulated radio between local copies, for testing" OFF)
+set(RADIO_WRAPPER CustomSX1262Wrapper)
+set(SIM_SRC "")
+if(CMC_SIM_RADIO)
+  set(RADIO_WRAPPER SimRadio)
+  set(SIM_SRC ${CMAKE_CURRENT_SOURCE_DIR}/sim/sim_radio.cpp)
+endif()
 set(MC_DEFS
   MC_VENDORED_TOUCH_APP RADIOLIB_STATIC_ONLY=1 RADIOLIB_GODMODE=1
   RADIOLIB_EXCLUDE_CC1101=1 RADIOLIB_EXCLUDE_RF69=1 RADIOLIB_EXCLUDE_SX1231=1
@@ -115,7 +157,7 @@ set(MC_DEFS
   RADIOLIB_EXCLUDE_MORSE=1 RADIOLIB_EXCLUDE_APRS=1 RADIOLIB_EXCLUDE_BELL=1
   RADIOLIB_EXCLUDE_RTTY=1 RADIOLIB_EXCLUDE_SSTV=1
   MAX_CONTACTS=350 MAX_GROUP_CHANNELS=40
-  USE_SX1262 RADIO_CLASS=CustomSX1262 WRAPPER_CLASS=CustomSX1262Wrapper
+  USE_SX1262 RADIO_CLASS=CustomSX1262 WRAPPER_CLASS=${RADIO_WRAPPER}
   LORA_FREQ=869.618 LORA_BW=62.5 LORA_SF=8 LORA_TX_POWER=22
   # The Cap LoRa-1262: TCXO at 3.0 V and DIO2 as the RF switch, as camillia-mt
   # drives it (src/mesh_radio.cpp, MESH_TCXO_V for DEVICE_CARDPUTER_ZERO).
@@ -239,15 +281,18 @@ function(add_camillia_mc name desktop)
     ${ACORE_DIR}/WString.cpp ${ACORE_DIR}/Print.cpp ${ACORE_DIR}/Stream.cpp
     ${ACORE_DIR}/StreamString.cpp ${ACORE_DIR}/stdlib_noniso.c
     ${tinygps_SOURCE_DIR}/src/TinyGPS++.cpp
+    ${PUBSUB_SRC}
+    ${SIM_SRC}
     ui/keyboard.cpp hal/linux_hal.cpp hal/linux_board.cpp)
   # TinyGPS++ brings its own millis() unless ARDUINO is set; the shim has one.
   set_source_files_properties(${tinygps_SOURCE_DIR}/src/TinyGPS++.cpp
     TARGET_DIRECTORY ${name} PROPERTIES COMPILE_DEFINITIONS ARDUINO=10819)
-  target_compile_definitions(${name} PRIVATE APP_VERSION="${APP_VERSION}")
+  target_compile_definitions(${name} PRIVATE APP_VERSION="${APP_VERSION}"
+    CMC_SIM_RADIO=$<BOOL:${CMC_SIM_RADIO}>)
   # app/shim first so its Arduino.h and ESP-IDF stand-ins win; ACORE_DIR for the
   # String/Print/Stream headers they include.
   target_include_directories(${name} PRIVATE ${SHIM} ${ACORE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}
-    ${FW} ${FW}/hal ${tinygps_SOURCE_DIR}/src)
+    ${FW} ${FW}/hal ${tinygps_SOURCE_DIR}/src ${pubsubclient_SOURCE_DIR}/src)
   target_compile_options(${name} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++17> -Wno-cpp ${PRELUDE})
   target_link_libraries(${name} PRIVATE lvgl_${name} lgfx_fb meshcore
     ${MBEDTLS} ${MBEDX509} ${MBEDCRYPTO} Threads::Threads m)
@@ -258,6 +303,54 @@ endfunction()
 add_camillia_mc(camillia-mc 0)
 add_camillia_mc(camillia-mc-desktop 1)
 
+# ── camillia-mc-gtk: Camillia as a GTK desktop app ───────────────────────────
+# The mesh and the firmware sources it runs on, without the LVGL UI and what
+# only it uses, behind a GTK window, as camillia-mt's camillia-gtk. The core
+# runs on a thread of its own (gtk/core_host.cpp); the GTK sources compile
+# apart from it, without app/shim on their include path, and share only
+# gtk/core_host.h with it. The .deb installs it as the desktop app, in place of
+# camillia-mc-desktop, which still builds.
+#
+# It links every file it is given, so a source that only the LVGL UI uses
+# belongs in APP_UI_SRC.
+set(APP_UI_SRC main_lvgl.cpp keyboard.cpp power_mgr.cpp emoji_font.cpp cjk_font.cpp)
+list(TRANSFORM APP_UI_SRC PREPEND ${FW}/)
+set(APP_CORE_SRC ${APP_FW_SRC})
+list(REMOVE_ITEM APP_CORE_SRC ${APP_UI_SRC})
+set(APP_CORE_SHIM_SRC
+  app_exit_linux.cpp arduino_app.cpp czero_process.cpp esp_linux.cpp freertos_linux.cpp
+  fs_linux.cpp http_client_linux.cpp mc_companion_linux.cpp net_linux.cpp nvs_linux.cpp
+  preferences_linux.cpp serial_tty.cpp system_linux.cpp web_server_linux.cpp)
+list(TRANSFORM APP_CORE_SHIM_SRC PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/app/)
+
+pkg_check_modules(GTKMM REQUIRED IMPORTED_TARGET gtkmm-3.0)
+add_library(camillia_mc_gtk_core OBJECT ${APP_CORE_SRC} ${APP_CORE_SHIM_SRC}
+  ${ACORE_DIR}/WString.cpp ${ACORE_DIR}/Print.cpp ${ACORE_DIR}/Stream.cpp
+  ${ACORE_DIR}/StreamString.cpp ${ACORE_DIR}/stdlib_noniso.c
+  ${tinygps_SOURCE_DIR}/src/TinyGPS++.cpp
+  ${PUBSUB_SRC}
+  ${SIM_SRC}
+  hal/linux_hal.cpp hal/linux_board.cpp gtk/core_host.cpp gtk/chat_store.cpp
+  gtk/node_store.cpp gtk/settings_store.cpp gtk/tool_store.cpp gtk/map_store.cpp
+  gtk/web_host.cpp)
+set_source_files_properties(${tinygps_SOURCE_DIR}/src/TinyGPS++.cpp
+  TARGET_DIRECTORY camillia_mc_gtk_core PROPERTIES COMPILE_DEFINITIONS ARDUINO=10819)
+# LVGL and LovyanGFX for their headers only.
+target_compile_definitions(camillia_mc_gtk_core PRIVATE DEVICE_CARDPUTER_ZERO=1
+  APP_VERSION="${APP_VERSION}" CMC_SIM_RADIO=$<BOOL:${CMC_SIM_RADIO}> LGFX_LINUX_FB=1
+  LV_CONF_INCLUDE_SIMPLE=1 UI_LVGL_POC=1)
+target_include_directories(camillia_mc_gtk_core PRIVATE ${SHIM} ${ACORE_DIR}
+  ${CMAKE_CURRENT_SOURCE_DIR} ${FW} ${FW}/hal ${tinygps_SOURCE_DIR}/src
+  ${pubsubclient_SOURCE_DIR}/src ${lovyangfx_SOURCE_DIR}/src ${lvgl_SOURCE_DIR})
+target_compile_options(camillia_mc_gtk_core PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++17> -Wno-cpp ${PRELUDE})
+target_link_libraries(camillia_mc_gtk_core PRIVATE meshcore
+  ${MBEDTLS} ${MBEDX509} ${MBEDCRYPTO} Threads::Threads m)
+
+add_executable(camillia-mc-gtk gtk/main_gtk.cpp gtk/main_window.cpp gtk/chat_view.cpp
+  gtk/node_view.cpp gtk/server_window.cpp gtk/prefs_window.cpp gtk/channel_dialog.cpp
+  gtk/tools_window.cpp gtk/map_window.cpp gtk/home_view.cpp gtk/notifier.cpp gtk/ui_util.cpp)
+target_link_libraries(camillia-mc-gtk PRIVATE camillia_mc_gtk_core PkgConfig::GTKMM)
+
 # The .deb (linux/build.sh --deb, `cpack -G DEB` in build/): what
 # install/install.sh puts on the device, under /usr/share/APPLaunch, for the
 # CardputerZero App Store (linux/packaging/app-builder.json) and the GitHub
@@ -266,7 +359,11 @@ add_camillia_mc(camillia-mc-desktop 1)
 string(REGEX REPLACE "^v" "" APP_DEB_VERSION "${APP_VERSION}")
 set(ICON share/images/camillia-mc.png)   # relative to /usr/share/APPLaunch, as the stock entries
 configure_file(install/camillia-mc.desktop ${CMAKE_CURRENT_BINARY_DIR}/camillia-mc.desktop @ONLY)
-install(TARGETS camillia-mc camillia-mc-desktop RUNTIME DESTINATION share/APPLaunch/bin)
+install(TARGETS camillia-mc camillia-mc-gtk RUNTIME DESTINATION share/APPLaunch/bin)
+# The desktop app under the LVGL window's name too, for a menu entry that runs it.
+file(CREATE_LINK camillia-mc-gtk ${CMAKE_CURRENT_BINARY_DIR}/camillia-mc-desktop.link SYMBOLIC)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/camillia-mc-desktop.link DESTINATION share/APPLaunch/bin
+  RENAME camillia-mc-desktop)
 install(PROGRAMS install/camillia-mc-launch DESTINATION share/APPLaunch/bin)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/camillia-mc.desktop DESTINATION share/APPLaunch/applications)
 install(FILES install/camillia-mc.png DESTINATION share/APPLaunch/share/images)
@@ -283,7 +380,7 @@ set(CPACK_PACKAGE_VERSION "${APP_DEB_VERSION}")
 set(CPACK_PACKAGE_FILE_NAME "camillia-mc-cardputer-zero-${APP_VERSION}_arm64")
 set(CPACK_PACKAGING_INSTALL_PREFIX /usr)
 set(CPACK_PACKAGE_CONTACT "oumike <michael.cojocari@gmail.com>")
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Camillia for Meshcore: MeshCore messaging on the Cap LoRa-1262")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Camillia for MeshCore: MeshCore messaging on the Cap LoRa-1262")
 set(CPACK_DEBIAN_PACKAGE_DESCRIPTION
   "MeshCore chat, direct messages, contacts and channels for the M5Stack CardputerZero\n with the Cap LoRa-1262. Works with stock MeshCore nodes.")
 set(CPACK_DEBIAN_PACKAGE_SECTION APPLaunch)
