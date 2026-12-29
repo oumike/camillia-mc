@@ -166,8 +166,7 @@ Not tested on hardware with this firmware yet. Pins:
 | **Battery sensing** | Over I²C (charger and fuel gauge); no ADC pin |
 | **microSD** | CS 21 on the shared SPI bus |
 
-The NFC reader, motion sensor, clock chip and vibration motor are not used. Not
-tested on hardware with this firmware yet. Pins:
+The NFC reader, motion sensor, clock chip and vibration motor are not used. Pins:
 [`src/hal/hw_tlora_pager.h`](../src/hal/hw_tlora_pager.h).
 
 ## Nicolai Electronics Tanmatsu (`tanmatsu`)
