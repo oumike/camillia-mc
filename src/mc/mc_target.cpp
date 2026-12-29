@@ -53,6 +53,9 @@ void McRTCClock::setCurrentTime(uint32_t t) {
 }
 
 bool mcTargetInit() {
+#if CMC_SIM_RADIO
+  return true;
+#endif
   // 5 V to the cap and its RF switch armed before the SX1262 is touched, as
   // camillia-mt's MeshRadio::init does for DEVICE_CARDPUTER_ZERO.
   if (!linuxCapPowerOn() || !linuxCapArmRfSwitch()) {

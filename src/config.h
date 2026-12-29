@@ -628,9 +628,10 @@
 
 // Settings the operating system owns. The CardputerZero's launcher sets the
 // backlight level, the screen timeout and the volume, and the OS keeps the
-// clock, timezone and battery gauge. Camillia follows those
-// (linux/app/czero_system.h) and offers no settings of its own for them:
-// two places to set one thing would disagree.
+// Wi-Fi, GPS, clock, timezone and battery gauge, and installs updates. Camillia
+// follows those (linux/app/czero_system.h) and offers no settings of its own
+// for them, on the device, in web config or in a settings file: two places to
+// set one thing would disagree.
 #if defined(DEVICE_CARDPUTER_ZERO)
 #define HAS_SYSTEM_SETTINGS 1
 #else

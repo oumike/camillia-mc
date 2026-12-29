@@ -992,9 +992,7 @@ static void pagerAudioPlayTone(uint16_t freqHz, uint16_t durationMs) {
 } // namespace
 #endif
 
-// The CardputerZero compiles this too; its I2S stand-in fails the install,
-// so the speaker reads as absent there.
-#if defined(DEVICE_TDECK) || defined(DEVICE_CARDPUTER_ZERO)
+#if defined(DEVICE_TDECK)
 namespace {
 static bool sTdeckAudioInitTried = false;
 static bool sTdeckAudioReady = false;
@@ -1331,6 +1329,25 @@ static void speakerPlayMelody(const AlertMelody &m) {
         else               pagerAudioWriteSilence(m.notes[i].durMs);
     }
     pagerAudioStopPlayback();
+#elif defined(DEVICE_CARDPUTER_ZERO)
+    // Synthesized whole and handed to the system's sound server, which plays it
+    // at the system volume. Unlike the paths around this it returns at once.
+    constexpr unsigned kRate = 22050;
+    constexpr float kAmplitude = 16000.0f;
+    constexpr unsigned kRampSamples = kRate / 500;   // 2 ms in and out: no clicks
+    std::vector<int16_t> pcm;
+    for (size_t i = 0; i < m.count; i++) {
+        const size_t n = (size_t)m.notes[i].durMs * kRate / 1000;
+        const float step = 2.0f * (float)M_PI * (float)m.notes[i].hz / (float)kRate;
+        for (size_t k = 0; k < n; k++) {
+            float env = 1.0f;
+            if (k < kRampSamples) env = (float)k / kRampSamples;
+            else if (n - k < kRampSamples) env = (float)(n - k) / kRampSamples;
+            pcm.push_back(m.notes[i].hz ? (int16_t)(kAmplitude * env * sinf(step * (float)k))
+                                        : (int16_t)0);
+        }
+    }
+    czeroSystemPlayPcm(pcm.data(), pcm.size(), kRate);
 #else
     if (!tdeckAudioEnsureReady()) return;
     tdeckAudioStartPlayback();

@@ -447,6 +447,15 @@ static bool setRowShown(SetRowId id) {
         case SET_ALERT_MUTE: case SET_ALERT_SOUND: case SET_STARTUP_SOUND: case SET_VOLUME:
             return boardAudioPresent();
         case SET_VIBRATION:   return boardHapticPresent();
+#if HAS_SYSTEM_SETTINGS
+        // The system's: set there, followed here (config.h). Updates come from
+        // its app store. The phone link has no transport on it.
+        case SET_WIFI: case SET_WIFI_NET: case SET_WIFI_IP: case SET_GPS:
+        case SET_BRIGHT: case SET_SCREEN_TO:
+        case SET_OTA_CHECK: case SET_OTA_CHANNEL: case SET_OTA_BOOT:
+        case SET_BLE: case SET_BLE_PIN: case SET_USB_COMP:
+            return false;
+#endif
         default:              return true;
     }
 }
@@ -767,7 +776,8 @@ static int setSectionHeader(int sec);
 // Puts a selection that is not a row of the open section on its first one.
 static void setNormaliseSelection() {
     if (s_cfgSelection < 0 || s_cfgSelection >= kSetRowCount || !s_setRowObj[s_cfgSelection]) {
-        s_cfgSelection = setSectionHeader(s_cfgSection) + 1;
+        // Its first row may not be shown here (setRowShown()).
+        s_cfgSelection = setStepSelection(setSectionHeader(s_cfgSection), 1);
     }
 }
 
@@ -1073,7 +1083,7 @@ static void onScannedWifiPicked(int idx) {
         return;
     }
     // A remembered network needs no password typed again.
-    for (int i = 0; i < s_cfgKnownWifiCount; i++) {
+    for (int i = 0; i < min(s_cfgKnownWifiCount, kKnownWifiMaxCount); i++) {
         if (i != 1 && !strcmp(s_cfgKnownWifi[i].ssid, e.ssid) && s_cfgKnownWifi[i].pass[0]) {
             setWifiJoin(e.ssid, s_cfgKnownWifi[i].pass);
             return;
@@ -1720,6 +1730,16 @@ static void openChatStyleMenu() {
 }
 
 // ── Export / import ──────────────────────────────────────────────────────────
+// Fields left out of an export and ignored in an import: the system's, not ours.
+#if HAS_SYSTEM_SETTINGS
+static constexpr uint32_t kSetSystemFields =
+    MC_CFG_GPS | MC_CFG_WIFI_ON | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS | MC_CFG_BRIGHTNESS
+    | MC_CFG_SCREEN_ON | MC_CFG_TZ | MC_CFG_NTP | MC_CFG_BLE | MC_CFG_BLE_PIN | MC_CFG_USB_COMP
+    | MC_CFG_VOLUME;
+#else
+static constexpr uint32_t kSetSystemFields = 0;
+#endif
+
 static constexpr size_t kSetCfgTextCap = 4096;
 
 static void *setAlloc(size_t n) {
@@ -1790,6 +1810,7 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
         s.usb_companion = mcCompanionUsbOn();
         s.has |= MC_CFG_BLE | MC_CFG_BLE_PIN | MC_CFG_USB_COMP;
     }
+    s.has &= ~kSetSystemFields;
     the_mesh.meshOpts(s.opts);
     s.opts_has = MC_OPT_MANUAL_ADD | MC_OPT_AUTOADD_TYPES | MC_OPT_OVERWRITE | MC_OPT_MAX_HOPS
                | MC_OPT_TELEM_BASE | MC_OPT_TELEM_LOC | MC_OPT_TELEM_ENV | MC_OPT_MULTI_ACKS
@@ -2177,6 +2198,7 @@ static const char *setLoadImport(const SetImportFile &file) {
             } else if (!mcCfgParse(text, n, *s_setImport)) {
                 err = TR("Not a complete Camillia for MeshCore settings file.");
             }
+            if (!err) s_setImport->has &= ~kSetSystemFields;
         }
     }
     if (text) {
@@ -2462,6 +2484,7 @@ static bool otaUiBusy() {
 }
 
 static void serviceOta(uint32_t now) {
+    if (HAS_SYSTEM_SETTINGS) return;   // the system's app store updates this app
     if (s_otaInstallPending) {
         s_otaInstallPending = false;
         otaRunInstall();
@@ -3367,6 +3390,13 @@ static void openLegendModal() {
                      "Enter  Pick / reply to the highlighted message\n"
                      "Bksp  Back"),
                   font, bodyColor);
+#if defined(DEVICE_CARDPUTER_ZERO)
+    legendAddText(TR("Outside text boxes, the number row:\n"
+                     "1 Home  2 Chat  3 Contacts\n"
+                     "4 Tools  5 Settings  0 Help\n"
+                     "Esc  Back; twice, Home; held, quit"),
+                  font, bodyColor);
+#endif
     legendAddText(TR("In Contacts"), &lv_font_montserrat_14, headColor);
     legendAddText(TR("D  Message   P  Path   R  Reset path\n"
                      "F  Favourite   L  Locate   X  Delete\n"

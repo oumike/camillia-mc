@@ -4,9 +4,11 @@
 // main_linux.cpp's czeroExit() calls this first: the UI config and whatever the
 // mesh has not yet written (contacts, message history).
 #include "config_store.h"
+#include "global/gc_chat.h"
 #include "mc/mc_mesh.h"
 
 void linuxAppFlushBeforeExit() {
     flushPersistentState();
     the_mesh.saveNow();
+    gcSaveNow();
 }

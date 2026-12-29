@@ -60,7 +60,7 @@ size_t webThemeCssVars(const WebThemeColors &c, char *out, size_t outLen) {
         snprintf(text, sizeof(text), "#%06lx", (unsigned long)to888(c.text));
         snprintf(dim,  sizeof(dim),  "#%06lx", (unsigned long)to888(c.textDim));
     }
-#define HEX(v) (unsigned long)to888(v)
+#define THEME_HEX(v) (unsigned long)to888(v)
     char buf[512];
     const int n = snprintf(buf, sizeof(buf),
         ":root{color-scheme:%s;--bg:#%06lx;--panel:#%06lx;--panel-2:#%06lx;"
@@ -68,11 +68,11 @@ size_t webThemeCssVars(const WebThemeColors &c, char *out, size_t outLen) {
         "--accent:#%06lx;--text:%s;--dim:%s;--on-accent:#%06lx;"
         "--good:#%06lx;--warn:#%06lx;--bad:#%06lx}",
         c.isLight ? "light" : "dark",
-        HEX(c.bg), HEX(c.panel), HEX(c.panelAlt), HEX(c.panelStrong),
-        HEX(c.divider), HEX(c.dividerHi), HEX(c.inputBg), HEX(c.accent),
-        text, dim, HEX(c.onAccent), HEX(readableStatus(c.good, c.bg, c.isLight)),
-        HEX(readableStatus(c.warn, c.bg, c.isLight)), HEX(readableStatus(c.bad, c.bg, c.isLight)));
-#undef HEX
+        THEME_HEX(c.bg), THEME_HEX(c.panel), THEME_HEX(c.panelAlt), THEME_HEX(c.panelStrong),
+        THEME_HEX(c.divider), THEME_HEX(c.dividerHi), THEME_HEX(c.inputBg), THEME_HEX(c.accent),
+        text, dim, THEME_HEX(c.onAccent), THEME_HEX(readableStatus(c.good, c.bg, c.isLight)),
+        THEME_HEX(readableStatus(c.warn, c.bg, c.isLight)), THEME_HEX(readableStatus(c.bad, c.bg, c.isLight)));
+#undef THEME_HEX
     if (n <= 0 || (size_t)n >= sizeof(buf) || (size_t)n >= outLen) return 0;
     memcpy(out, buf, (size_t)n + 1);
     return (size_t)n;

@@ -14,6 +14,9 @@
 #endif
 #else
 #include <helpers/radiolib/CustomSX1262Wrapper.h>
+#if CMC_SIM_RADIO
+#include "sim/sim_radio.h"   // linux/sim: a test build's radio
+#endif
 #endif
 #if defined(USE_LR2021)
 #include <helpers/radiolib/CustomLR2021Wrapper.h>

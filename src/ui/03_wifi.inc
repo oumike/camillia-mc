@@ -235,6 +235,16 @@ bool cfgSavedWifiActivate(const char *ssid) {
 
 
 static void wifiGetActiveCreds(const char **ssidOut, const char **passOut) {
+#if HAS_SYSTEM_SETTINGS
+    // The OS owns the network: whatever it is connected to is the active one,
+    // and there are no credentials of our own to hand anyone.
+    static char sysSsid[33];
+    const String cur = WiFi.SSID();
+    snprintf(sysSsid, sizeof(sysSsid), "%s", cur.length() ? cur.c_str() : "system network");
+    if (ssidOut) *ssidOut = sysSsid;
+    if (passOut) *passOut = "";
+    return;
+#endif
     const char *ssid = s_cfg.wifiSsid;
     const char *pass = s_cfg.wifiPass;
     if (s_wifiUsingKnownOverride && s_wifiSelectedSsid[0]) {
@@ -395,6 +405,11 @@ static void serviceWifiStation(uint32_t now) {
     }
     // The low-battery shed must not see the station come back up underneath it.
     if (s_powerWifiHold) return;
+#if HAS_SYSTEM_SETTINGS
+    // The OS joins its own networks: only say that we use whichever it has.
+    if (WiFi.getMode() != WIFI_STA) WiFi.mode(WIFI_STA);
+    return;
+#endif
     if (!s_cfg.wifiEnabled || !wifiHasActiveCreds()) return;
     if (s_setWifiScanning) return;
     if (WiFi.status() == WL_CONNECTED) {

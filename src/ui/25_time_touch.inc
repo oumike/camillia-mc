@@ -5,8 +5,13 @@
 // Included in order from main_lvgl.cpp as one translation unit; not built on its own.
 
 static void applyTimezoneFromConfig() {
+#if HAS_SYSTEM_SETTINGS
+    // The OS's zone (/etc/localtime), as every other app on the device shows.
+    unsetenv("TZ");
+#else
     const char *tz = (s_cfg.tzDef[0]) ? s_cfg.tzDef : "UTC0";
     setenv("TZ", tz, 1);
+#endif
     tzset();
 }
 
