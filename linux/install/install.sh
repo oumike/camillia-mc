@@ -23,8 +23,8 @@ restart_launcher() {
 
 if [[ "${1:-}" == "--remove" ]]; then
   pkill -x camillia-mc 2>/dev/null || true
-  pkill -f "$LAUNCH/bin/camillia-mc-desktop" 2>/dev/null || true
-  rm -f "$LAUNCH/bin/camillia-mc" "$LAUNCH/bin/camillia-mc-desktop" "$LAUNCH/bin/camillia-mc-launch" \
+  pkill -f "$LAUNCH/bin/camillia-mc-(desktop|gtk)" 2>/dev/null || true
+  rm -f "$LAUNCH/bin/camillia-mc" "$LAUNCH/bin/camillia-mc-desktop" "$LAUNCH/bin/camillia-mc-gtk" "$LAUNCH/bin/camillia-mc-launch" \
         "$LAUNCH/applications/camillia-mc.desktop" "$LAUNCH/share/images/camillia-mc.png"
   rm -rf /usr/share/camillia-mc
   restart_launcher
@@ -40,16 +40,17 @@ done
 if pgrep -x camillia >/dev/null || pgrep -f "$LAUNCH/bin/camillia-(desktop|gtk)" >/dev/null; then
   echo "warning: Camillia for Meshtastic is running and uses the same radio; run one at a time" >&2
 fi
-if pgrep -x camillia-mc >/dev/null || pgrep -f "$LAUNCH/bin/camillia-mc-desktop" >/dev/null; then
+if pgrep -x camillia-mc >/dev/null || pgrep -f "$LAUNCH/bin/camillia-mc-(desktop|gtk)" >/dev/null; then
   echo "note: Camillia for Meshcore is running; the update takes effect when it is next started" >&2
 fi
 
 install -d "$LAUNCH/bin" "$LAUNCH/applications" "$LAUNCH/share/images"
 # Install beside and rename over, so a running copy keeps its file.
-for bin in camillia-mc camillia-mc-desktop; do
+for bin in camillia-mc camillia-mc-gtk; do
   install -m 0755 "$HERE/$bin" "$LAUNCH/bin/.$bin.new"
   mv -f "$LAUNCH/bin/.$bin.new" "$LAUNCH/bin/$bin"
 done
+ln -sfn camillia-mc-gtk "$LAUNCH/bin/camillia-mc-desktop"
 install -m 0755 "$HERE/camillia-mc-launch" "$LAUNCH/bin/camillia-mc-launch"
 install -m 0644 "$HERE/camillia-mc.png" "$LAUNCH/share/images/camillia-mc.png"
 
@@ -72,6 +73,10 @@ if [[ -n "$RUN_AS" && "$RUN_AS" != root ]]; then
     id -nG "$RUN_AS" | tr ' ' '\n' | grep -qx "$g" || missing+=" $g"
   done
   [[ -z "$missing" ]] || echo "warning: $RUN_AS is not in:$missing (sudo usermod -aG <group> $RUN_AS)" >&2
+fi
+# The desktop app is dynamically linked; the .deb depends on these instead.
+if ldd "$LAUNCH/bin/camillia-mc-gtk" 2>/dev/null | grep -q "not found"; then
+  echo "warning: the desktop app needs GTK: sudo apt install libgtkmm-3.0-1t64" >&2
 fi
 restart_launcher
 echo "installed; start Camillia for Meshcore from the launcher (log: ~/.config/camillia-mc/app.log)"

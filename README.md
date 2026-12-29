@@ -19,6 +19,7 @@ two means reflashing.
 - Elecrow CrowPanel Advance 3.5" with the SX1262 module
 - LilyGo T-LoRa Pager (SX1262 model)
 - Nicolai Electronics Tanmatsu
+- M5Stack CardputerZero with the Cap LoRa-1262: a Linux app from its launcher and a desktop app, not a firmware image
 
 ## Using it
 

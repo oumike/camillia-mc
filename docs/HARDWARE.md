@@ -191,6 +191,24 @@ Pins: [`src/hal/hw_tanmatsu.h`](../src/hal/hw_tanmatsu.h) and
 [`src/hal/tanmatsu_lora.cpp`](../src/hal/tanmatsu_lora.cpp) (from camillia-mt);
 the MeshCore radio follows wadamesh's `variants/tanmatsu/TanmatsuLoraRadio.*`.
 
+## M5Stack CardputerZero + Cap LoRa-1262 (Linux)
+
+A Linux handheld that runs Camillia as an app; see
+[BUILD.md](BUILD.md#m5stack-cardputerzero-linux). Not yet run on the device.
+
+| Spec | CardputerZero |
+| --- | --- |
+| **Build** | `linux/build.sh`; not a PlatformIO env |
+| **Host** | Raspberry Pi CM0 (4× Cortex-A53, 512 MB), Debian 13 arm64 |
+| **LoRa radio** | SX1262 on the Cap: `/dev/spidev0.1`, DIO1 GPIO23, RST GPIO26, BUSY GPIO22 |
+| **GNSS** | The Cap's L76K on `/dev/serial0` at 115200 |
+| **Display** | ST7789 320×170, through the Linux framebuffer |
+| **Input** | TCA8418 keyboard as a Linux input device |
+| **Wi-Fi, volume, brightness, clock** | The system's; Camillia has no settings for them |
+| **Web config** | Port 18765 |
+
+Pins: [`src/hal/hw_cardputer_zero.h`](../src/hal/hw_cardputer_zero.h).
+
 ## Sources
 
 - LilyGo T-Deck — <https://wiki.lilygo.cc/products/t-deck-series/t-deck/>
@@ -206,5 +224,6 @@ the MeshCore radio follows wadamesh's `variants/tanmatsu/TanmatsuLoraRadio.*`.
   `crowpanel_35` variant.
 - T-LoRa Pager — camillia-mt's `src/hal/hw_tlora_pager.h` and wadamesh's
   `lilygo_tlora_pager` variant.
+- CardputerZero — camillia-mt's `linux/` and `src/hal/hw_cardputer_zero.h`.
 - Tanmatsu — camillia-mt's `src/hal/hw_tanmatsu.h` and `tanmatsu_*`, and
   wadamesh's `variants/tanmatsu`.

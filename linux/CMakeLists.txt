@@ -303,6 +303,54 @@ endfunction()
 add_camillia_mc(camillia-mc 0)
 add_camillia_mc(camillia-mc-desktop 1)
 
+# ── camillia-mc-gtk: Camillia as a GTK desktop app ───────────────────────────
+# The mesh and the firmware sources it runs on, without the LVGL UI and what
+# only it uses, behind a GTK window, as camillia-mt's camillia-gtk. The core
+# runs on a thread of its own (gtk/core_host.cpp); the GTK sources compile
+# apart from it, without app/shim on their include path, and share only
+# gtk/core_host.h with it. The .deb installs it as the desktop app, in place of
+# camillia-mc-desktop, which still builds.
+#
+# It links every file it is given, so a source that only the LVGL UI uses
+# belongs in APP_UI_SRC.
+set(APP_UI_SRC main_lvgl.cpp keyboard.cpp power_mgr.cpp emoji_font.cpp cjk_font.cpp)
+list(TRANSFORM APP_UI_SRC PREPEND ${FW}/)
+set(APP_CORE_SRC ${APP_FW_SRC})
+list(REMOVE_ITEM APP_CORE_SRC ${APP_UI_SRC})
+set(APP_CORE_SHIM_SRC
+  app_exit_linux.cpp arduino_app.cpp czero_process.cpp esp_linux.cpp freertos_linux.cpp
+  fs_linux.cpp http_client_linux.cpp mc_companion_linux.cpp net_linux.cpp nvs_linux.cpp
+  preferences_linux.cpp serial_tty.cpp system_linux.cpp web_server_linux.cpp)
+list(TRANSFORM APP_CORE_SHIM_SRC PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/app/)
+
+pkg_check_modules(GTKMM REQUIRED IMPORTED_TARGET gtkmm-3.0)
+add_library(camillia_mc_gtk_core OBJECT ${APP_CORE_SRC} ${APP_CORE_SHIM_SRC}
+  ${ACORE_DIR}/WString.cpp ${ACORE_DIR}/Print.cpp ${ACORE_DIR}/Stream.cpp
+  ${ACORE_DIR}/StreamString.cpp ${ACORE_DIR}/stdlib_noniso.c
+  ${tinygps_SOURCE_DIR}/src/TinyGPS++.cpp
+  ${PUBSUB_SRC}
+  ${SIM_SRC}
+  hal/linux_hal.cpp hal/linux_board.cpp gtk/core_host.cpp gtk/chat_store.cpp
+  gtk/node_store.cpp gtk/settings_store.cpp gtk/tool_store.cpp gtk/map_store.cpp
+  gtk/web_host.cpp)
+set_source_files_properties(${tinygps_SOURCE_DIR}/src/TinyGPS++.cpp
+  TARGET_DIRECTORY camillia_mc_gtk_core PROPERTIES COMPILE_DEFINITIONS ARDUINO=10819)
+# LVGL and LovyanGFX for their headers only.
+target_compile_definitions(camillia_mc_gtk_core PRIVATE DEVICE_CARDPUTER_ZERO=1
+  APP_VERSION="${APP_VERSION}" CMC_SIM_RADIO=$<BOOL:${CMC_SIM_RADIO}> LGFX_LINUX_FB=1
+  LV_CONF_INCLUDE_SIMPLE=1 UI_LVGL_POC=1)
+target_include_directories(camillia_mc_gtk_core PRIVATE ${SHIM} ${ACORE_DIR}
+  ${CMAKE_CURRENT_SOURCE_DIR} ${FW} ${FW}/hal ${tinygps_SOURCE_DIR}/src
+  ${pubsubclient_SOURCE_DIR}/src ${lovyangfx_SOURCE_DIR}/src ${lvgl_SOURCE_DIR})
+target_compile_options(camillia_mc_gtk_core PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++17> -Wno-cpp ${PRELUDE})
+target_link_libraries(camillia_mc_gtk_core PRIVATE meshcore
+  ${MBEDTLS} ${MBEDX509} ${MBEDCRYPTO} Threads::Threads m)
+
+add_executable(camillia-mc-gtk gtk/main_gtk.cpp gtk/main_window.cpp gtk/chat_view.cpp
+  gtk/node_view.cpp gtk/server_window.cpp gtk/prefs_window.cpp gtk/channel_dialog.cpp
+  gtk/tools_window.cpp gtk/map_window.cpp gtk/home_view.cpp gtk/notifier.cpp gtk/ui_util.cpp)
+target_link_libraries(camillia-mc-gtk PRIVATE camillia_mc_gtk_core PkgConfig::GTKMM)
+
 # The .deb (linux/build.sh --deb, `cpack -G DEB` in build/): what
 # install/install.sh puts on the device, under /usr/share/APPLaunch, for the
 # CardputerZero App Store (linux/packaging/app-builder.json) and the GitHub
@@ -311,7 +359,11 @@ add_camillia_mc(camillia-mc-desktop 1)
 string(REGEX REPLACE "^v" "" APP_DEB_VERSION "${APP_VERSION}")
 set(ICON share/images/camillia-mc.png)   # relative to /usr/share/APPLaunch, as the stock entries
 configure_file(install/camillia-mc.desktop ${CMAKE_CURRENT_BINARY_DIR}/camillia-mc.desktop @ONLY)
-install(TARGETS camillia-mc camillia-mc-desktop RUNTIME DESTINATION share/APPLaunch/bin)
+install(TARGETS camillia-mc camillia-mc-gtk RUNTIME DESTINATION share/APPLaunch/bin)
+# The desktop app under the LVGL window's name too, for a menu entry that runs it.
+file(CREATE_LINK camillia-mc-gtk ${CMAKE_CURRENT_BINARY_DIR}/camillia-mc-desktop.link SYMBOLIC)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/camillia-mc-desktop.link DESTINATION share/APPLaunch/bin
+  RENAME camillia-mc-desktop)
 install(PROGRAMS install/camillia-mc-launch DESTINATION share/APPLaunch/bin)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/camillia-mc.desktop DESTINATION share/APPLaunch/applications)
 install(FILES install/camillia-mc.png DESTINATION share/APPLaunch/share/images)

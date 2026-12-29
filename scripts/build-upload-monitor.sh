@@ -14,6 +14,10 @@ ENV_EXPLICIT=false
 ERASE_FIRST=false
 FULLCLEAN=false
 JUST_BUILD=false
+# The CardputerZero is a Linux app, not a PlatformIO env: linux/build.sh builds
+# it in Docker, and its .deb is installed over ssh.
+CARDPUTER_ZERO=false
+CZ_HOST="${CAMILLIA_CZ_HOST:-}"
 # The Tanmatsu (ESP32-P4) builds on pioarduino, in a PlatformIO core dir of its
 # own (docs/BUILD.md); CAMILLIA_P4_PIO_CORE_DIR overrides it, as in release.sh.
 DEFAULT_PIO_CORE_DIR="${PLATFORMIO_CORE_DIR:-$HOME/.platformio}"
@@ -102,6 +106,7 @@ show_usage() {
 	echo "  --crowpanel-35          Elecrow CrowPanel Advance 3.5\" (crowpanel-35)"
 	echo "  --pager, -P             LilyGo T-LoRa Pager (tlora-pager-tft)"
 	echo "  --tanmatsu              Nicolai Electronics Tanmatsu (tanmatsu)"
+	echo "  --cardputer-zero, -Z    M5Stack CardputerZero app (.deb, built in Docker)"
 	echo "  --env=NAME              Any environment in platformio.ini"
 	echo "                          With none, you're asked."
 	echo "Options:"
@@ -109,6 +114,8 @@ show_usage() {
 	echo "                    node identity, contacts and messages, and anything"
 	echo "                    bmorcelli's Launcher had installed. The M9 erases and"
 	echo "                    uploads in one esptool session (upload_erase)."
+	echo "  --cz-host=USER@HOST  The CardputerZero to install on over ssh"
+	echo "                    (default \$CAMILLIA_CZ_HOST)"
 	echo "  --fullclean, -F   Run PlatformIO fullclean before building"
 	echo "  --just-build, -B  Compile only - no upload, no monitor, no device needed."
 	echo "                    Builds every environment, or just the one named."
@@ -186,6 +193,31 @@ format_duration() {
 	fi
 }
 
+# Builds the CardputerZero's .deb and installs it; with --just-build, only
+# builds it.
+run_cardputer_zero() {
+	if [ "$ERASE_FIRST" = true ] || [ "$FULLCLEAN" = true ]; then
+		echo "--erase and --fullclean do not apply to --cardputer-zero."
+		exit 1
+	fi
+	if [ "$JUST_BUILD" = false ] && [ -z "$CZ_HOST" ]; then
+		echo "Name the CardputerZero with --cz-host=USER@HOST, or use --just-build."
+		exit 1
+	fi
+	if ! docker info >/dev/null 2>&1; then
+		echo "Docker is not running; linux/build.sh needs it."
+		exit 1
+	fi
+	linux/build.sh --deb
+	[ "$JUST_BUILD" = true ] && return
+	local deb remote
+	deb="$(ls -t linux/build/camillia-mc-cardputer-zero-*_arm64.deb | head -1)"
+	remote="/tmp/$(basename "$deb")"
+	echo "[CZ] Installing $(basename "$deb") on $CZ_HOST..."
+	scp "$deb" "$CZ_HOST:$remote"
+	ssh -t "$CZ_HOST" "sudo apt-get install -y --reinstall '$remote' && rm -f '$remote'"
+}
+
 for arg in "$@"; do
 	case "$arg" in
 		--tdeck|-t)             select_env_or_exit "tdeck" ;;
@@ -195,6 +227,8 @@ for arg in "$@"; do
 		--crowpanel-35)         select_env_or_exit "crowpanel-35" ;;
 		--pager|-P)             select_env_or_exit "tlora-pager-tft" ;;
 		--tanmatsu)             select_env_or_exit "tanmatsu" ;;
+		--cardputer-zero|-Z)    CARDPUTER_ZERO=true ;;
+		--cz-host=*)            CZ_HOST="${arg#--cz-host=}" ;;
 		--env=*)                select_env_or_exit "${arg#--env=}" ;;
 		--erase|-E)       ERASE_FIRST=true ;;
 		--fullclean|-F)   FULLCLEAN=true ;;
@@ -207,6 +241,11 @@ for arg in "$@"; do
 			;;
 	esac
 done
+
+if [ "$CARDPUTER_ZERO" = true ]; then
+	run_cardputer_zero
+	exit 0
+fi
 
 if [ "$ENV_NAME" = "native" ]; then
 	echo "native is the host tests: run 'pio test -e native'."

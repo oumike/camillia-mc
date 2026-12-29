@@ -210,6 +210,34 @@ There is no touch screen: the wheel and the keyboard do everything.
 - **BOOT** is the screen button: tap it to put the screen away or show the lock
   screen, and hold it to unlock.
 
+### On the CardputerZero
+
+The CardputerZero runs Camillia as an app. Install the `.deb` from the release
+with `sudo apt install ./camillia-mc-cardputer-zero-<version>_arm64.deb`, then
+start **Camillia for Meshcore** from the launcher; it uses the keyboard as the
+T-Deck does. Close other apps that use the LoRa cap first, Camillia for
+Meshtastic included.
+
+Wi-Fi, GPS, volume, brightness, the screen timeout and the clock are the
+system's: set them in the launcher's Settings app. Camillia has no rows for
+them, nor for firmware updates. The web config is on port **18765**.
+
+On the Raspberry Pi desktop, Camillia is under **Radio** in the menu once it has
+been started from the launcher. That is a desktop app of its own, on the same
+messages, contacts and settings:
+
+- **Home**, **Chats** and **Contacts** are in the header bar, or **Ctrl+1**,
+  **Ctrl+2** and **Ctrl+3**. **Ctrl+Q** quits.
+- Double-click a contact to message it, or to log in to a repeater or room
+  server, which opens in a window of its own.
+- The menu sends adverts and opens **Live**, **Signal**, **Channel Use**,
+  **Discovery**, **Node Map** and **Preferences** (**Ctrl+comma**), where the
+  channels are too.
+- New messages show as desktop notifications while the window is in the
+  background.
+
+Only one of the two runs at a time.
+
 ### Screen timeout and the lock screen
 
 After the screen timeout (**Settings → Display → Screen timeout**, default 30 s) the
