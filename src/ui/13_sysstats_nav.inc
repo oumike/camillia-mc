@@ -493,6 +493,14 @@ static void navBarSetActive(lv_obj_t *bar, int activeTarget) {
         if (tag == 0) continue;
         navBarStyleCell(child, (int)(tag - 1) == activeTarget);
     }
+    // A cell mid-flash lost its amber just now but not its dark ink, which
+    // does not read on the normal cell: light it again until the next flip.
+    if (!s_navChatLit) return;
+    for (lv_obj_t *icon : s_navChatIcons) {
+        if (!icon || !lv_obj_is_valid(icon)) continue;
+        lv_obj_t *cell = lv_obj_get_parent(icon);
+        if (cell && lv_obj_get_parent(cell) == bar) navChatApplyInk(icon, true);
+    }
 }
 
 
