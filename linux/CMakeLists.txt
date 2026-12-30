@@ -66,9 +66,10 @@ FetchContent_Declare(base64
 pio_pin("lvgl/lvgl@9.5.0")
 FetchContent_Declare(lvgl
   URL https://github.com/lvgl/lvgl/archive/refs/tags/v9.5.0.tar.gz)
-pio_pin("lovyan03/LovyanGFX@1.2.35")
+# LovyanGFX 1.2.35.
+pio_pin("lovyan03/LovyanGFX.git#1b87851ce2890ee36c97a3e79dbfb6e3a3e725df")
 FetchContent_Declare(lovyangfx
-  URL https://github.com/lovyan03/LovyanGFX/archive/refs/tags/1.2.35.tar.gz)
+  URL https://github.com/lovyan03/LovyanGFX/archive/1b87851ce2890ee36c97a3e79dbfb6e3a3e725df.tar.gz)
 # TinyGPSPlus 1.1.0 (library.json "1.1.0"; upstream has no tag for it).
 pio_pin("mikalhart/TinyGPSPlus@1.1.0")
 FetchContent_Declare(tinygps
