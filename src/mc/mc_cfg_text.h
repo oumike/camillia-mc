@@ -15,7 +15,7 @@
 #include "mc/mc_opts.h"
 #include "mc/mc_radio.h"
 
-enum McCfgField : uint32_t {
+enum McCfgField : uint64_t {
   MC_CFG_NAME = 1u << 0,
   MC_CFG_RADIO = 1u << 1,      // all five radio fields, valid together
   MC_CFG_SHARE_LOC = 1u << 2,
@@ -47,6 +47,14 @@ enum McCfgField : uint32_t {
   MC_CFG_KB_BLINK = 1u << 28,
   MC_CFG_STARTUP_SOUND = 1u << 29,
   MC_CFG_ORIENT = 1u << 30,
+  MC_CFG_WIFI_AP = 1ull << 31,       // the device hosts its own network
+  MC_CFG_WIFI_SAVED = 1ull << 32,    // the other remembered networks
+  MC_CFG_NAV_BAR = 1ull << 33,
+  MC_CFG_NAV_ALIGN = 1ull << 34,
+  MC_CFG_CHAN_PANEL = 1ull << 35,
+  MC_CFG_OTA_CHANNEL = 1ull << 36,
+  MC_CFG_OTA_BOOT = 1ull << 37,
+  MC_CFG_ALL = (1ull << 38) - 1,
 };
 
 // alert_sound values, matching config.h's MSG_ALERT_SOUND_* styles.
@@ -68,11 +76,26 @@ enum McOptField : uint32_t {
   MC_OPT_REPEAT = 1u << 11,
   MC_OPT_PATH_HASH = 1u << 12,
   MC_OPT_SCOPE = 1u << 13,
-  MC_OPT_POSITION = 1u << 14,       // manual_lat and manual_lon together
+  MC_OPT_POSITION = 1u << 14,       // manual_lat and manual_lon together; 0/0 clears it
+  MC_OPT_ALL = (1u << 15) - 1,
+};
+
+static constexpr int kMcCfgMaxChannels = 40;   // MAX_GROUP_CHANNELS
+static constexpr int kMcCfgMaxWifi = 5;        // CFG_SAVED_WIFI_MAX
+
+struct McCfgChannel {
+  char name[32];
+  uint8_t secret[32];
+  uint8_t secret_len;  // 16 or 32
+};
+
+struct McCfgWifi {
+  char ssid[64];
+  char pass[64];
 };
 
 struct McCfgSnapshot {
-  uint32_t has;   // McCfgField bits
+  uint64_t has;   // McCfgField bits
   char node_name[32];
   McRadioParams radio;
   bool share_loc;
@@ -105,8 +128,19 @@ struct McCfgSnapshot {
   uint8_t chat_style;    // config.h's CHAT_STYLE_*
   uint8_t orientation;   // config_io.h's UI_ORIENT_*
   uint8_t vibration;     // config_io.h's HAPTIC_CFG_* styles, 0=off
+  bool wifi_ap;
+  bool nav_bar;
+  uint8_t nav_align;     // config_io.h's NAV_ALIGN_*
+  bool chan_panel_locked;
+  uint8_t ota_channel;   // ota_update.h's OTA_CHANNEL_*
+  bool ota_boot_check;
+  McCfgWifi wifi_saved[kMcCfgMaxWifi];
+  int wifi_saved_count;
   McMeshOpts opts;
   uint32_t opts_has;   // McOptField bits
+  // In slot order. A file from before channels were exported has none.
+  McCfgChannel channels[kMcCfgMaxChannels];
+  int channel_count;
 };
 
 // Copies the fields src_has names from src into dst; scope_key is left for

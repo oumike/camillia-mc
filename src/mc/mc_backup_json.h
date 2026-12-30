@@ -15,14 +15,7 @@
 
 #include "mc/mc_cfg_text.h"
 
-static constexpr int kMcBackupMaxChannels = 40;   // MAX_GROUP_CHANNELS
 static constexpr int kMcBackupMaxContacts = 350;  // MAX_CONTACTS
-
-struct McBackupChannel {
-  char name[32];
-  uint8_t secret[32];
-  uint8_t secret_len;  // 16 or 32
-};
 
 struct McBackupContact {
   uint8_t pub_key[32];
@@ -34,9 +27,7 @@ struct McBackupContact {
 };
 
 struct McBackup {
-  McCfgSnapshot cfg;   // the private key, when present, is cfg.identity
-  McBackupChannel channels[kMcBackupMaxChannels];
-  int channel_count;
+  McCfgSnapshot cfg;   // with the channels; the private key, when present, is cfg.identity
   McBackupContact contacts[kMcBackupMaxContacts];
   int contact_count;
   int skipped;         // channels and contacts left out: malformed or past the caps

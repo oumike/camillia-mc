@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <unity.h>
+#include <stdio.h>
 #include <string.h>
 #include "mc/mc_cfg_text.h"
 #include "mc/mc_radio.h"
@@ -356,6 +357,108 @@ static void test_sound_roundtrip_and_bounds() {
   TEST_ASSERT_EQUAL_HEX32(0, r.has);
 }
 
+// A field with a bit but no line in the file, or a line nobody reads, fails here.
+static void test_every_field_round_trips() {
+  static McCfgSnapshot s, r;
+  static char buf[12 * 1024];
+  s = McCfgSnapshot{};
+  s.has = MC_CFG_ALL;
+  s.opts_has = MC_OPT_ALL;
+  snprintf(s.node_name, sizeof s.node_name, "Node");
+  s.radio = eu();
+  s.share_loc = s.gps_on = s.wifi_on = s.ble_on = s.usb_companion = s.alert_muted = true;
+  s.startup_sound = s.pager_1w = s.pager_high_power = s.global_on = s.kb_blink = true;
+  s.wifi_ap = s.nav_bar = s.chan_panel_locked = s.ota_boot_check = true;
+  snprintf(s.wifi_ssid, sizeof s.wifi_ssid, "home net");
+  snprintf(s.wifi_pass, sizeof s.wifi_pass, "p\"w # 1");
+  s.wifi_saved_count = 2;
+  snprintf(s.wifi_saved[0].ssid, sizeof s.wifi_saved[0].ssid, "open");
+  snprintf(s.wifi_saved[1].ssid, sizeof s.wifi_saved[1].ssid, "work: 5G");
+  snprintf(s.wifi_saved[1].pass, sizeof s.wifi_saved[1].pass, " spaced ");
+  s.brightness = 70;
+  s.screen_on_secs = 120;
+  s.ui_theme = 3;
+  s.ui_mode = s.clock_format = s.display_units = s.alert_sound = s.nav_align = s.ota_channel = 1;
+  s.volume_pct = 40;
+  s.text_size = s.chat_style = s.orientation = s.vibration = 2;
+  s.ble_pin = 123456;
+  snprintf(s.tz, sizeof s.tz, "EST5EDT");
+  snprintf(s.ntp, sizeof s.ntp, "pool.ntp.org");
+  for (int i = 0; i < 64; i++) s.identity[i] = (uint8_t)(i + 1);
+  s.identity_len = 64;
+  s.opts.manual_add = 1;
+  s.opts.autoadd_config = 0x1F;
+  s.opts.autoadd_max_hops = 3;
+  s.opts.telem_base = s.opts.telem_loc = s.opts.telem_env = 1;
+  s.opts.multi_acks = 1;
+  s.opts.airtime_factor = 2.0f;
+  s.opts.rx_delay_base = 1.5f;
+  s.opts.rx_boost = s.opts.client_repeat = true;
+  s.opts.path_hash_mode = 1;
+  snprintf(s.opts.scope_name, sizeof s.opts.scope_name, "#on");
+  s.opts.manual_lat = 43700000;
+  s.opts.manual_lon = -79400000;
+  const size_t n = mcCfgWrite(s, true, buf, sizeof buf);
+  TEST_ASSERT_GREATER_THAN(0, n);
+  TEST_ASSERT_TRUE(mcCfgParse(buf, n, r));
+  TEST_ASSERT_EQUAL_HEX64(s.has, r.has);
+  TEST_ASSERT_EQUAL_HEX32(s.opts_has, r.opts_has);
+  // Written again, the file is the same: every value came back too.
+  static char again[12 * 1024];
+  TEST_ASSERT_EQUAL(n, mcCfgWrite(r, true, again, sizeof again));
+  TEST_ASSERT_EQUAL_STRING(buf, again);
+  TEST_ASSERT_EQUAL(2, r.wifi_saved_count);
+  TEST_ASSERT_EQUAL_STRING("", r.wifi_saved[0].pass);
+  TEST_ASSERT_EQUAL_STRING(" spaced ", r.wifi_saved[1].pass);
+  TEST_ASSERT_EQUAL(1, r.nav_align);
+}
+
+static void test_channels_round_trip() {
+  static McCfgSnapshot s, r;
+  static char buf[12 * 1024];   // the device's export buffer
+  s = McCfgSnapshot{};
+  auto add = [](const char* name, uint8_t fill, uint8_t len) {
+    McCfgChannel& c = s.channels[s.channel_count++];
+    snprintf(c.name, sizeof c.name, "%s", name);
+    memset(c.secret, fill, len);
+    c.secret_len = len;
+  };
+  add("Public", 0x8b, 16);
+  add("#test", 0x12, 16);
+  add("two words \"q\" # \\ :", 0x34, 32);
+  size_t n = mcCfgWrite(s, false, buf, sizeof buf);
+  TEST_ASSERT_GREATER_THAN(0, n);
+  TEST_ASSERT_TRUE(mcCfgParse(buf, n, r));
+  TEST_ASSERT_EQUAL(3, r.channel_count);
+  for (int i = 0; i < 3; i++) {
+    TEST_ASSERT_EQUAL_STRING(s.channels[i].name, r.channels[i].name);
+    TEST_ASSERT_EQUAL(s.channels[i].secret_len, r.channels[i].secret_len);
+    TEST_ASSERT_EQUAL_MEMORY(s.channels[i].secret, r.channels[i].secret, 32);
+  }
+
+  // Every slot in use, with the longest names, all escaped, still fits.
+  s.channel_count = 0;
+  while (s.channel_count < kMcCfgMaxChannels) add("\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"", 0xfe, 32);
+  n = mcCfgWrite(s, false, buf, sizeof buf);
+  TEST_ASSERT_GREATER_THAN(0, n);
+  TEST_ASSERT_LESS_THAN(sizeof buf - 3000, n);   // the settings need under 3000
+  TEST_ASSERT_TRUE(mcCfgParse(buf, n, r));
+  TEST_ASSERT_EQUAL(kMcCfgMaxChannels, r.channel_count);
+
+  // Bad keys and missing names are left out; the rest of the file still loads.
+  const char* bad =
+      "format: \"camillia-mc 1\"\n"
+      "channel: \"zz Bad\"\n"
+      "channel: \"8b8b Short\"\n"
+      "channel: \"8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b\"\n"
+      "channel: \"8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b \"\n"
+      "channel: \"8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b Good\"\n"
+      "# end of Camillia settings\n";
+  TEST_ASSERT_TRUE(mcCfgParse(bad, strlen(bad), r));
+  TEST_ASSERT_EQUAL(1, r.channel_count);
+  TEST_ASSERT_EQUAL_STRING("Good", r.channels[0].name);
+}
+
 static void test_text_size_roundtrip_and_bounds() {
   McCfgSnapshot s;
   memset(&s, 0, sizeof s);
@@ -395,5 +498,7 @@ int main(int, char**) {
   RUN_TEST(test_opts_out_of_range_dropped);
   RUN_TEST(test_sound_roundtrip_and_bounds);
   RUN_TEST(test_text_size_roundtrip_and_bounds);
+  RUN_TEST(test_channels_round_trip);
+  RUN_TEST(test_every_field_round_trips);
   return UNITY_END();
 }

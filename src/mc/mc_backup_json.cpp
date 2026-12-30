@@ -216,7 +216,7 @@ void readIdentity(JsonObjectConst root, McCfgSnapshot& s) {
   s.has |= MC_CFG_IDENTITY;
 }
 
-bool readChannel(JsonObjectConst c, McBackupChannel& out) {
+bool readChannel(JsonObjectConst c, McCfgChannel& out) {
   memset(&out, 0, sizeof out);
   const char* name = c["name"].as<const char*>();
   if (!name || !*name || strlen(name) >= sizeof out.name) return false;
@@ -298,9 +298,9 @@ bool mcBackupJsonParse(const char* text, size_t len, McBackup& b) {
   if (root["app_settings"]["wifi"].is<JsonObjectConst>()) readWifi(root["app_settings"]["wifi"], s);
 
   for (JsonVariantConst v : root["channels"].as<JsonArrayConst>()) {
-    if (b.channel_count < kMcBackupMaxChannels && v.is<JsonObjectConst>() &&
-        readChannel(v, b.channels[b.channel_count]))
-      b.channel_count++;
+    if (s.channel_count < kMcCfgMaxChannels && v.is<JsonObjectConst>() &&
+        readChannel(v, s.channels[s.channel_count]))
+      s.channel_count++;
     else
       b.skipped++;
   }
@@ -311,5 +311,5 @@ bool mcBackupJsonParse(const char* text, size_t len, McBackup& b) {
     else
       b.skipped++;
   }
-  return s.has != 0 || s.opts_has != 0 || b.channel_count > 0 || b.contact_count > 0;
+  return s.has != 0 || s.opts_has != 0 || s.channel_count > 0 || b.contact_count > 0;
 }

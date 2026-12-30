@@ -1758,15 +1758,15 @@ static void openChatStyleMenu() {
 // ── Export / import ──────────────────────────────────────────────────────────
 // Fields left out of an export and ignored in an import: the system's, not ours.
 #if HAS_SYSTEM_SETTINGS
-static constexpr uint32_t kSetSystemFields =
+static constexpr uint64_t kSetSystemFields =
     MC_CFG_GPS | MC_CFG_WIFI_ON | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS | MC_CFG_BRIGHTNESS
     | MC_CFG_SCREEN_ON | MC_CFG_TZ | MC_CFG_NTP | MC_CFG_BLE | MC_CFG_BLE_PIN | MC_CFG_USB_COMP
-    | MC_CFG_VOLUME;
+    | MC_CFG_VOLUME | MC_CFG_WIFI_AP | MC_CFG_WIFI_SAVED | MC_CFG_OTA_CHANNEL | MC_CFG_OTA_BOOT;
 #else
-static constexpr uint32_t kSetSystemFields = 0;
+static constexpr uint64_t kSetSystemFields = 0;
 #endif
 
-static constexpr size_t kSetCfgTextCap = 4096;
+static constexpr size_t kSetCfgTextCap = 12 * 1024;   // every channel slot in use fits
 
 static void *setAlloc(size_t n) {
     void *p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -1797,7 +1797,28 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
     s.has = MC_CFG_NAME | MC_CFG_RADIO | MC_CFG_SHARE_LOC | MC_CFG_GPS | MC_CFG_WIFI_ON
           | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS | MC_CFG_BRIGHTNESS | MC_CFG_SCREEN_ON
           | MC_CFG_THEME | MC_CFG_UI_MODE | MC_CFG_CLOCK | MC_CFG_UNITS | MC_CFG_TZ | MC_CFG_NTP
-          | MC_CFG_TEXT_SIZE | MC_CFG_GLOBAL | MC_CFG_CHAT_STYLE;
+          | MC_CFG_TEXT_SIZE | MC_CFG_GLOBAL | MC_CFG_CHAT_STYLE | MC_CFG_WIFI_AP
+          | MC_CFG_WIFI_SAVED | MC_CFG_OTA_CHANNEL | MC_CFG_OTA_BOOT;
+    s.wifi_ap = wifiForceApMode();
+    static_assert(kMcCfgMaxWifi == CFG_SAVED_WIFI_MAX, "every remembered network fits");
+    for (int i = 0; i < cfgSavedWifiCount() && i < kMcCfgMaxWifi; i++) {
+        McCfgWifi &w = s.wifi_saved[s.wifi_saved_count++];
+        cfgSavedWifiAt(i, w.ssid, sizeof w.ssid, w.pass, sizeof w.pass);
+    }
+    s.ota_channel = otaCurrentChannel();
+    s.ota_boot_check = otaBootCheckEnabled();
+#if HAS_NAV_BAR_TOGGLE
+    s.nav_bar = s_cfg.navBarEnabled;
+    s.has |= MC_CFG_NAV_BAR;
+#endif
+#if HAS_NAV_ALIGN_SETTING
+    s.nav_align = cfgNavAlign(s_cfg);
+    s.has |= MC_CFG_NAV_ALIGN;
+#endif
+#if HAS_CHANNEL_PANEL_LOCK
+    s.chan_panel_locked = cfgChannelPanelLocked(s_cfg);
+    s.has |= MC_CFG_CHAN_PANEL;
+#endif
 #if HAS_KB_BLINK
     s.has |= MC_CFG_KB_BLINK;
 #endif
@@ -1841,8 +1862,15 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
     s.opts_has = MC_OPT_MANUAL_ADD | MC_OPT_AUTOADD_TYPES | MC_OPT_OVERWRITE | MC_OPT_MAX_HOPS
                | MC_OPT_TELEM_BASE | MC_OPT_TELEM_LOC | MC_OPT_TELEM_ENV | MC_OPT_MULTI_ACKS
                | MC_OPT_AIRTIME | MC_OPT_RX_DELAY | MC_OPT_RX_BOOST | MC_OPT_REPEAT
-               | MC_OPT_PATH_HASH | MC_OPT_SCOPE;
-    if (s.opts.manual_lat != 0 || s.opts.manual_lon != 0) s.opts_has |= MC_OPT_POSITION;
+               | MC_OPT_PATH_HASH | MC_OPT_SCOPE | MC_OPT_POSITION;
+    for (int slot = 0; slot < MESH_CHANNELS && s.channel_count < kMcCfgMaxChannels; slot++) {
+        ChannelDetails d;
+        if (!the_mesh.channelAt(slot, d) || !d.name[0]) continue;
+        McCfgChannel &c = s.channels[s.channel_count++];
+        utf8util::copyTruncate(c.name, sizeof c.name, d.name);
+        memcpy(c.secret, d.channel.secret, sizeof c.secret);
+        c.secret_len = (uint8_t)mcChannelKeyLen(c.secret);
+    }
     if (withKey) {
         const size_t n = the_mesh.exportIdentity(s.identity, sizeof s.identity);
         if (mcIdentityLenValid(n)) {
@@ -1935,8 +1963,7 @@ static void exportSettings() {
     pickMenuSetCheckbox(0, &s_setExportKey);
 }
 
-// The settings being imported. A JSON backup also brings channels and
-// contacts; s_setImport then points at s_setBackup->cfg.
+// The settings being imported. A JSON backup also brings contacts; s_setImport then points at s_setBackup->cfg.
 static McCfgSnapshot *s_setImport = nullptr;
 static McBackup *s_setBackup = nullptr;
 
@@ -1954,12 +1981,12 @@ static void setDropImport() {
     s_setImport = nullptr;
 }
 
-// Adds the backup's channels to free slots and its contacts to the table,
-// leaving any already here (same key) alone.
-static void applyBackupLists(const McBackup &b, int &chAdded, int &ctAdded) {
-    chAdded = ctAdded = 0;
-    for (int i = 0; i < b.channel_count; i++) {
-        const McBackupChannel &bc = b.channels[i];
+// Adds the file's channels to free slots, leaving any already here (same key)
+// alone. Returns how many were added.
+static int applyImportChannels(const McCfgSnapshot &s) {
+    int added = 0;
+    for (int i = 0; i < s.channel_count; i++) {
+        const McCfgChannel &bc = s.channels[i];
         int freeSlot = -1;
         bool known = false;
         for (int slot = 0; slot < MESH_CHANNELS && !known; slot++) {
@@ -1977,8 +2004,14 @@ static void applyBackupLists(const McBackup &b, int &chAdded, int &ctAdded) {
         if (known || freeSlot < 0) continue;
         char b64[48];
         if (mcBase64Encode(bc.secret, bc.secret_len, b64, sizeof b64) < 0) continue;
-        if (the_mesh.setChannel(freeSlot, bc.name, b64)) chAdded++;
+        if (the_mesh.setChannel(freeSlot, bc.name, b64)) added++;
     }
+    return added;
+}
+
+// The same for a backup's contacts.
+static int applyBackupContacts(const McBackup &b) {
+    int added = 0;
     const uint32_t now = the_mesh.rtcNow();
     for (int i = 0; i < b.contact_count; i++) {
         const McBackupContact &bk = b.contacts[i];
@@ -1997,8 +2030,9 @@ static void applyBackupLists(const McBackup &b, int &chAdded, int &ctAdded) {
         c.gps_lon = bk.lon;
         c.sync_since = 0;
         if (!the_mesh.addOrUpdateContact(c)) break;  // table full
-        ctAdded++;
+        added++;
     }
+    return added;
 }
 
 static void onboardingMarkDone();   // 33_onboarding.inc
@@ -2048,6 +2082,25 @@ static void applyImport() {
             persistWifiForceAp();
         }
     }
+    for (int i = 0; i < s.wifi_saved_count && (s.has & MC_CFG_WIFI_SAVED); i++) {
+        cfgSavedWifiRemember(s.wifi_saved[i].ssid, s.wifi_saved[i].pass);
+    }
+    if (s.has & MC_CFG_WIFI_AP) {
+        if (s.wifi_ap) restoreWifiForceAp();
+        else if (wifiForceApMode()) wifiClearOverride();
+        persistWifiForceAp();
+    }
+    if (s.has & MC_CFG_OTA_CHANNEL) otaSaveChannel(s.ota_channel);
+    if (s.has & MC_CFG_OTA_BOOT) otaSetBootCheckEnabled(s.ota_boot_check);
+#if HAS_NAV_BAR_TOGGLE
+    if (s.has & MC_CFG_NAV_BAR) s_cfg.navBarEnabled = s.nav_bar;
+#endif
+#if HAS_NAV_ALIGN_SETTING
+    if (s.has & MC_CFG_NAV_ALIGN) s_cfg.navAlign = navAlignCode((NavAlign)s.nav_align);
+#endif
+#if HAS_CHANNEL_PANEL_LOCK
+    if (s.has & MC_CFG_CHAN_PANEL) cfgSetChannelPanelLocked(s_cfg, s.chan_panel_locked);
+#endif
     if (s.has & MC_CFG_BRIGHTNESS) s_cfg.brightness = cfgCoerceBrightness(s.brightness);
     if (s.has & MC_CFG_SCREEN_ON) s_cfg.screenOnSecs = s.screen_on_secs;
     if (s.has & (MC_CFG_ALERT_SOUND | MC_CFG_ALERT_MUTE)) {
@@ -2081,8 +2134,9 @@ static void applyImport() {
     else if (s.has & MC_CFG_WIFI_SSID) wifiRejoin();
 
     const bool fromBackup = s_setBackup != nullptr;
-    int chAdded = 0, ctAdded = 0;
-    if (fromBackup) applyBackupLists(*s_setBackup, chAdded, ctAdded);
+    const int chAdded = applyImportChannels(s);
+    const int ctAdded = fromBackup ? applyBackupContacts(*s_setBackup) : 0;
+    const bool hadChannels = s.channel_count > 0;
 
     if (s.has & MC_CFG_IDENTITY) {
         const bool ok = the_mesh.importIdentity(s.identity, s.identity_len);
@@ -2112,6 +2166,11 @@ static void applyImport() {
         msg[used] = '\n';
         snprintf(msg + used + 1, sizeof msg - used - 1, TR("Added %d channel(s) and %d contact(s)."),
                  chAdded, ctAdded);
+    } else {
+        const size_t used = strlen(msg);
+        msg[used] = '\n';
+        if (hadChannels) snprintf(msg + used + 1, sizeof msg - used - 1, TR("Added %d channel(s)."), chAdded);
+        else             snprintf(msg + used + 1, sizeof msg - used - 1, "%s", TR("This file holds no channels."));
     }
     // Always restarts: starting up is the one path that reads every setting.
     const size_t used = strlen(msg);
@@ -2260,7 +2319,7 @@ static void importSettingsFrom(const SetImportFile &file) {
     int count = 0;
     if (s_setBackup) {
         snprintf(summary, sizeof summary, TR("Import (%d channels, %d contacts)"),
-                 s_setBackup->channel_count, s_setBackup->contact_count);
+                 s_setImport->channel_count, s_setBackup->contact_count);
         s_setImportActs[count] = kImpApplyNoKey;
         labels[count++] = summary;
         if (hasKey) {
@@ -2273,11 +2332,12 @@ static void importSettingsFrom(const SetImportFile &file) {
     }
     s_setImportActs[count] = kImpCancel;
     labels[count++] = TR("Cancel");
-    char when[32], title[160];
+    char when[32], channels[40], title[200];
     setImportDateText(file, when, sizeof when);
-    snprintf(title, sizeof title, "%s\n%s\n%s",
+    snprintf(channels, sizeof channels, TR("Channels: %d"), s_setImport->channel_count);
+    snprintf(title, sizeof title, "%s\n%s\n%s%s%s",
              HAS_SD_CARD || HAS_PAGER_SD ? TR("Replace settings from the card?") : TR("Replace settings from this file?"),
-             file.label, when);
+             file.label, when, s_setBackup ? "" : "\n", s_setBackup ? "" : channels);
     openPickMenu(title, labels, count,
                  count == 3 ? "ikc" : "ic", onImportConfirmPicked, count - 1);
 }

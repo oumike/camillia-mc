@@ -69,11 +69,11 @@ static void test_wadamesh_backup() {
   TEST_ASSERT_EQUAL_STRING("home", s.wifi_ssid);
   TEST_ASSERT_EQUAL_STRING("pw", s.wifi_pass);
 
-  TEST_ASSERT_EQUAL(2, g_b.channel_count);
-  TEST_ASSERT_EQUAL_STRING("Public", g_b.channels[0].name);
-  TEST_ASSERT_EQUAL(16, g_b.channels[0].secret_len);
-  TEST_ASSERT_EQUAL_HEX8(0x8b, g_b.channels[0].secret[0]);
-  TEST_ASSERT_EQUAL(32, g_b.channels[1].secret_len);
+  TEST_ASSERT_EQUAL(2, g_b.cfg.channel_count);
+  TEST_ASSERT_EQUAL_STRING("Public", g_b.cfg.channels[0].name);
+  TEST_ASSERT_EQUAL(16, g_b.cfg.channels[0].secret_len);
+  TEST_ASSERT_EQUAL_HEX8(0x8b, g_b.cfg.channels[0].secret[0]);
+  TEST_ASSERT_EQUAL(32, g_b.cfg.channels[1].secret_len);
   TEST_ASSERT_EQUAL(1, g_b.contact_count);
   TEST_ASSERT_EQUAL_STRING("Hill", g_b.contacts[0].name);
   TEST_ASSERT_EQUAL(2, g_b.contacts[0].type);
