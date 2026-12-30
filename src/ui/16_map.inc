@@ -1466,7 +1466,7 @@ static void openLocationMenu(int initialSel) {
 static bool handleNodeLocateKey(int k, char rawKey) {
     if (!s_nodeLocateModal) return false;
     // Nothing to interact with, so every key that could mean "done" closes it.
-    if (isModalCloseKey(k) || k == KEY_ENTER) {
+    if (isModalCloseKey(k) || k == KEY_ENTER || k == KEY_ROLLER) {
         closeNodeLocateModal();
         return true;
     }

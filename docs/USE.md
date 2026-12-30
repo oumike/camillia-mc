@@ -488,9 +488,11 @@ New nodes are added automatically when they advert, as set in
 ### Info screen
 
 The info screen shows **Type**, **Key** (the start of the public key),
-**Heard**, **Route**, **Position** and **Favourite**, with **Actions** and
-**Back** buttons. **Enter** opens the actions menu. **D**, **P** and **L** work
-here too.
+**Heard**, **Route**, **Position** and **Favourite**. **D**, **P**, **R**,
+**F**, **L**, **T**, **X** and **I** do the same here as in the list, and boards
+with a keyboard show them at the bottom of the screen. **Enter** opens the same
+actions as a menu. Boards with a touchscreen have **Actions** and **Back**
+buttons too.
 
 ### Actions menu
 
@@ -529,7 +531,7 @@ unavailable**. Map data © OpenStreetMap.
 | **H** or **C** | Recenter |
 | **Space** | Back to the starting view |
 | **G** | Location menu |
-| **Enter** or **Backspace** | Close |
+| **Enter**, **Backspace** or **Esc** | Close |
 
 ### Location menu
 
@@ -912,8 +914,13 @@ these files, and its map tiles, on its own disk, under `~/.config/camillia-mc/fs
 import it. The desktop app asks where to save or open instead.
 
 The file is plain text, one `key: value` per line. It holds the radio, node
-name, location, contacts, telemetry, companion, advanced, Wi-Fi, Global
-switch and display settings.
+name, channels, contacts, location, contact and telemetry options, companion, advanced,
+Wi-Fi with your other saved networks, Global switch, display, navigation, sound
+and firmware update settings. Contacts keep their favourite mark and telemetry
+permissions, but not the route to them, which is found again. The file does not
+hold your messages. **Channel keys and the Wi-Fi password are in it as plain text**, so
+keep it private. Files exported before v0.4.1 hold no channels or
+contacts.
 
 To include your private key (to move your identity to another device), tick
 **Export private key** (K) at the top of the same popup before choosing the name. It is off
@@ -933,16 +940,18 @@ file's date on the card; **No date** means it was saved with no clock set. Only
 the 31 newest are listed. It then asks **Replace settings from the card?**, with
 the file's name and date:
 
-- **Import (restarts)** applies the settings. For a backup this row reads
+- **Import (restarts)** applies the settings. **Channels: N, contacts: M** above
+  it is what the file holds. For a backup this row reads
   **Import (N channels, M contacts)** and leaves your private key alone.
 - **Import, with private key (restarts)** appears when the file holds a key.
   It also replaces your identity.
 
 The device always restarts after an import, so every setting takes effect.
 
-A backup adds its channels to empty slots and its contacts to your contact
-list. Channels with a key you already have, and contacts you already have, are
-skipped. You see **Added N channel(s) and M contact(s).** From a backup the
+An import adds the file's channels to empty slots, and its contacts to your
+contact list while there is room. Channels with a key you already have are skipped. Contacts you
+already have stay as they are, but get back the favourite mark and telemetry
+permissions the file has for them. You see how many were added. From a backup the
 device takes the node name, radio, position, GPS, location sharing, Wi-Fi and
 the wadamesh mesh options; the rest of wadamesh's settings have no equivalent
 here.

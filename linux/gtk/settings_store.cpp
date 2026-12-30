@@ -540,10 +540,10 @@ void sendHome() {
 // ── Export and import (src/ui/22_settings.inc) ───────────────────────────────
 
 // What is the system's is left out of a file, and ignored in one.
-constexpr uint32_t kSystemFields = MC_CFG_GPS | MC_CFG_WIFI_ON | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS |
+constexpr uint64_t kSystemFields = MC_CFG_GPS | MC_CFG_WIFI_ON | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS |
                                    MC_CFG_BRIGHTNESS | MC_CFG_SCREEN_ON | MC_CFG_TZ | MC_CFG_NTP | MC_CFG_BLE |
-                                   MC_CFG_BLE_PIN | MC_CFG_USB_COMP | MC_CFG_VOLUME;
-constexpr size_t kTextCap = 4096;
+                                   MC_CFG_BLE_PIN | MC_CFG_USB_COMP | MC_CFG_VOLUME |
+                                   MC_CFG_WIFI_AP | MC_CFG_WIFI_SAVED | MC_CFG_OTA_CHANNEL | MC_CFG_OTA_BOOT;
 constexpr size_t kJsonCap = 512 * 1024;
 
 std::string exportTo(const std::string &path, bool withKey) {
@@ -568,27 +568,47 @@ std::string exportTo(const std::string &path, bool withKey) {
     the_mesh.meshOpts(s->opts);
     s->opts_has = MC_OPT_MANUAL_ADD | MC_OPT_AUTOADD_TYPES | MC_OPT_OVERWRITE | MC_OPT_MAX_HOPS | MC_OPT_TELEM_BASE |
                   MC_OPT_TELEM_LOC | MC_OPT_TELEM_ENV | MC_OPT_MULTI_ACKS | MC_OPT_AIRTIME | MC_OPT_RX_DELAY |
-                  MC_OPT_RX_BOOST | MC_OPT_REPEAT | MC_OPT_PATH_HASH | MC_OPT_SCOPE;
-    if (s->opts.manual_lat || s->opts.manual_lon) s->opts_has |= MC_OPT_POSITION;
+                  MC_OPT_RX_BOOST | MC_OPT_REPEAT | MC_OPT_PATH_HASH | MC_OPT_SCOPE | MC_OPT_POSITION;
+    for (int slot = 0; slot < MESH_CHANNELS && s->channel_count < kMcCfgMaxChannels; slot++) {
+        ChannelDetails d;
+        if (!the_mesh.channelAt(slot, d) || !d.name[0]) continue;
+        McCfgChannel &c = s->channels[s->channel_count++];
+        snprintf(c.name, sizeof c.name, "%s", d.name);
+        memcpy(c.secret, d.channel.secret, sizeof c.secret);
+        c.secret_len = (uint8_t)mcChannelKeyLen(c.secret);
+    }
+    ContactInfo ct;
+    for (int i = 0; the_mesh.contactAt(i, ct) && s->contact_count < kMcCfgMaxContacts; i++) {
+        if (!ct.type) continue;   // a guest's login, not a contact
+        McCfgContact &c = s->contacts[s->contact_count++];
+        memcpy(c.pub_key, ct.id.pub_key, sizeof c.pub_key);
+        snprintf(c.name, sizeof c.name, "%s", ct.name);
+        c.type = ct.type;
+        c.flags = ct.flags;
+        c.lat = ct.gps_lat;
+        c.lon = ct.gps_lon;
+        c.last_advert = ct.last_advert_timestamp;
+        c.lastmod = ct.lastmod;
+    }
     if (withKey) {
         const size_t n = the_mesh.exportIdentity(s->identity, sizeof s->identity);
         if (!mcIdentityLenValid(n)) return "The private key could not be read.";
         s->identity_len = (uint8_t)n;
         s->has |= MC_CFG_IDENTITY;
     }
-    std::vector<char> text(kTextCap);
+    std::vector<char> text(kMcCfgTextCap);
     const size_t n = mcCfgWrite(*s, withKey, text.data(), text.size());
     memset(s.get(), 0, sizeof *s);
     std::string error;
     if (!n) {
         error = "The settings did not fit the file.";
     } else {
-        // The key is for this user's eyes: the file starts out theirs alone.
-        const mode_t was = umask(withKey ? 0077 : 0022);
+        // It holds channel keys, and maybe the private key: this user's alone.
+        const mode_t was = umask(0077);
         FILE *f = fopen(path.c_str(), "wb");
         umask(was);
         // One already there keeps its mode, so it is set too.
-        const bool priv = !withKey || (f && fchmod(fileno(f), 0600) == 0);
+        const bool priv = f && fchmod(fileno(f), 0600) == 0;
         const bool wrote = f && priv && fwrite(text.data(), 1, n, f) == n;
         const bool closed = f && fclose(f) == 0;
         if (!wrote || !closed) error = "The file could not be written.";
@@ -600,11 +620,11 @@ std::string exportTo(const std::string &path, bool withKey) {
     return error;
 }
 
-// applyBackupLists(): the backup's channels into free slots and its contacts,
-// leaving any already here alone.
-void applyLists(const McBackup &b) {
-    for (int i = 0; i < b.channel_count; i++) {
-        const McBackupChannel &bc = b.channels[i];
+// applyImportChannels() and applyImportContacts(): the file's channels into free
+// slots and its contacts, adding only the ones not already here.
+void applyLists(const McCfgSnapshot &s) {
+    for (int i = 0; i < s.channel_count; i++) {
+        const McCfgChannel &bc = s.channels[i];
         int freeSlot = -1;
         bool known = false;
         for (int slot = 0; slot < MESH_CHANNELS && !known; slot++) {
@@ -622,10 +642,14 @@ void applyLists(const McBackup &b) {
         the_mesh.setChannel(freeSlot, bc.name, b64);
     }
     const uint32_t now = the_mesh.rtcNow();
-    for (int i = 0; i < b.contact_count; i++) {
-        const McBackupContact &bk = b.contacts[i];
+    for (int i = 0; i < s.contact_count; i++) {
+        const McCfgContact &bk = s.contacts[i];
         ContactInfo c{};
-        if (the_mesh.contactByKey(bk.pub_key, c)) continue;
+        if (the_mesh.contactByKey(bk.pub_key, c)) {
+            // One heard again since keeps what it has, and gets back its star and permissions.
+            the_mesh.setContactFlags(bk.pub_key, c.flags | bk.flags);
+            continue;
+        }
         c = ContactInfo{};
         c.id = mesh::Identity(bk.pub_key);
         memcpy(c.name, bk.name, sizeof c.name);
@@ -636,7 +660,7 @@ void applyLists(const McBackup &b) {
         c.lastmod = bk.lastmod ? bk.lastmod : now;
         c.gps_lat = bk.lat;
         c.gps_lon = bk.lon;
-        if (!the_mesh.addOrUpdateContact(c)) break;   // the table is full
+        the_mesh.addOrUpdateContact(c);   // refused when the table is full
     }
 }
 
@@ -683,7 +707,7 @@ std::string importFrom(const std::string &path) {
     if (s.has & MC_CFG_UNITS) s_cfg.displayUnits = s.display_units ? 1 : 0;
     if ((s.has & MC_CFG_TEXT_SIZE) && s.text_size <= FONT_SIZE_MAX) s_cfg.fontSize = s.text_size;
     if (s.has & MC_CFG_CHAT_STYLE) s_cfg.chatStyle = cfgCoerceChatStyle(s.chat_style);
-    if (json) applyLists(*backup);
+    applyLists(s);
     const bool badKey = (s.has & MC_CFG_IDENTITY) && !the_mesh.importIdentity(s.identity, s.identity_len);
     memset(static_cast<void *>(backup.get()), 0, sizeof *backup);
     if (badKey) {

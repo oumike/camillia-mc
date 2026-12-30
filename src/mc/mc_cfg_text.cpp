@@ -39,6 +39,9 @@ void putStr(Out& o, const char* key, const char* val) {
   put(o, "\"\n");
 }
 
+const char* const kNavAlignNames[] = {"left", "center", "right"};
+const char* const kOtaChannelNames[] = {"auto", "stable", "alpha"};
+
 const char* boolStr(bool b) { return b ? "true" : "false"; }
 
 bool parseBool(const char* v, bool& out) {
@@ -59,6 +62,16 @@ bool parseLong(const char* v, long lo, long hi, long& out) {
   long n = strtol(v, &end, 10);
   if (!end || *end || n < lo || n > hi) return false;
   out = n;
+  return true;
+}
+
+// strtoull, as a long is 32 bits on the devices.
+bool parseU32(const char* v, uint32_t& out) {
+  if (*v < '0' || *v > '9') return false;
+  char* end = nullptr;
+  unsigned long long n = strtoull(v, &end, 10);
+  if (*end || n > UINT32_MAX) return false;
+  out = (uint32_t)n;
   return true;
 }
 
@@ -195,6 +208,29 @@ bool parseDeg(const char* v, double lim, int32_t& out) {
   return true;
 }
 
+// "<key in hex> <type> <flags> <lat> <lon> <last advert> <last change> <name>".
+// Splits v in place. The name is the rest of the line, spaces included.
+bool parseContact(char* v, McCfgContact& c) {
+  char* f[7];
+  for (char*& field : f) {
+    field = v;
+    v = strchr(v, ' ');
+    if (!v) return false;
+    *v++ = '\0';
+  }
+  memset(&c, 0, sizeof c);
+  long type, flags;
+  if (mcHexDecode(f[0], c.pub_key, sizeof c.pub_key) != (int)sizeof c.pub_key) return false;
+  bool any = false;
+  for (uint8_t b : c.pub_key) any = any || b;
+  if (!any || !parseLong(f[1], 1, 15, type) || !parseLong(f[2], 0, 255, flags)) return false;
+  if (!parseDeg(f[3], 90.0, c.lat) || !parseDeg(f[4], 180.0, c.lon)) return false;
+  if (!parseU32(f[5], c.last_advert) || !parseU32(f[6], c.lastmod)) return false;
+  c.type = (uint8_t)type;
+  c.flags = (uint8_t)flags;
+  return copyStr(c.name, sizeof c.name, v);
+}
+
 int hexVal(char c) {
   if (c >= '0' && c <= '9') return c - '0';
   if (c >= 'a' && c <= 'f') return c - 'a' + 10;
@@ -247,6 +283,19 @@ size_t mcCfgWrite(const McCfgSnapshot& s, bool withIdentity, char* out, size_t c
   if (s.has & MC_CFG_WIFI_ON) put(o, "wifi_enabled: %s\n", boolStr(s.wifi_on));
   if (s.has & MC_CFG_WIFI_SSID) putStr(o, "wifi_ssid", s.wifi_ssid);
   if (s.has & MC_CFG_WIFI_PASS) putStr(o, "wifi_pass", s.wifi_pass);
+  if (s.has & MC_CFG_WIFI_AP) put(o, "wifi_ap_mode: %s\n", boolStr(s.wifi_ap));
+  if (s.has & MC_CFG_WIFI_SAVED) {
+    for (int i = 0; i < s.wifi_saved_count && i < kMcCfgMaxWifi; i++) {
+      putStr(o, "saved_wifi_ssid", s.wifi_saved[i].ssid);
+      putStr(o, "saved_wifi_pass", s.wifi_saved[i].pass);   // of the name above it
+    }
+  }
+  if (s.has & MC_CFG_NAV_BAR) put(o, "nav_bar: %s\n", boolStr(s.nav_bar));
+  if ((s.has & MC_CFG_NAV_ALIGN) && s.nav_align < 3) put(o, "nav_align: %s\n", kNavAlignNames[s.nav_align]);
+  if (s.has & MC_CFG_CHAN_PANEL) put(o, "channel_panel_locked: %s\n", boolStr(s.chan_panel_locked));
+  if ((s.has & MC_CFG_OTA_CHANNEL) && s.ota_channel < 3)
+    put(o, "update_channel: %s\n", kOtaChannelNames[s.ota_channel]);
+  if (s.has & MC_CFG_OTA_BOOT) put(o, "update_check_on_boot: %s\n", boolStr(s.ota_boot_check));
   if (s.has & MC_CFG_GLOBAL) put(o, "global_enabled: %s\n", boolStr(s.global_on));
   if (s.has & MC_CFG_BRIGHTNESS) put(o, "brightness: %u\n", (unsigned)s.brightness);
   if (s.has & MC_CFG_SCREEN_ON) put(o, "screen_on_secs: %lu\n", (unsigned long)s.screen_on_secs);
@@ -305,6 +354,25 @@ size_t mcCfgWrite(const McCfgSnapshot& s, bool withIdentity, char* out, size_t c
     put(o, "manual_lat: %.6f\n", m.manual_lat / 1e6);
     put(o, "manual_lon: %.6f\n", m.manual_lon / 1e6);
   }
+  // One line each: "channel: "<key in hex> <name>"".
+  for (int i = 0; i < s.channel_count && i < kMcCfgMaxChannels; i++) {
+    const McCfgChannel& c = s.channels[i];
+    char val[2 * sizeof(c.secret) + 1 + sizeof(c.name)];
+    if (!c.name[0] || (c.secret_len != 16 && c.secret_len != 32)) continue;
+    if (!mcHexEncode(c.secret, c.secret_len, val, sizeof val)) continue;
+    const size_t used = strlen(val);
+    snprintf(val + used, sizeof val - used, " %s", c.name);
+    putStr(o, "channel", val);
+  }
+  for (int i = 0; i < s.contact_count && i < kMcCfgMaxContacts; i++) {
+    const McCfgContact& c = s.contacts[i];
+    char key[2 * sizeof(c.pub_key) + 1];
+    char val[192];
+    mcHexEncode(c.pub_key, sizeof c.pub_key, key, sizeof key);
+    snprintf(val, sizeof val, "%s %u %u %.6f %.6f %lu %lu %s", key, (unsigned)c.type, (unsigned)c.flags,
+             c.lat / 1e6, c.lon / 1e6, (unsigned long)c.last_advert, (unsigned long)c.lastmod, c.name);
+    putStr(o, "contact", val);
+  }
   if (withIdentity && (s.has & MC_CFG_IDENTITY) && mcIdentityLenValid(s.identity_len)) {
     char hex[2 * sizeof(s.identity) + 1];
     if (mcHexEncode(s.identity, s.identity_len, hex, sizeof hex)) {
@@ -324,6 +392,7 @@ bool mcCfgParse(const char* text, size_t len, McCfgSnapshot& s) {
   uint8_t radio_seen = 0;   // one bit per radio field
   McRadioParams radio{};
   uint8_t pos_seen = 0;
+  bool wifi_open = false;   // a saved network waiting for its password
   McMeshOpts& m = s.opts;
 
   const char* p = text;
@@ -440,6 +509,53 @@ bool mcCfgParse(const char* text, size_t len, McCfgSnapshot& s) {
       if (copyStr(s.wifi_ssid, sizeof s.wifi_ssid, val)) s.has |= MC_CFG_WIFI_SSID;
     } else if (!strcmp(key, "wifi_pass")) {
       if (copyStr(s.wifi_pass, sizeof s.wifi_pass, val)) s.has |= MC_CFG_WIFI_PASS;
+    } else if (!strcmp(key, "wifi_ap_mode")) {
+      if (parseBool(val, b)) {
+        s.wifi_ap = b;
+        s.has |= MC_CFG_WIFI_AP;
+      }
+    } else if (!strcmp(key, "saved_wifi_ssid")) {
+      wifi_open = val[0] && s.wifi_saved_count < kMcCfgMaxWifi &&
+                  copyStr(s.wifi_saved[s.wifi_saved_count].ssid, sizeof s.wifi_saved[0].ssid, val);
+      if (wifi_open) {
+        s.wifi_saved_count++;
+        s.has |= MC_CFG_WIFI_SAVED;
+      }
+    } else if (!strcmp(key, "saved_wifi_pass")) {
+      if (wifi_open) {
+        McCfgWifi& w = s.wifi_saved[s.wifi_saved_count - 1];
+        copyStr(w.pass, sizeof w.pass, val);
+      }
+      wifi_open = false;
+    } else if (!strcmp(key, "nav_bar")) {
+      if (parseBool(val, b)) {
+        s.nav_bar = b;
+        s.has |= MC_CFG_NAV_BAR;
+      }
+    } else if (!strcmp(key, "nav_align")) {
+      for (uint8_t i = 0; i < 3; i++) {
+        if (!strcmp(val, kNavAlignNames[i])) {
+          s.nav_align = i;
+          s.has |= MC_CFG_NAV_ALIGN;
+        }
+      }
+    } else if (!strcmp(key, "channel_panel_locked")) {
+      if (parseBool(val, b)) {
+        s.chan_panel_locked = b;
+        s.has |= MC_CFG_CHAN_PANEL;
+      }
+    } else if (!strcmp(key, "update_channel")) {
+      for (uint8_t i = 0; i < 3; i++) {
+        if (!strcmp(val, kOtaChannelNames[i])) {
+          s.ota_channel = i;
+          s.has |= MC_CFG_OTA_CHANNEL;
+        }
+      }
+    } else if (!strcmp(key, "update_check_on_boot")) {
+      if (parseBool(val, b)) {
+        s.ota_boot_check = b;
+        s.has |= MC_CFG_OTA_BOOT;
+      }
     } else if (!strcmp(key, "brightness")) {
       if (parseLong(val, 10, 100, n)) {
         s.brightness = (uint8_t)n;
@@ -579,6 +695,19 @@ bool mcCfgParse(const char* text, size_t len, McCfgSnapshot& s) {
       if (parseDeg(val, 90.0, m.manual_lat)) pos_seen |= 1;
     } else if (!strcmp(key, "manual_lon")) {
       if (parseDeg(val, 180.0, m.manual_lon)) pos_seen |= 2;
+    } else if (!strcmp(key, "channel")) {
+      char* name = strchr(val, ' ');
+      if (name && s.channel_count < kMcCfgMaxChannels) {
+        *name++ = '\0';
+        McCfgChannel c{};
+        const int got = mcHexDecode(val, c.secret, sizeof c.secret);
+        if ((got == 16 || got == 32) && name[0] && copyStr(c.name, sizeof c.name, name)) {
+          c.secret_len = (uint8_t)got;
+          s.channels[s.channel_count++] = c;
+        }
+      }
+    } else if (!strcmp(key, "contact")) {
+      if (s.contact_count < kMcCfgMaxContacts && parseContact(val, s.contacts[s.contact_count])) s.contact_count++;
     } else if (!strcmp(key, "private_key")) {
       uint8_t buf[sizeof s.identity];
       int got = mcHexDecode(val, buf, sizeof buf);

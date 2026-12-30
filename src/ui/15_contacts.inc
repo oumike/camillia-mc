@@ -42,6 +42,7 @@ static lv_obj_t *s_contactsRows[kContactsWindow] = {};
 static constexpr int kContactsWideMin = 480;
 static bool s_contactsWide = false;
 static lv_obj_t *s_contactInfoBody = nullptr;
+static lv_obj_t *s_contactKeys = nullptr;       // the shortcuts for the contact shown
 static uint8_t s_contactInfoPrefix[6] = {0};
 // The contact an action menu or confirm is about.
 static uint8_t s_contactActionPrefix[6] = {0};
@@ -126,6 +127,38 @@ static void paintContactRow(lv_obj_t *row, bool sel) {
     lv_obj_set_style_bg_opa(row, sel ? LV_OPA_70 : LV_OPA_40, 0);
 }
 
+// Every key that does something to this contact, as handleNodesKey() takes them.
+// Enter opens the same actions as a menu.
+static void refreshContactKeys(const ContactRow *r) {
+    if (!lvObjValid(s_contactKeys)) return;
+    if (!r) {
+        lv_label_set_text(s_contactKeys, "");
+        return;
+    }
+    const bool server = r->type == MC_TYPE_REPEATER || r->type == MC_TYPE_ROOM;
+    char back[24];
+    snprintf(back, sizeof(back), TR("%s=Back"), modalCloseKeyLabel());
+    char text[256];
+    snprintf(text, sizeof(text), "%s%s%s  %s  %s  %s  %s  %s  %s  %s",
+             server ? TR("I=Log in") : "", server ? "  " : "",
+             r->type == MC_TYPE_REPEATER ? TR("D=Commands")
+             : r->type == MC_TYPE_ROOM   ? TR("D=Posts")
+                                         : TR("D=Message"),
+             TR("P=Path"), TR("R=Reset path"),
+             TR("F=Fav"),
+             TR("L=Locate"), TR("T=Telemetry"), TR("X=Delete"), back);
+    lv_label_set_text(s_contactKeys, text);
+}
+
+static lv_obj_t *buildContactKeys(lv_obj_t *parent) {
+    s_contactKeys = lv_label_create(parent);
+    lv_obj_set_width(s_contactKeys, lv_pct(100));
+    lv_obj_set_style_text_font(s_contactKeys, HAS_TOUCH ? &lv_font_montserrat_10 : &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(s_contactKeys, lv_color_hex(0xA7C7FF), 0);
+    lv_label_set_long_mode(s_contactKeys, LV_LABEL_LONG_WRAP);
+    return s_contactKeys;
+}
+
 static void refreshContactsDetail() {
     if (!lvObjValid(s_contactsDetail)) return;
     const ContactRow *r = selectedContactRow();
@@ -135,6 +168,7 @@ static void refreshContactsDetail() {
         closeContactInfo();
         return;
     }
+    refreshContactKeys(r);
     if (!r) {
         lv_label_set_text(s_contactsDetail,
                           TR("No contacts yet.\n\nNodes appear here when they advert. "
@@ -448,11 +482,14 @@ static void closeContactInfo() {
     lvObjDeleteSafe(s_contactInfoModal);
     s_contactInfoModal = nullptr;
     s_contactInfoBody = nullptr;
+    s_contactKeys = nullptr;
     s_contactsDetail = nullptr;
 }
 
+#if HAS_TOUCH
 static void onContactInfoActionsPressed(lv_event_t *) { openContactActions(); }
 static void onContactInfoBackPressed(lv_event_t *) { closeContactInfo(); }
+#endif
 
 static lv_obj_t *contactsButton(lv_obj_t *parent, const char *text, lv_event_cb_t cb) {
     lv_obj_t *b = lv_btn_create(parent);
@@ -509,6 +546,7 @@ static void openContactInfo() {
     lv_obj_set_style_text_color(s_contactsDetail, lv_color_hex(0xD9E8FF), 0);
     lv_label_set_long_mode(s_contactsDetail, LV_LABEL_LONG_WRAP);
 
+#if HAS_TOUCH
     lv_obj_t *btns = lv_obj_create(m);
     lv_obj_remove_style_all(btns);
     lv_obj_set_size(btns, lv_pct(100), LV_SIZE_CONTENT);
@@ -518,15 +556,10 @@ static void openContactInfo() {
     lv_obj_t *act = contactsButton(btns, TR("Actions"), onContactInfoActionsPressed);
     lv_obj_set_flex_grow(act, 1);
     contactsButton(btns, TR("Back"), onContactInfoBackPressed);
+#endif
 
 #if !UI_TOUCH_ONLY_PROFILE
-    lv_obj_t *hint = lv_label_create(m);
-    lv_obj_set_width(hint, lv_pct(100));
-    lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
-    lv_obj_set_style_text_color(hint, lv_color_hex(0xA7C7FF), 0);
-    lv_label_set_long_mode(hint, LV_LABEL_LONG_DOT);
-    lv_label_set_text_fmt(hint, TR("Enter=Actions  D=DM  P=Path  L=Locate  %s=Back"),
-                          modalCloseKeyLabel());
+    buildContactKeys(m);
 #endif
 #if UI_TOUCH_NAV_BAR
     appendHeltecBottomNav(m, HELTEC_NAV_NODES);
@@ -547,7 +580,9 @@ static void onContactRowPressed(lv_event_t *e) {
 }
 
 static void onContactsServersPressed(lv_event_t *) { openServersModal(); }
+#if HAS_TOUCH
 static void onContactsActionsPressed(lv_event_t *) { openContactActions(); }
+#endif
 
 // ── Screen ───────────────────────────────────────────────────────────────────
 static void closeNodesModal() {
@@ -564,6 +599,7 @@ static void closeNodesModal() {
     s_nodesModal = nullptr;
     s_contactsTitle = nullptr;
     s_contactsList = nullptr;
+    s_contactKeys = nullptr;
     s_contactsDetail = nullptr;
     memset(s_contactsRows, 0, sizeof(s_contactsRows));
     if (s_contacts) {
@@ -683,7 +719,12 @@ static void openNodesModal() {
     lv_obj_set_style_text_font(s_contactsDetail, emojiFont(&lv_font_montserrat_12), 0);
     lv_obj_set_style_text_color(s_contactsDetail, lv_color_hex(0xD9E8FF), 0);
     lv_label_set_long_mode(s_contactsDetail, LV_LABEL_LONG_WRAP);
+#if HAS_TOUCH
     contactsButton(right, TR("Actions"), onContactsActionsPressed);
+#endif
+#if !UI_TOUCH_ONLY_PROFILE
+    buildContactKeys(right);
+#endif
     }
 
 #if !UI_TOUCH_ONLY_PROFILE

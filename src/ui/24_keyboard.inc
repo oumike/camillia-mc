@@ -732,6 +732,8 @@ static void pumpKeyboardInput() {
 
         // The pick menu sits over whichever screen raised it.
         if (handlePickMenuKey(k)) continue;
+        // The map sits over Contacts, and its Location menu over the map.
+        if (handleNodeLocateKey(k, rawKey)) continue;
         if (handleChannelActionsKey(k)) continue;
         // The repeater screen can sit over Contacts, so it goes first.
         // Contacts opened from Discovery sits over Tools.
