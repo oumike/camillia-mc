@@ -93,6 +93,20 @@ pair). It stores it on its own flash file system, with a second copy kept in
 case the first is lost. Flashing a new version keeps it; only an erase flash or
 a [factory reset](#factory-reset) replaces it.
 
+The first start after an erase or a factory reset walks you through setup:
+
+1. **Restore your latest backup?** appears when a settings file is found, with
+   its name and date. You can also choose another file. A restore restarts the
+   device and ends the setup.
+2. **Name this device.** Leave it empty to keep the default name.
+3. **Radio settings.** Pick your region's preset, or **Other** to set them by
+   hand in Settings later. They must match your mesh.
+4. On a Mesh Deck with a LoRa Pager, which one it is.
+5. A summary, where you can change the name or the radio settings.
+
+**Skip setup** is in every step's menu and keeps what is set so far. Going back
+returns to the step before. If the power goes before the end, it asks again.
+
 - **Node name:** defaults to the first four bytes of your public key as eight
   hex characters, for example `3FA8C210`. Change it in **Settings → Radio & Identity → Node name**.
 - **Channels:** you start with one channel, **Public**, the standard MeshCore
@@ -803,7 +817,7 @@ See [Exporting and importing settings](#exporting-and-importing-settings) and
 
 ### About
 
-**Settings → Help → About** shows the firmware version, who made it, and two QR
+**Settings → Help → About** shows the firmware version, the device it runs on, who made it, and two QR
 codes with their addresses printed under them: the Camillia for MeshCore page on
 the website and the author's GitHub. Scan one with a phone to open it.
 
@@ -852,7 +866,7 @@ the battery level and the GPS state.
 | **Chat** | Pick a channel or conversation, read it and send messages. Your messages show the same delivery marks and **↻N** repeats. |
 | **Nodes** | Your contacts and heard nodes on a map and in a list, with search and filters (Chat, Repeater, Room, Sensor, Other, Favourites, With location, Heard, not added). The map needs internet access in the browser. |
 | **Utilities** | **Zero-hop advert** and **Flood advert**; **Discover** (listens for 12 seconds); **Take screenshot** (saves the device screen as a PNG); **Restart** (saves settings first). |
-| **About** | The firmware version, who made it, links to the website and GitHub, and a thank you to [wadamesh](https://github.com/ALLFATHER-BV/wadamesh), with the same QR codes as the device. They work offline, on the device's hotspot. |
+| **About** | The firmware version, the device it runs on, who made it, links to the website and GitHub, and a thank you to [wadamesh](https://github.com/ALLFATHER-BV/wadamesh), with the same QR codes as the device. They work offline, on the device's hotspot. |
 
 In **Config → Channels** you can add, edit and delete channels, as in the
 [channel editor](#adding-and-editing-channels) on the device. Each channel has
@@ -892,6 +906,11 @@ card:
   older backups are kept. Without a set clock it is **mc-config-N.yaml**, the
   first unused number.
 
+On the CardputerZero there is no separate SD card: the launcher app keeps
+these files, and its map tiles, on its own disk, under `~/.config/camillia-mc/fs/`
+(`/camillia/` here is `~/.config/camillia-mc/fs/camillia/`). Copy a file there to
+import it. The desktop app asks where to save or open instead.
+
 The file is plain text, one `key: value` per line. It holds the radio, node
 name, location, contacts, telemetry, companion, advanced, Wi-Fi, Global
 switch and display settings.
@@ -908,8 +927,11 @@ private key: keep the card safe.** Without it, the file holds no key.
   `meshcore-backup-YYYYMMDD-HHMMSS.json`) at the top of the card, in
   `/camillia/` or in `/SETTINGS/`.
 
-With more than one file it asks **Import which file?**, Camillia files first,
-newest first. It then asks **Replace settings from the card?**:
+With more than one file it asks **Import which file?**, newest first, with the
+date and time each was made. That is the stamp in the file's name, or else the
+file's date on the card; **No date** means it was saved with no clock set. Only
+the 31 newest are listed. It then asks **Replace settings from the card?**, with
+the file's name and date:
 
 - **Import (restarts)** applies the settings. For a backup this row reads
   **Import (N channels, M contacts)** and leaves your private key alone.

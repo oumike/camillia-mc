@@ -438,6 +438,7 @@ void build() {
     }
     t.group = "About";
     t.info(kAboutName, APP_VERSION);
+    t.info("Hardware", mcBoardName());
     t.info("Website", kAboutUrlSite);
     t.info(kAboutThanksTitle, kAboutUrlWadamesh, kAboutThanks);
 }

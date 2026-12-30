@@ -723,6 +723,11 @@ static bool sdBeginProbe() {
     || HAS_PAGER_SD
     sdReady = storageBegin();
     return sdReady;
+#elif (SD_CS < 0) && defined(HAS_INTERNAL_FS)
+    // No card slot: the files live in internal storage, on the CardputerZero a
+    // directory on its own disk (linux/app/fs_linux.cpp), as in camillia-mt.
+    sdReady = storageBegin();
+    return sdReady;
 #elif (SD_CS < 0)
     sdReady = false;
     Serial.println("[sd] disabled");

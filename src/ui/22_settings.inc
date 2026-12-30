@@ -2001,6 +2001,8 @@ static void applyBackupLists(const McBackup &b, int &chAdded, int &ctAdded) {
     }
 }
 
+static void onboardingMarkDone();   // 33_onboarding.inc
+
 static void applyImport() {
     McCfgSnapshot &s = *s_setImport;
     int failed = 0;
@@ -2087,6 +2089,7 @@ static void applyImport() {
         setDropImport();
         if (ok) {
             // The mesh holds the key it booted with; the new one needs a fresh start.
+            onboardingMarkDone();
             flushPersistentState();
             the_mesh.saveNow();
             gcSaveNow();
@@ -2115,6 +2118,7 @@ static void applyImport() {
     snprintf(msg + used, sizeof msg - used, "\n%s", TR("Rebooting..."));
     openCfgActionMessageModal(msg, TR("Import settings"));
     lv_refr_now(NULL);
+    onboardingMarkDone();
     persistConfigToPrefs();
     flushPersistentState();
     the_mesh.saveNow();
@@ -2148,6 +2152,7 @@ static constexpr size_t kSetJsonCap = 512 * 1024;
 struct SetImportFile {
     char path[64];
     char label[48];
+    time_t when;   // 0: not known
     bool json;
 };
 static SetImportFile *s_setImportFiles = nullptr;
@@ -2162,20 +2167,23 @@ static void setScanImportDir(fs::FS &fs, const char *dirPath, bool camillia) {
     File dir = fs.open(dirPath);
     if (!dir) return;
     if (!dir.isDirectory()) { dir.close(); return; }
-    for (File f = dir.openNextFile(); f && s_setImportFileCount < kSetImportMaxFiles; f = dir.openNextFile()) {
+    for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
         const char *nm = f.name();
         char base[48];
         const char *slash = nm ? strrchr(nm, '/') : nullptr;
         snprintf(base, sizeof base, "%s", slash ? slash + 1 : (nm ? nm : ""));
         const bool isDir = f.isDirectory();
+        const time_t modified = f.getLastWrite();
         f.close();
         if (isDir || !base[0] || base[0] == '.') continue;
         const bool json = setNameEndsWith(base, ".json");
         if (!json && !(camillia && (setNameEndsWith(base, ".yaml") || setNameEndsWith(base, ".yml")))) continue;
-        SetImportFile &e = s_setImportFiles[s_setImportFileCount++];
+        SetImportFile e;
         snprintf(e.path, sizeof e.path, "%s/%s", dirPath[1] ? dirPath : "", base);
         snprintf(e.label, sizeof e.label, "%s", base);
+        e.when = settingsFileTime(base, modified);
         e.json = json;
+        s_setImportFileCount = settingsFileInsert(s_setImportFiles, s_setImportFileCount, kSetImportMaxFiles, e);
     }
     dir.close();
 }
@@ -2184,6 +2192,11 @@ static void setFreeImportFiles() {
     if (s_setImportFiles) heap_caps_free(s_setImportFiles);
     s_setImportFiles = nullptr;
     s_setImportFileCount = 0;
+}
+
+static void setImportDateText(const SetImportFile &file, char *out, size_t cap) {
+    if (file.when) settingsFileDateText(out, cap, file.when, s_cfg.clockFormat == CLOCK_FORMAT_12H);
+    else           snprintf(out, cap, "%s", TR("No date"));
 }
 
 // Reads one settings file into s_setImport (and s_setBackup for JSON).
@@ -2260,7 +2273,12 @@ static void importSettingsFrom(const SetImportFile &file) {
     }
     s_setImportActs[count] = kImpCancel;
     labels[count++] = TR("Cancel");
-    openPickMenu(TR("Replace settings from the card?"), labels, count,
+    char when[32], title[160];
+    setImportDateText(file, when, sizeof when);
+    snprintf(title, sizeof title, "%s\n%s\n%s",
+             HAS_SD_CARD || HAS_PAGER_SD ? TR("Replace settings from the card?") : TR("Replace settings from this file?"),
+             file.label, when);
+    openPickMenu(title, labels, count,
                  count == 3 ? "ikc" : "ic", onImportConfirmPicked, count - 1);
 }
 
@@ -2274,36 +2292,34 @@ static void onImportFilePicked(int idx) {
     setFreeImportFiles();
 }
 
-static void importSettings() {
-    setDropImport();
+// Lists the settings files in s_setImportFiles, newest first. Returns an error
+// message, or nullptr; the caller frees the list.
+static const char *setCollectImportFiles() {
     setFreeImportFiles();
     s_setImportFiles = (SetImportFile *)setAlloc(sizeof(SetImportFile) * kSetImportMaxFiles);
-    if (!s_setImportFiles) {
-        openCfgActionMessageModal(TR("Out of memory."), TR("Import settings"));
-        return;
-    }
+    if (!s_setImportFiles) return TR("Out of memory.");
     {
         NodesMapFsGuard fsGuard;
         if (!fsGuard.locked() || !sdBegin(/*force=*/true)) {
             setFreeImportFiles();
-            openCfgActionMessageModal(TR("No SD card."), TR("Import settings"));
-            return;
+            return TR("No SD card.");
         }
         fs::FS &fs = storageFs();
         setScanImportDir(fs, kSetExportDir, true);
-        const int ours = s_setImportFileCount;
         setScanImportDir(fs, "/", false);
         setScanImportDir(fs, "/SETTINGS", false);
-        // Newest first within each group: the stamped names sort by date.
-        auto byNameDesc = [](const SetImportFile &a, const SetImportFile &b) {
-            return strcmp(a.label, b.label) > 0;
-        };
-        std::sort(s_setImportFiles, s_setImportFiles + ours, byNameDesc);
-        std::sort(s_setImportFiles + ours, s_setImportFiles + s_setImportFileCount, byNameDesc);
     }
     if (s_setImportFileCount == 0) {
         setFreeImportFiles();
-        openCfgActionMessageModal(TR("No settings file on the card."), TR("Import settings"));
+        return TR("No settings file on the card.");
+    }
+    return nullptr;
+}
+
+static void importSettings() {
+    setDropImport();
+    if (const char *err = setCollectImportFiles()) {
+        openCfgActionMessageModal(err, TR("Import settings"));
         return;
     }
     if (s_setImportFileCount == 1) {
@@ -2314,6 +2330,11 @@ static void importSettings() {
     for (int i = 0; i < s_setImportFileCount; i++) labels[i] = s_setImportFiles[i].label;
     labels[s_setImportFileCount] = TR("Cancel");
     openPickMenu(TR("Import which file?"), labels, s_setImportFileCount + 1, "", onImportFilePicked, 0);
+    for (int i = 0; i < s_setImportFileCount; i++) {
+        char when[32];
+        setImportDateText(s_setImportFiles[i], when, sizeof when);
+        pickMenuSetDetail(i, when);
+    }
 }
 
 // ── Factory reset ────────────────────────────────────────────────────────────
@@ -3503,6 +3524,7 @@ static void openAboutModal() {
 
     legendAddText(kAboutName, &lv_font_montserrat_14, headColor);
     legendAddText(APP_VERSION, &lv_font_montserrat_12, bodyColor);
+    legendAddText(mcBoardName(), &lv_font_montserrat_12, bodyColor);
     char madeBy[96];
     snprintf(madeBy, sizeof madeBy, TR(kAboutMadeBy), kAboutAuthor);
     legendAddText(madeBy, &lv_font_montserrat_12, bodyColor);

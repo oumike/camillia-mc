@@ -814,6 +814,8 @@ static void appendAboutTab(String &out) {
     out += kAboutName;
     out += "</h3><p class=note>Version ";
     out += APP_VERSION;
+    out += "<br>Hardware ";
+    out += mcBoardName();
     out += "</p><p>";
     appendEscaped(out, madeBy);
     out += "</p><p>";

@@ -291,3 +291,9 @@ bool MccSendTable::onAcked(uint32_t store_seq, uint32_t& phone_ack, uint32_t& se
   }
   return false;
 }
+
+int mccGpsVar(const uint8_t* s, size_t n) {
+  if (n > 5 && s[5] == 0) n = 5;   // some apps send the terminator
+  if (n != 5 || memcmp(s, "gps:", 4) != 0) return -1;
+  return s[4] == '0' ? 0 : s[4] == '1' ? 1 : -1;
+}

@@ -201,6 +201,18 @@ static void test_device_info_v10_tail() {
   TEST_ASSERT_EQUAL_UINT8(2, out[n - 1]);
 }
 
+void test_gps_var() {
+  auto v = [](const char* t, size_t n) { return mccGpsVar((const uint8_t*)t, n); };
+  TEST_ASSERT_EQUAL(1, v("gps:1", 5));
+  TEST_ASSERT_EQUAL(0, v("gps:0", 5));
+  TEST_ASSERT_EQUAL(1, v("gps:1\0", 6));
+  TEST_ASSERT_EQUAL(-1, v("gps:2", 5));
+  TEST_ASSERT_EQUAL(-1, v("gps:", 4));
+  TEST_ASSERT_EQUAL(-1, v("gps:10", 6));
+  TEST_ASSERT_EQUAL(-1, v("gps_interval:1", 14));
+  TEST_ASSERT_EQUAL(-1, v("", 0));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_contact_roundtrip);
@@ -214,5 +226,6 @@ int main(int, char**) {
   RUN_TEST(test_offline_queue_evicts_channel_first);
   RUN_TEST(test_send_table_retry_and_ack);
   RUN_TEST(test_device_info_v10_tail);
+  RUN_TEST(test_gps_var);
   return UNITY_END();
 }
