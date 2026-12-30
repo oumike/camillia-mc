@@ -248,6 +248,11 @@ dots. Touch and the keyboard both work, with the keys in
 - **Tools:** the graphs use a solid and a dashed line where other boards use two
   colours.
 
+### On the Tanmatsu
+
+The lowest button on the right side is the screen button: tap it to put the
+screen away or show the lock screen, and hold it to unlock.
+
 ### On the CardputerZero
 
 The CardputerZero runs Camillia as an app. Install the `.deb` from the release

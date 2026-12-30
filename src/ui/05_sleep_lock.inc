@@ -973,7 +973,7 @@ static const char *lockUnlockHint() {
 #elif defined(DEVICE_WIO_TRACKER_L2)
     return TR("Hold the Wake button to unlock");
 #elif defined(DEVICE_TANMATSU)
-    return TR("Hold volume down to unlock");
+    return TR("Hold the lowest button on the right side to unlock");
 #elif HAS_TOUCH && SCREEN_WAKE_FROM_TOUCH
     return TR("Tap the screen to unlock");
 #else
