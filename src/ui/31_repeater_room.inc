@@ -280,7 +280,7 @@ static lv_obj_t *srvBuildView(lv_coord_t rowGap) {
     lv_obj_set_style_bg_opa(list, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(list, 0, 0);
     lv_obj_set_style_pad_all(list, 0, 0);
-    lv_obj_set_style_pad_right(list, 6, 0);
+    lv_obj_set_style_pad_right(list, kListPadRight, 0);
     lv_obj_set_style_pad_row(list, rowGap, 0);
     lv_obj_set_style_width(list, 2, LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_color(list, lv_color_hex(0x8FB5E6), LV_PART_SCROLLBAR);
@@ -622,7 +622,7 @@ static void openSrvList(SrvList &L, const char *title, const char *hint) {
     lv_obj_set_style_bg_opa(L.list, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(L.list, 0, 0);
     lv_obj_set_style_pad_all(L.list, 0, 0);
-    lv_obj_set_style_pad_right(L.list, 6, 0);
+    lv_obj_set_style_pad_right(L.list, kListPadRight, 0);
     lv_obj_set_style_pad_row(L.list, 2, 0);
     lv_obj_set_style_width(L.list, 2, LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_color(L.list, lv_color_hex(0x8FB5E6), LV_PART_SCROLLBAR);

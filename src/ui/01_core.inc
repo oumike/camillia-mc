@@ -1906,6 +1906,9 @@ static void openComposePromptForDm(uint32_t nodeId);
 static void rebuildUiForThemeChange(bool reopenCfg);
 static void scheduleUiRebuild(bool reopenCfg);
 static void processPendingUiRebuild();
+#if defined(DEVICE_TDECK_PRO)
+static void hideScrollRail();
+#endif
 static void applyChannelButtonTheme();
 // The footer's key-hint line. Defined with the bar it belongs to, far below;
 // the home dashboard borrows that label and has to put the hints back.

@@ -691,7 +691,7 @@ static void openNodesModal() {
     lv_obj_set_style_bg_opa(s_contactsList, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(s_contactsList, 0, 0);
     lv_obj_set_style_pad_all(s_contactsList, 0, 0);
-    lv_obj_set_style_pad_right(s_contactsList, 6, 0);
+    lv_obj_set_style_pad_right(s_contactsList, kListPadRight, 0);
     lv_obj_set_style_pad_row(s_contactsList, 2, 0);
     lv_obj_set_style_width(s_contactsList, 2, LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_color(s_contactsList, lv_color_hex(0x8FB5E6), LV_PART_SCROLLBAR);

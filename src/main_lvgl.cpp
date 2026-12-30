@@ -459,6 +459,11 @@ void setup() {
                                 LV_EVENT_REFR_READY, nullptr);
     }
 #endif
+#if defined(DEVICE_TDECK_PRO)
+    if (s_lvDisplay) {
+        lv_display_add_event_cb(s_lvDisplay, serviceScrollRail, LV_EVENT_REFR_READY, nullptr);
+    }
+#endif
     if (!s_lvDisplay) {
         Serial.println("[lvgl] FATAL: display allocation failed");
         displayDev().fillScreen(TFT_WHITE);

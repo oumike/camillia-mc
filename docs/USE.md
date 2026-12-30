@@ -239,6 +239,9 @@ dots. Touch and the keyboard both work, with the keys in
   panel keeps showing the clock, updated once a minute and when messages arrive.
   Hold either again to come back; other keys and touch do nothing until then.
 - **Keyboard light:** **Alt+B**.
+- **Scrolling:** a list too long for the screen has a scrollbar and two arrow
+  buttons at its right edge. Tap an arrow to move a screenful; dragging works too,
+  but is slow on e-paper.
 - **Emoji:** use **Page Up** and **Page Down** under the list rather than
   dragging it.
 - **Tools:** the graphs use a solid and a dashed line where other boards use two

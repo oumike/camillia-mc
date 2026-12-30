@@ -160,7 +160,7 @@ Not tested on hardware with this firmware yet. Pins:
 | **Display** | 3.1″ 1-bit e-paper, 240×320 portrait, driven through GxEPD2 ([`src/hal/tdeck_pro_display.h`](../src/hal/tdeck_pro_display.h)); SPI (SCK 36, MISO 47, MOSI 33, CS 34, DC 35, RST 16, BUSY 37), frontlight on 45 |
 | **LoRa radio** | SX1262 on the same SPI bus (CS 3, DIO1 5, RST 4, BUSY 6), DIO2 RF switch, 2.4 V TCXO on DIO3, up to 22 dBm; GPIO46 powers the module |
 | **GNSS** | UART (RX 44, TX 43, 38 400 baud), enable on 39 |
-| **Input** | TCA8418 keyboard (0x34, INT 15, backlight PWM on 42) and CST328 touch (0x1A, INT 12, RST 38) on SDA 13 / SCL 14; BOOT button on 0. No trackball |
+| **Input** | TCA8418 keyboard (0x34, INT 15, backlight PWM on 42) and CST328 or CST3530 touch (0x1A, INT 12, RST 38) on SDA 13 / SCL 14; BOOT button on 0. No trackball |
 | **Battery sensing** | BQ25896 charger (0x6B) over I²C |
 | **microSD** | Yes, CS 48 on the shared SPI bus |
 

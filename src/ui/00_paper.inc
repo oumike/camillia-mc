@@ -11,10 +11,19 @@
 //
 //   text, borders, outlines and lines are ink;
 //   fills are paper, and a fill meant to be see-through is not drawn;
-//   scrollbars and shadows are not drawn.
+//   shadows are not drawn, and scrollbars only by serviceScrollRail().
 //
 // Selection is then the border: rows and buttons are 2 px or more when selected.
 // What has to be solid ink (a rule, a battery dot) says so with uiInkFill().
+
+// The right-hand gap a scrolling list keeps: its scrollbar, and on the T-Deck Pro
+// the page buttons beside it (serviceScrollRail()).
+#if defined(DEVICE_TDECK_PRO)
+static constexpr int kScrollRailW = 26;
+static constexpr int kListPadRight = kScrollRailW + 6;
+#else
+static constexpr int kListPadRight = 6;
+#endif
 
 #if !HAS_UI_THEMES
 static inline lv_color_t paperInk()   { return lv_color_make(0, 0, 0); }

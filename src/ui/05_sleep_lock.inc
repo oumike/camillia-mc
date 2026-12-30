@@ -950,6 +950,7 @@ static void showTdeckProSleepClock() {
         lv_obj_del(s_tdeckProSleepOverlay);
     }
 
+    hideScrollRail();   // on the layer above; nothing redraws after this to do it
     s_tdeckProSleepOverlay = lv_obj_create(s_rootScreen);
     lv_obj_remove_style_all(s_tdeckProSleepOverlay);
     lv_obj_set_size(s_tdeckProSleepOverlay, lv_pct(100), lv_pct(100));

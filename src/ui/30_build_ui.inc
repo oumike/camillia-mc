@@ -302,7 +302,11 @@ static void buildUi() {
     lv_obj_set_style_bg_opa(s_chatList, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(s_chatList, 0, 0);
     lv_obj_set_style_pad_all(s_chatList, 0, 0);
+#if defined(DEVICE_TDECK_PRO)
+    lv_obj_set_style_pad_right(s_chatList, kListPadRight, 0);   // bubbles are sized to this
+#else
     lv_obj_set_style_pad_right(s_chatList, 0, 0);
+#endif
     lv_obj_set_style_pad_row(s_chatList, 1, 0);
     lv_obj_set_style_width(s_chatList, 2, LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_color(s_chatList, lv_color_hex(0x8FB5E6), LV_PART_SCROLLBAR);
@@ -862,5 +866,138 @@ static void onRefrReadyReserveGutters(lv_event_t *e) {
     lv_display_t *disp = (lv_display_t *)lv_event_get_target(e);
     reserveScrollbarGutters(lv_display_get_screen_active(disp));
     reserveScrollbarGutters(lv_display_get_layer_top(disp));
+}
+#endif
+
+#if defined(DEVICE_TDECK_PRO)
+// ── Page buttons ─────────────────────────────────────────────────────────────
+// Dragging a list on e-paper is a panel refresh at every step, so whatever list
+// is on top and too long for its box gets a thin scrollbar and, at its right
+// edge, an up and a down button that move it a screenful at once. Done here for
+// every list rather than where each is built: after each redraw, when layout is
+// current. The buttons live on the top layer, so no list has a child it does not
+// expect.
+static lv_obj_t *s_scrollRailBtn[2] = {nullptr, nullptr};   // up, down
+static lv_obj_t *s_scrollRailList = nullptr;
+
+static void onScrollRailPressed(lv_event_t *e) {
+    if (!lvObjValid(s_scrollRailList)) return;
+    const int dir = (int)(intptr_t)lv_event_get_user_data(e);
+    const int32_t h = lv_obj_get_content_height(s_scrollRailList);
+    const int32_t step = h > 60 ? h - 24 : h;   // a line or so carries over
+    lv_obj_scroll_by_bounded(s_scrollRailList, 0, dir * step, LV_ANIM_OFF);
+}
+
+static bool scrollRailOverflows(lv_obj_t *obj) {
+    return lv_obj_has_flag(obj, LV_OBJ_FLAG_SCROLLABLE)
+           && lv_obj_get_scroll_dir(obj) == LV_DIR_VER
+           && !lv_obj_check_type(obj, &lv_textarea_class)
+           && (lv_obj_get_scroll_top(obj) > 0 || lv_obj_get_scroll_bottom(obj) > 0);
+}
+
+// Where the buttons go: inside the list's border, for its full height.
+static lv_area_t scrollRailArea(lv_obj_t *list) {
+    lv_area_t a;
+    lv_obj_get_coords(list, &a);
+    const int32_t in = lv_obj_get_style_border_width(list, LV_PART_MAIN) ? 4 : 0;
+    a.x2 -= in;
+    a.x1 = a.x2 - kScrollRailW + 1;
+    a.y1 += in;
+    a.y2 -= in;
+    return a;
+}
+
+// Nothing (a pop-up, the sleep screen) sits over where its buttons would go.
+static bool scrollRailExposed(lv_obj_t *root, lv_obj_t *list) {
+    const lv_area_t a = scrollRailArea(list);
+    const int32_t ys[3] = {a.y1 + 2, (a.y1 + a.y2) / 2, a.y2 - 2};
+    for (int32_t y : ys) {
+        lv_point_t p = {(a.x1 + a.x2) / 2, y};
+        lv_obj_t *hit = lv_indev_search_obj(root, &p);
+        bool mine = hit == nullptr;
+        for (lv_obj_t *o = hit; o && !mine; o = lv_obj_get_parent(o)) mine = o == list;
+        for (lv_obj_t *o = list; o && !mine; o = lv_obj_get_parent(o)) mine = o == hit;
+        if (!mine) return false;
+    }
+    return true;
+}
+
+// A visible bar, in the one gap; writes only what differs, or each redraw would
+// ask for the next.
+static void scrollRailStyleList(lv_obj_t *list, bool buttons) {
+    const int32_t barRight = buttons ? kScrollRailW + 1 : 0;
+    if (lv_obj_get_style_bg_opa(list, LV_PART_SCROLLBAR) != LV_OPA_COVER
+        || lv_obj_get_style_pad_right(list, LV_PART_SCROLLBAR) != barRight) {
+        (lv_obj_set_style_bg_color)(list, paperInk(), LV_PART_SCROLLBAR);
+        (lv_obj_set_style_bg_opa)(list, LV_OPA_COVER, LV_PART_SCROLLBAR);
+        lv_obj_set_style_width(list, 3, LV_PART_SCROLLBAR);
+        lv_obj_set_style_radius(list, 0, LV_PART_SCROLLBAR);
+        lv_obj_set_style_pad_right(list, barRight, LV_PART_SCROLLBAR);
+    }
+    if (buttons && lv_obj_get_style_pad_right(list, LV_PART_MAIN) < kListPadRight)
+        lv_obj_set_style_pad_right(list, kListPadRight, LV_PART_MAIN);
+}
+
+static void scrollRailFind(lv_obj_t *root, lv_obj_t *obj, lv_obj_t *&found) {
+    if (!obj || lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return;
+    if (scrollRailOverflows(obj)) {
+        // The emoji tray has page buttons of its own; a very short list no room.
+        const bool buttons = obj != s_emojiPickerGrid && lv_obj_get_height(obj) >= 60;
+        scrollRailStyleList(obj, buttons);
+        if (buttons && scrollRailExposed(root, obj)) found = obj;   // the last drawn is on top
+        return;
+    }
+    const uint32_t n = lv_obj_get_child_count(obj);
+    for (uint32_t i = 0; i < n; i++) scrollRailFind(root, lv_obj_get_child(obj, (int32_t)i), found);
+}
+
+static void hideScrollRail() {
+    s_scrollRailList = nullptr;
+    for (lv_obj_t *b : s_scrollRailBtn)
+        if (lvObjValid(b) && !lv_obj_has_flag(b, LV_OBJ_FLAG_HIDDEN))
+            lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void serviceScrollRail(lv_event_t *e) {
+    lv_display_t *disp = (lv_display_t *)lv_event_get_target(e);
+    lv_obj_t *root = lv_display_get_screen_active(disp);
+    lv_obj_t *list = nullptr;
+    if (!s_screenAsleep && !s_tdeckProSleepOverlay) scrollRailFind(root, root, list);
+    if (!list) {
+        hideScrollRail();
+        return;
+    }
+    s_scrollRailList = list;
+
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *&b = s_scrollRailBtn[i];
+        if (!lvObjValid(b)) {
+            b = lv_btn_create(lv_display_get_layer_top(disp));
+            if (!b) return;
+            lv_obj_remove_style_all(b);
+            // Outlined: a filled block would bury the arrow.
+            lv_obj_set_style_bg_color(b, paperWhite(), 0);
+            lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+            lv_obj_set_style_border_width(b, 1, 0);
+            lv_obj_set_style_border_color(b, paperInk(), 0);
+            lv_obj_set_style_radius(b, 4, 0);
+            lv_obj_add_event_cb(b, onScrollRailPressed, LV_EVENT_CLICKED,
+                                (void *)(intptr_t)(i == 0 ? 1 : -1));
+            lv_obj_t *g = lv_label_create(b);
+            lv_obj_set_style_text_font(g, &lv_font_montserrat_12, 0);
+            lv_obj_set_style_text_color(g, paperInk(), 0);
+            lv_label_set_text(g, i == 0 ? LV_SYMBOL_UP : LV_SYMBOL_DOWN);
+            lv_obj_center(g);
+        }
+        const lv_area_t a = scrollRailArea(list);
+        const int32_t h = (a.y2 - a.y1 + 1 - 2) / 2;
+        const int32_t y = i == 0 ? a.y1 : a.y2 - h + 1;
+        if (lv_obj_get_style_x(b, LV_PART_MAIN) != a.x1 || lv_obj_get_style_y(b, LV_PART_MAIN) != y
+            || lv_obj_get_style_height(b, LV_PART_MAIN) != h) {
+            lv_obj_set_pos(b, a.x1, y);
+            lv_obj_set_size(b, kScrollRailW, h);
+        }
+        if (lv_obj_has_flag(b, LV_OBJ_FLAG_HIDDEN)) lv_obj_remove_flag(b, LV_OBJ_FLAG_HIDDEN);
+    }
 }
 #endif

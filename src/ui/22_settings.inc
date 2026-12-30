@@ -3338,7 +3338,7 @@ static void openCfgFrame() {
     lv_obj_set_style_bg_opa(s_cfgActionList, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(s_cfgActionList, 0, 0);
     lv_obj_set_style_pad_all(s_cfgActionList, 0, 0);
-    lv_obj_set_style_pad_right(s_cfgActionList, 6, 0);
+    lv_obj_set_style_pad_right(s_cfgActionList, kListPadRight, 0);
     lv_obj_set_style_width(s_cfgActionList, 2, LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_color(s_cfgActionList, lv_color_hex(0x8FB5E6), LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_opa(s_cfgActionList, LV_OPA_70, LV_PART_SCROLLBAR);
@@ -3490,7 +3490,7 @@ static bool openLegendFrame(const char *title) {
     lv_obj_add_flag(s_legendScroll, LV_OBJ_FLAG_SCROLLABLE);
     setupVScroll(s_legendScroll);
     lv_obj_set_scrollbar_mode(s_legendScroll, LV_SCROLLBAR_MODE_AUTO);
-    lv_obj_set_style_pad_right(s_legendScroll, 6, 0);
+    lv_obj_set_style_pad_right(s_legendScroll, kListPadRight, 0);
     lv_obj_set_style_width(s_legendScroll, 2, LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_color(s_legendScroll, lv_color_hex(0x8FB5E6), LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_opa(s_legendScroll, LV_OPA_70, LV_PART_SCROLLBAR);
