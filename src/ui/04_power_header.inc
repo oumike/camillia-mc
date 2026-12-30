@@ -625,7 +625,11 @@ static void setChannelPanelDockedFromKeys(bool docked, int focusSel = -1) {
 // The drawers' slide (the channel list's, and the DM screen's conversation
 // list). Instant on the Pro, for the reason the dashboard carousel is
 // (HAS_HOME_CAROUSEL_ANIM): every animated frame there is an e-paper refresh.
+#if defined(DEVICE_TDECK_PRO)
+#define HAS_CHANNEL_DRAWER_ANIM 0
+#else
 #define HAS_CHANNEL_DRAWER_ANIM 1
+#endif
 static constexpr uint32_t kChannelDrawerSlideMs = 180;
 
 // The DM screen's conversations slide in the same way wherever the channels do:

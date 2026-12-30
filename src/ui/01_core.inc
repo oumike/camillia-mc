@@ -1283,6 +1283,47 @@ static const lv_font_t *scaledChatFont(const lv_font_t *base) {
     return emojiFont(scaledChatFontBase(base));
 }
 
+#if defined(DEVICE_TDECK_PRO)
+LV_FONT_DECLARE(lv_font_eink_bold_12);
+LV_FONT_DECLARE(lv_font_eink_bold_14);
+LV_FONT_DECLARE(lv_font_eink_bold_16);
+LV_FONT_DECLARE(lv_font_eink_bold_18);
+#endif
+
+// The face for a sender's name. On the 1-bit panel neither colour nor a lighter
+// grey can set the name apart from the text after it, so weight does: the bold
+// twin carries the chat face's line metrics (camillia-mt
+// tools/gen_eink_fonts.py), so the two share a baseline. The face passed in is
+// usually emojiFont()'s copy; both point at the same glyph data, which is what
+// identifies the size. The copy takes over the regular face's fallbacks, so an
+// emoji in a name still draws.
+static const lv_font_t *chatNameFont(const lv_font_t *regular) {
+#if defined(DEVICE_TDECK_PRO)
+    if (!regular) return regular;
+    static const struct { const lv_font_t *regular, *bold; } kTwins[] = {
+        { &lv_font_montserrat_12, &lv_font_eink_bold_12 },
+        { &lv_font_montserrat_14, &lv_font_eink_bold_14 },
+        { &lv_font_montserrat_16, &lv_font_eink_bold_16 },
+        { &lv_font_montserrat_18, &lv_font_eink_bold_18 },
+    };
+    static struct { const lv_font_t *regular; lv_font_t bold; } s_made[8];
+    static int s_madeCount = 0;
+    for (int i = 0; i < s_madeCount; i++) {
+        if (s_made[i].regular == regular) return &s_made[i].bold;
+    }
+    for (const auto &t : kTwins) {
+        if (t.regular->dsc != regular->dsc) continue;
+        if (s_madeCount >= (int)(sizeof(s_made) / sizeof(s_made[0]))) return t.bold;
+        auto &m = s_made[s_madeCount++];
+        m.regular = regular;
+        m.bold = *t.bold;
+        m.bold.fallback = regular->fallback;
+        return &m.bold;
+    }
+#endif
+    return regular;
+}
+
 
 static const char *fontSizeName(uint8_t size) {
     switch (size) {

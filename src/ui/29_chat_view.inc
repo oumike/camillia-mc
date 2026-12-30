@@ -87,6 +87,7 @@ static void insertChatDateMarker(lv_obj_t *parent, uint32_t epoch, const lv_font
         lv_obj_set_flex_grow(rule, 1);
         lv_obj_set_style_bg_color(rule, lv_color_hex(0x6F8FBF), 0);
         lv_obj_set_style_bg_opa(rule, LV_OPA_70, 0);
+        uiInkFill(rule);
     }
 }
 
@@ -327,7 +328,7 @@ static lv_obj_t *chatMakeBubble(lv_obj_t *list, const ChatMsg &m, int msgIdx,
     lv_obj_set_style_pad_row(b, 1, 0);
 
     const bool outline = (s_cfg.chatStyle == CHAT_STYLE_OUTLINE);
-    const int borderW = outline ? ((s_cfg.uiMode == UI_MODE_LIGHT) ? 2 : 1) : 0;
+    const int borderW = !outline ? 0 : (s_cfg.uiMode == UI_MODE_LIGHT && HAS_UI_THEMES) ? 2 : 1;
     const lv_font_t *bubbleFont = scaledChatFont(kChannelChatFont);
     const lv_coord_t bubbleMaxW = chatBubbleLabelMaxWidth(borderW);
     lv_color_t tagColor;
@@ -368,11 +369,11 @@ static lv_obj_t *chatMakeBubble(lv_obj_t *list, const ChatMsg &m, int msgIdx,
             lv_obj_set_style_pad_column(hdrParent, 3, 0);
         }
         lv_obj_t *nm = lv_label_create(hdrParent);
-        lv_obj_set_style_text_font(nm, bubbleFont, 0);
+        lv_obj_set_style_text_font(nm, chatNameFont(bubbleFont), 0);
         lv_obj_set_style_text_color(nm, tagColor, 0);
         lv_obj_set_style_text_opa(nm, LV_OPA_70, 0);
         lv_label_set_text(nm, header);
-        chatFitBubbleLabel(nm, bubbleFont, bubbleMaxW);
+        chatFitBubbleLabel(nm, chatNameFont(bubbleFont), bubbleMaxW);
         if (ackMark) {
             lv_obj_t *mark = lv_label_create(hdrParent);
             lv_obj_set_style_text_font(mark, chatAckMarkerFont(bubbleFont), 0);
@@ -415,6 +416,7 @@ static lv_obj_t *chatMakeIrcRow(lv_obj_t *list, const lv_font_t *font, const Cha
         lv_obj_set_size(sep, lv_pct(100), 1);
         lv_obj_set_style_bg_color(sep, lv_color_hex(0x3F669F), 0);
         lv_obj_set_style_bg_opa(sep, LV_OPA_70, 0);
+        uiInkFill(sep);
     }
 
     const lv_color_t timeColor = lightUi ? lv_color_hex(0x1F5FAF) : lv_color_make(32, 160, 255);
@@ -486,6 +488,7 @@ static lv_obj_t *chatMakeIrcRow(lv_obj_t *list, const lv_font_t *font, const Cha
         snprintf(tagged, sizeof(tagged), "%s: ", name);
         lv_span_t *sp = lv_spangroup_add_span(sg);
         lv_style_set_text_color(lv_span_get_style(sp), nameColor);
+        lv_style_set_text_font(lv_span_get_style(sp), chatNameFont(font));
         lv_spangroup_set_span_text(sg, sp, tagged);
     }
     {
@@ -746,6 +749,7 @@ static ChatRenderOut chatRenderThread(lv_obj_t *list, const McThreadKey &key, in
             lv_obj_set_size(sep, lv_pct(100), 1);
             lv_obj_set_style_bg_color(sep, lv_color_hex(0x3F669F), 0);
             lv_obj_set_style_bg_opa(sep, LV_OPA_70, 0);
+            uiInkFill(sep);
         }
     }
     s_chatPressCb = nullptr;

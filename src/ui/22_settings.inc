@@ -388,7 +388,9 @@ static const SetRowSpec kSetRows[] = {
     {SET_PATH_HASH,   TR_NOOP("Path hash size")},
     {SET_SCOPE,       TR_NOOP("Flood scope")},
     {SET_HEADER,      TR_NOOP("Display"), LV_SYMBOL_IMAGE},
+#if HAS_UI_THEMES
     {SET_THEME,       TR_NOOP("Theme")},
+#endif
 #if HAS_RUNTIME_ORIENTATION
     {SET_ORIENT,      TR_NOOP("Screen orientation")},
 #endif
@@ -1470,7 +1472,7 @@ static void onThemeConfirmed(int idx) {
     UiThemeChoice c;
     if (idx != 0 || !uiThemeChoiceAt(s_setThemePick, c)) return;
     openCfgActionMessageModal(TR("Changing theme - rebooting..."), TR("Theme"));
-    lv_refr_now(NULL);   // before the change: no screen is drawn half in each
+    uiRefreshNow();   // before the change: no screen is drawn half in each
     s_cfg.uiTheme = c.theme;
     s_cfg.uiMode = c.mode;
     persistConfigToPrefs();   // not debounced: the restart would beat it
@@ -1515,7 +1517,7 @@ static uint8_t s_setOrientPick = UI_ORIENT_LANDSCAPE;
 static void onOrientConfirmed(int idx) {
     if (idx != 0) return;
     openCfgActionMessageModal(TR("Rebooting..."), TR("Screen orientation"));
-    lv_refr_now(NULL);
+    uiRefreshNow();
     s_cfg.uiOrientation = s_setOrientPick;
     persistConfigToPrefs();
     flushPersistentState();
@@ -1747,12 +1749,22 @@ static void onChatStylePicked(int idx) {
     refreshCfgRows();
 }
 
+static uint8_t s_chatStyleMenu[CHAT_STYLE_MAX + 1];   // the style of each menu row
+
+static void onChatStyleRowPicked(int row) {
+    if (row >= 0 && row <= CHAT_STYLE_MAX) onChatStylePicked(s_chatStyleMenu[row]);
+}
+
 static void openChatStyleMenu() {
-    // A row's index is its style, so no style may be missing.
-    static_assert(HAS_CHAT_BUBBLE_STYLE_OPTION && HAS_CHAT_IRC_STYLE_OPTION, "map rows to styles");
     static const char *labels[CHAT_STYLE_MAX + 1];
-    for (int i = 0; i <= CHAT_STYLE_MAX; i++) labels[i] = chatStyleName((uint8_t)i);
-    openPickMenu(TR("Chat style"), labels, CHAT_STYLE_MAX + 1, "", onChatStylePicked, s_cfg.chatStyle);
+    int n = 0, current = 0;
+    for (int i = 0; i <= CHAT_STYLE_MAX; i++) {
+        if (!cfgChatStyleAllowed(i)) continue;   // no filled bubbles on e-paper
+        if (i == s_cfg.chatStyle) current = n;
+        s_chatStyleMenu[n] = (uint8_t)i;
+        labels[n++] = chatStyleName((uint8_t)i);
+    }
+    openPickMenu(TR("Chat style"), labels, n, "", onChatStyleRowPicked, current);
 }
 
 // ── Export / import ──────────────────────────────────────────────────────────
@@ -2129,8 +2141,10 @@ static void applyImport() {
     if (s.has & MC_CFG_VIBRATION) cfgSetHapticStyle(s_cfg, s.vibration);
 #endif
     if (s.has & MC_CFG_VOLUME) s_cfg.volumePct = cfgCoerceVolume(s.volume_pct);
+#if HAS_UI_THEMES
     if ((s.has & MC_CFG_THEME) && uiThemeIdValid(s.ui_theme)) s_cfg.uiTheme = s.ui_theme;
     if ((s.has & MC_CFG_UI_MODE) && s.ui_mode <= UI_MODE_LIGHT) s_cfg.uiMode = s.ui_mode;
+#endif
 #if HAS_RUNTIME_ORIENTATION
     if ((s.has & MC_CFG_ORIENT) && s.orientation < UI_ORIENT_COUNT) s_cfg.uiOrientation = s.orientation;
 #endif
@@ -2163,7 +2177,7 @@ static void applyImport() {
             gcSaveNow();
             openCfgActionMessageModal(TR("Settings and private key imported. Restarting..."),
                                       TR("Import settings"));
-            lv_refr_now(NULL);
+            uiRefreshNow();
             delay(1500);
             ESP.restart();
             return;
@@ -2183,7 +2197,7 @@ static void applyImport() {
     used = strlen(msg);
     snprintf(msg + used, sizeof msg - used, "\n%s", TR("Rebooting..."));
     openCfgActionMessageModal(msg, TR("Import settings"));
-    lv_refr_now(NULL);
+    uiRefreshNow();
     onboardingMarkDone();
     persistConfigToPrefs();
     flushPersistentState();
@@ -2414,7 +2428,7 @@ static void onFactoryResetPicked(int idx) {
     the_mesh.factoryErase();
     cfgFactoryEraseNvs();
     openCfgActionMessageModal(TR("Factory reset - rebooting..."), TR("Factory Reset"));
-    lv_refr_now(NULL);
+    uiRefreshNow();
     delay(1200);
     ESP.restart();
 }
@@ -2455,7 +2469,7 @@ static void otaCloseProgress() {
 static void otaSetProgressText(const char *text) {
     if (!lvObjValid(s_otaProgressLabel)) return;
     lv_label_set_text(s_otaProgressLabel, text);
-    lv_refr_now(NULL);
+    uiRefreshNow();
 }
 
 static void otaOpenProgress(const char *text) {
@@ -2490,7 +2504,9 @@ static void otaOpenProgress(const char *text) {
 // Called from inside the download, a few times a second at most.
 static void otaOnInstallProgress(size_t written, size_t total) {
     const uint32_t now = millis();
-    if (written < total && (uint32_t)(now - s_otaProgressDrawnMs) < 250UL) return;
+    // The download waits out each e-paper update (about 0.7 s).
+    constexpr uint32_t kStepMs = HAS_UI_THEMES ? 250 : 8000;
+    if (written < total && (uint32_t)(now - s_otaProgressDrawnMs) < kStepMs) return;
     s_otaProgressDrawnMs = now;
     char text[96];
     if (total > 0) {
@@ -2506,7 +2522,8 @@ static void otaOnInstallProgress(size_t written, size_t total) {
 static void otaRunInstall() {
     webCfgStop();
     flushPersistentState();
-    s_otaProgressDrawnMs = 0;
+    uiRefreshNow();
+    s_otaProgressDrawnMs = HAS_UI_THEMES ? 0 : millis();
     char err[160] = "";
     const bool ok = otaInstallLatestRelease(s_otaAutoCheckTag, err, sizeof err,
                                             otaOnInstallProgress);
@@ -3192,6 +3209,7 @@ static void buildCfgRows() {
         lv_obj_set_style_text_color(value, valueColor, 0);
         lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);
         lv_label_set_long_mode(value, LV_LABEL_LONG_DOT);
+        labelSingleLine(value);
         lv_label_set_text(value, "");
         lv_obj_align(value, LV_ALIGN_RIGHT_MID, 0, 0);
     }
@@ -3510,6 +3528,13 @@ static void openLegendModal() {
                      "1 Home  2 Chat  3 Contacts\n"
                      "4 Tools  5 Settings  0 Help\n"
                      "Esc  Back; twice, Home; held, quit"),
+                  font, bodyColor);
+#endif
+#if defined(DEVICE_TDECK_PRO)
+    legendAddText(TR("J / K or Alt+E / Alt+X  Up / down\n"
+                     "Alt+S / Alt+F  Left / right\n"
+                     "Alt+Q  Esc   Alt+B  Keyboard light\n"
+                     "Hold Space or BOOT  Screen off / on"),
                   font, bodyColor);
 #endif
     legendAddText(TR("In Contacts"), &lv_font_montserrat_14, headColor);

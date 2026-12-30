@@ -98,7 +98,11 @@ static void buildUi() {
     // pixels come out of the message list, which is what chatH measures. With
     // the bar off it is the old 14 again, so the screen is the one that shipped
     // before the bar down to the pixel.
+#if defined(DEVICE_TDECK_PRO)
+    const int chatLegendH = bottomNavEnabled() ? kBottomNavHeight : 30;   // two lines of keys
+#else
     const int chatLegendH = bottomNavEnabled() ? kBottomNavHeight : 14;
+#endif
     const int chatHeaderH = 25;
     const int screenW = lv_disp_get_hor_res(NULL);
     const int screenH = lv_disp_get_ver_res(NULL);
@@ -144,7 +148,11 @@ static void buildUi() {
     const lv_font_t *headerTextFont = (chatHeaderH >= 25) ? &lv_font_montserrat_12 : &lv_font_montserrat_10;
     // Clock gets a larger font than the other header items so the time reads at a glance.
     // Cardputer keeps the original clock size to fit its narrow header.
+#if defined(DEVICE_TDECK_PRO)
+    const lv_font_t *clockTextFont = &lv_font_montserrat_12;   // a narrow header
+#else
     const lv_font_t *clockTextFont = (chatHeaderH >= 25) ? &lv_font_montserrat_16 : &lv_font_montserrat_14;
+#endif
     const int headerPadX = (chatHeaderH >= 25) ? 6 : 4;
     s_channelStrip = nullptr;
     s_channelList = nullptr;
@@ -234,6 +242,7 @@ static void buildUi() {
     lv_obj_set_style_radius(s_chatHeaderBattBar, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(s_chatHeaderBattBar, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(s_chatHeaderBattBar, headerGoodGreenColor(), 0);
+    uiInkFill(s_chatHeaderBattBar);
     lv_obj_set_style_border_width(s_chatHeaderBattBar, 1, 0);
     lv_obj_set_style_border_color(s_chatHeaderBattBar, lv_color_hex(0x274A84), 0);
     lv_obj_set_style_pad_all(s_chatHeaderBattBar, 0, 0);
@@ -347,7 +356,7 @@ static void buildUi() {
         lv_obj_set_scrollbar_mode(s_channelList, LV_SCROLLBAR_MODE_AUTO);
         lv_obj_set_style_bg_color(s_channelList, lv_color_hex(0x0F2A5C), 0);
         lv_obj_set_style_bg_opa(s_channelList, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_width(s_channelList, 1, 0);
+        lv_obj_set_style_border_width(s_channelList, HAS_UI_THEMES ? 1 : 2, 0);
         lv_obj_set_style_border_color(s_channelList, lv_color_hex(0x335D9D), 0);
         // A drawer, not a popup: square, and edged only on the side that
         // faces the chat -- the others are the display's own edges.
@@ -483,20 +492,32 @@ static void buildUi() {
     s_chatShortcutText = lv_label_create(s_chatShortcutBar);
     // Measured against the bar, not the chat column: the two are the same width
     // on most boards, but not where the bar spans the whole display.
+#if defined(DEVICE_TDECK_PRO)
+    lv_coord_t legendTextW = (lv_coord_t)legendBarW - 10;   // icons on the line below
+#else
     lv_coord_t legendTextW = (lv_coord_t)legendBarW - bottomStatusReserveW();
+#endif
     if (legendTextW < 40) legendTextW = (lv_coord_t)legendBarW;
     lv_obj_set_width(s_chatShortcutText, legendTextW);
     lv_obj_set_style_text_font(s_chatShortcutText, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(s_chatShortcutText, lv_color_hex(0xA7C7FF), 0);
     lv_obj_set_style_text_align(s_chatShortcutText, LV_TEXT_ALIGN_LEFT, 0);
     lv_label_set_long_mode(s_chatShortcutText, LV_LABEL_LONG_DOT);
+#if defined(DEVICE_TDECK_PRO)
+    lv_obj_align(s_chatShortcutText, LV_ALIGN_TOP_LEFT, 0, 1);
+#else
     lv_obj_align(s_chatShortcutText, LV_ALIGN_LEFT_MID, 2, 0);
+#endif
     lv_label_set_text(s_chatShortcutText, chatShortcutHintText());
 
     s_chatHeaderGps = lv_label_create(s_chatShortcutBar);
     lv_obj_set_style_text_font(s_chatHeaderGps, &lv_font_montserrat_10, 0);
     lv_obj_set_style_text_color(s_chatHeaderGps, lv_color_hex(0xBFD6FF), 0);
+#if defined(DEVICE_TDECK_PRO)
+    lv_obj_align(s_chatHeaderGps, LV_ALIGN_BOTTOM_RIGHT, -4, -1);
+#else
     lv_obj_align(s_chatHeaderGps, LV_ALIGN_RIGHT_MID, -4, 0);
+#endif
 
     s_chatHeaderWifi = lv_label_create(s_chatShortcutBar);
     lv_obj_set_style_text_font(s_chatHeaderWifi, &lv_font_montserrat_10, 0);

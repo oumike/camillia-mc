@@ -323,6 +323,59 @@ static void closeEmojiPicker() {
     s_emojiPickerWrap = false;
 }
 
+#if defined(DEVICE_TDECK_PRO)
+// Page buttons under the tray (T-Deck Pro). Dragging a list on the e-paper
+// panel is miserable -- every intermediate position is a partial refresh -- so
+// a tap moves exactly one screenful of whole rows, unanimated, which is one
+// redraw. The highlight moves to the first cell of the page landed on, so
+// Enter and the keys carry on from what is on screen instead of jumping back.
+static void emojiPickerPage(int dir) {
+    if (!s_emojiPickerModal) return;
+    lv_obj_t *grid = s_emojiPickerGrid;
+    if (!grid || s_emojiPickerCols < 1) return;
+    const int rowH = s_emojiPickerCell + 2;                       // cell + pad_row
+    int rows = (int)lv_obj_get_content_height(grid) / rowH;
+    if (rows < 1) rows = 1;
+    lv_obj_update_layout(grid);
+    const int32_t y = lv_obj_get_scroll_y(grid);
+    const int32_t maxY = y + lv_obj_get_scroll_bottom(grid);
+    int32_t target = y + dir * rows * rowH;
+    target = (target / rowH) * rowH;                              // whole rows
+    if (target < 0) target = 0;
+    if (target > maxY) target = maxY;
+    if (target != y) lv_obj_scroll_to_y(grid, target, LV_ANIM_OFF);
+    int first = (int)((target + rowH - 1) / rowH) * s_emojiPickerCols;
+    if (first >= s_pickerCount) first = s_pickerCount - 1;
+    if (first < 0) first = 0;
+    s_emojiPickerSelection = first;
+    refreshEmojiPickerSelection();
+}
+
+static lv_obj_t *emojiPickerPageBtn(lv_obj_t *row, const char *text, int dir) {
+    lv_obj_t *btn = lv_btn_create(row);
+    if (!btn) return nullptr;
+    lv_obj_set_flex_grow(btn, 1);
+    lv_obj_set_height(btn, lv_pct(100));
+    lv_obj_set_style_radius(btn, 4, 0);
+    lv_obj_set_style_shadow_width(btn, 0, 0);
+    lv_obj_set_style_bg_color(btn, lv_color_make(0xFF, 0xFF, 0xFF), 0);
+    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(btn, 1, 0);
+    lv_obj_set_style_border_color(btn, lv_color_make(0, 0, 0), 0);
+    lv_obj_add_event_cb(btn,
+                        [](lv_event_t *e) {
+                            emojiPickerPage((int)(intptr_t)lv_event_get_user_data(e));
+                        },
+                        LV_EVENT_CLICKED, (void *)(intptr_t)dir);
+    lv_obj_t *lbl = lv_label_create(btn);
+    if (!lbl) return nullptr;
+    lv_obj_set_style_text_font(lbl, &lv_font_montserrat_14, 0);
+    lv_label_set_text(lbl, text);
+    lv_obj_center(lbl);
+    return btn;
+}
+#endif
+
 static void openEmojiPicker(bool sendMode, bool symbolTray) {
     if (!s_rootScreen || s_emojiPickerModal) return;
     s_pickerTray  = symbolTray ? kSymbolTray : kEmojiTray;
@@ -338,9 +391,14 @@ static void openEmojiPicker(bool sendMode, bool symbolTray) {
     int modalW = w - 12;
     if (modalW > 340) modalW = 340;
 
-    const lv_font_t *cellFont = symbolTray ? &lv_font_montserrat_24
-                                           : emojiFont(&lv_font_montserrat_24);
+#if EMOJI_PICKER_LARGE
+    const lv_font_t *cellBase = &lv_font_montserrat_24;
     const int cell = (w <= 160) ? 24 : 38;
+#else
+    const lv_font_t *cellBase = &lv_font_montserrat_18;   // no 24 px emoji face
+    const int cell = (w <= 160) ? 24 : 30;
+#endif
+    const lv_font_t *cellFont = symbolTray ? cellBase : emojiFont(cellBase);
 
     s_emojiPickerBackdrop = lv_obj_create(s_rootScreen);
     lv_obj_set_size(s_emojiPickerBackdrop, w, h);
@@ -395,7 +453,12 @@ static void openEmojiPicker(bool sendMode, bool symbolTray) {
     lv_obj_remove_style_all(grid);
     lv_obj_set_width(grid, lv_pct(100));
     lv_obj_set_height(grid, LV_SIZE_CONTENT);
+#if defined(DEVICE_TDECK_PRO)
+    // 30 px less for the page buttons under the grid.
+    lv_obj_set_style_max_height(grid, (h > 90) ? (h - 74) : LV_SIZE_CONTENT, 0);
+#else
     lv_obj_set_style_max_height(grid, (h > 60) ? (h - 44) : LV_SIZE_CONTENT, 0);
+#endif
     lv_obj_add_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(grid, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(grid, LV_SCROLLBAR_MODE_AUTO);
@@ -444,6 +507,26 @@ static void openEmojiPicker(bool sendMode, bool symbolTray) {
         setLabelTextEmojiSafe(g, s_pickerTray[i]);
         lv_obj_center(g);
     }
+
+#if defined(DEVICE_TDECK_PRO)
+    lv_obj_t *pager = lv_obj_create(s_emojiPickerModal);
+    if (!pager) {
+        closeEmojiPicker();
+        return;
+    }
+    lv_obj_remove_style_all(pager);
+    lv_obj_set_size(pager, lv_pct(100), 26);
+    lv_obj_clear_flag(pager, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_pad_column(pager, 6, 0);
+    lv_obj_set_flex_flow(pager, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(pager, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    if (!emojiPickerPageBtn(pager, TR("Page Up"), -1)
+        || !emojiPickerPageBtn(pager, TR("Page Down"), 1)) {
+        closeEmojiPicker();
+        return;
+    }
+#endif
 
     refreshEmojiPickerSelection();
 }
@@ -941,12 +1024,23 @@ static void composeBuildModal(bool isReply, const char *mention) {
     composeBuildTouchModal(isReply, mention);
 #else
     const lv_font_t *composeBodyFont = emojiFont(&lv_font_montserrat_12);
-    const lv_coord_t composeInputH = (lv_coord_t)((lv_font_get_line_height(composeBodyFont) * 3) + 6);
+#if defined(DEVICE_TDECK_PRO)
+    const int composeLines = 8;   // the longest message, in this narrow a box
+#else
+    const int composeLines = 3;
+#endif
+    const lv_coord_t composeInputH =
+        (lv_coord_t)((lv_font_get_line_height(composeBodyFont) * composeLines) + 6);
     const lv_coord_t composeModalBottomPad = 2;
 
     int modalW = lv_disp_get_hor_res(NULL) - 24;
     if (modalW < 140) modalW = lv_disp_get_hor_res(NULL) - 8;
+#if defined(DEVICE_TDECK_PRO)
+    // Title, box, and a row each for the count and the key hint.
+    const int modalH = composeInputH + 16 + 2 * lv_font_get_line_height(composeBodyFont) + 14;
+#else
     const int modalH = 104;
+#endif
 
     s_composeModal = lv_obj_create(s_rootScreen);
     lv_obj_set_size(s_composeModal, modalW, modalH);
@@ -1063,7 +1157,15 @@ static void composeBuildModal(bool isReply, const char *mention) {
     lv_obj_add_flag(s_composeCharCount, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_set_style_text_font(s_composeCharCount, composeBodyFont, 0);
     composeStyleMeta(s_composeCharCount);
+#if defined(DEVICE_TDECK_PRO)
+    // Its own row: too narrow a screen to share the hint's.
+    lv_obj_clear_flag(s_composeCharCount, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_set_width(s_composeCharCount, lv_pct(100));
+    lv_obj_set_style_text_align(s_composeCharCount, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_move_to_index(hint, (int32_t)lv_obj_get_child_count(s_composeModal) - 1);
+#else
     lv_obj_align(s_composeCharCount, LV_ALIGN_BOTTOM_RIGHT, -4, -composeModalBottomPad);
+#endif
 
     updateComposeCharCount();
 #endif  // UI_TOUCH_ONLY_PROFILE

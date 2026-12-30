@@ -37,7 +37,10 @@ static void refreshChannelGlow(bool force) {
         if (!btn) continue;
 
         bool active = (i == s_activeChannel);
-        bool animate = s_channelNeedsAttention[i] && !active;
+        const bool attention = s_channelNeedsAttention[i] && !active;
+        // Not on e-paper, where every step of the pulse is a panel refresh: the
+        // count beside the name says it.
+        const bool animate = attention && HAS_UI_THEMES;
         // Any board with the overlay dropdown needs the cursor drawn — without
         // it the list opens with nothing highlighted, so up/down move an
         // invisible selection and the list looks inert even though it isn't.
@@ -49,7 +52,7 @@ static void refreshChannelGlow(bool force) {
 #endif
                                   )
                               && s_cardputerDropdownSelection == i;
-        anyUnread = anyUnread || animate;
+        anyUnread = anyUnread || attention;
         lv_obj_t *lbl = s_channelLabels[i];
 
         ChannelGlowPaint &paint = s_channelGlowPaint[i];
@@ -129,7 +132,7 @@ static void refreshChannelGlow(bool force) {
             lv_obj_set_style_shadow_width(btn, shadowW, 0);
             lv_obj_set_style_shadow_opa(btn, pulseOpa, 0);
         } else {
-            lv_obj_set_style_border_width(btn, active ? 2 : 1, 0);
+            lv_obj_set_style_border_width(btn, active ? 2 : kIdleRowBorder, 0);
             lv_obj_set_style_border_color(btn, active ? lv_color_hex(0x90B4FF) : lv_color_hex(0x2B4D8C), 0);
             lv_obj_set_style_outline_opa(btn, LV_OPA_TRANSP, 0);
             lv_obj_set_style_outline_width(btn, 0, 0);
@@ -208,7 +211,7 @@ static void applyChannelButtonTheme() {
                 : (active ? lv_color_hex(0x2A4FB4) : lv_color_hex(0x102750)),
             0);
         lv_obj_set_style_bg_opa(btn, active ? LV_OPA_90 : LV_OPA_60, 0);
-        lv_obj_set_style_border_width(btn, active ? 2 : 1, 0);
+        lv_obj_set_style_border_width(btn, active ? 2 : kIdleRowBorder, 0);
         lv_obj_set_style_border_color(btn, active ? lv_color_hex(0x90B4FF) : lv_color_hex(0x2B4D8C), 0);
 
         lv_obj_t *lbl = s_channelLabels[i];
@@ -1065,6 +1068,7 @@ static lv_obj_t *buildScreenHeader(lv_obj_t *modal, const char *text) {
         lv_obj_set_style_radius(h.battDot, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_bg_opa(h.battDot, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(h.battDot, headerGoodGreenColor(), 0);
+        uiInkFill(h.battDot);
         lv_obj_set_style_border_width(h.battDot, 1, 0);
         lv_obj_set_style_border_color(h.battDot, lv_color_hex(0x274A84), 0);
 
@@ -1252,6 +1256,11 @@ static void refreshHeaderStatus(bool force) {
                                || (s_chatStatusBox && gpsParent == s_chatStatusBox);
     if (gpsParent && gpsParent == wifiParent) {
         if (packFromRight) {
+#if defined(DEVICE_TDECK_PRO)
+            if (gpsParent == s_chatShortcutBar)   // under the key hints
+                lv_obj_align(s_chatHeaderGps, LV_ALIGN_BOTTOM_RIGHT, -4, -1);
+            else
+#endif
             lv_obj_align(s_chatHeaderGps, LV_ALIGN_RIGHT_MID, -4, 0);
             lv_obj_align_to(s_chatHeaderWifi, s_chatHeaderGps, LV_ALIGN_OUT_LEFT_MID, -7, 0);
         } else {
@@ -1318,7 +1327,11 @@ static void refreshChatAlertIndicator() {
     for (int i = 0; i < MAX_CHANNELS && !unread; i++) {
         unread = s_channelNeedsAttention[i] && i != reading;
     }
+#if HAS_UI_THEMES
     const bool blink = unread && (((millis() / 500UL) & 1UL) == 0UL);
+#else
+    const bool blink = unread;   // held: every flip would be an e-paper refresh
+#endif
 
     const bool onNav = bottomNavEnabled();
     const bool cellLit = onNav && blink;

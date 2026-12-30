@@ -5,7 +5,7 @@ shipping board is listed, one env per line, in [`RELEASE_ENVS`](../RELEASE_ENVS)
 today that is `tdeck` (LilyGo T-Deck Plus), `m9` (Elecrow ThinkNode M9),
 `wio-tracker-l2` (Seeed Wio Tracker L2), `mesh-deck` (Attaky Mesh Deck 1.0, with
 or without the LoRa Pager), `crowpanel-35` (Elecrow CrowPanel Advance 3.5"),
-`tlora-pager-tft` (LilyGo T-LoRa Pager) and
+`tlora-pager-tft` (LilyGo T-LoRa Pager), `tdeck-pro` (LilyGo T-Deck Pro) and
 `tanmatsu` (Nicolai Electronics Tanmatsu). See [HARDWARE.md](HARDWARE.md) for
 the boards themselves.
 
@@ -232,6 +232,20 @@ scripts/build-upload-monitor.sh --pager --just-build
 - The log and serial commands are on the ESP32-S3's own USB. If it will not
   enter download mode by itself, hold **BOOT** while plugging it in.
 - The PSRAM is quad (`qio_qspi`), not octal as on the T-Deck.
+
+### LilyGo T-Deck Pro (`tdeck-pro`)
+
+```
+pio run -e tdeck-pro
+scripts/build-upload-monitor.sh --tdeck-pro --just-build
+```
+
+- The log and serial commands are on the ESP32-S3's own USB. If it will not
+  enter download mode by itself, hold **BOOT** while plugging it in.
+- The PSRAM is quad (`qio_qspi`), not octal as on the T-Deck Plus.
+- The screen is 1-bit e-paper. LVGL renders one bit per pixel, and
+  [`src/ui/00_paper.inc`](../src/ui/00_paper.inc) turns every screen's colours
+  into ink and paper; read it before styling anything.
 
 ### Nicolai Electronics Tanmatsu (`tanmatsu`)
 

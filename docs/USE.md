@@ -224,6 +224,26 @@ There is no touch screen: the wheel and the keyboard do everything.
 - **BOOT** is the screen button: tap it to put the screen away or show the lock
   screen, and hold it to unlock.
 
+### On the T-Deck Pro
+
+The screen is black-and-white e-paper, so Camillia draws it differently: no
+themes, colours or animation. The selected item has a thick border, unread
+messages show as a thick ring round the Chat button, and maps are shaded with
+dots. Touch and the keyboard both work, with the keys in
+[Global shortcuts](#global-shortcuts); there is no trackball.
+
+- **Moving:** **J** and **K** go up and down. **Alt+E** and **Alt+X** do the same
+  while typing too, and **Alt+S** and **Alt+F** go left and right. Alt+F is
+  therefore not Settings here: press **F** by itself. **Alt+Q** is Esc.
+- **Screen off:** hold **BOOT**, or hold **Space** when you are not typing. The
+  panel keeps showing the clock, updated once a minute and when messages arrive.
+  Hold either again to come back; other keys and touch do nothing until then.
+- **Keyboard light:** **Alt+B**.
+- **Emoji:** use **Page Up** and **Page Down** under the list rather than
+  dragging it.
+- **Tools:** the graphs use a solid and a dashed line where other boards use two
+  colours.
+
 ### On the CardputerZero
 
 The CardputerZero runs Camillia as an app. Install the `.deb` from the release

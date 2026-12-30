@@ -678,13 +678,17 @@ static void appendConfigForm(String &out) {
             appendOption(out, val, kNames[i], i == s_cfg.chatStyle);
         }
     }
+    out += "</select></label>";
+#if HAS_UI_THEMES
     char key[8];
     currentThemeKey(key, sizeof key);
-    out += "</select></label><h3>Theme</h3><input type=hidden id=theme-in name=theme value=";
+    out += "<h3>Theme</h3><input type=hidden id=theme-in name=theme value=";
     out += key;
     out += "><div class=theme-filter><input type=search id=theme-filter placeholder='Filter themes' "
            "autocomplete=off><span id=theme-count></span></div><div id=theme-grid class=theme-grid>"
-           "</div><p class=hint>A pick previews here; Save applies it to the device.</p></section>";
+           "</div><p class=hint>A pick previews here; Save applies it to the device.</p>";
+#endif
+    out += "</section>";
 
 #if HAS_AUDIO_ALERTS
     // Sound
@@ -1146,6 +1150,7 @@ static void handleSave() {
     }
     // The theme: "p<preset>" or "c<custom slot>"; anything else keeps the current one.
     uint8_t newTheme = s_cfg.uiTheme, newMode = s_cfg.uiMode;
+#if HAS_UI_THEMES
     {
         const String &t = sServer.arg("theme");
         char *e = nullptr;
@@ -1158,6 +1163,7 @@ static void handleSave() {
             newMode = uiCustomThemeGet((int)n)->mode;
         }
     }
+#endif
     long pin = mcCompanionPin();
     const String &pinText = sServer.arg("pin");
     if (pin != 0 && pinText.length() && (!argInt("pin", pin) || pinText.length() != 6 || pin < 100000)) {

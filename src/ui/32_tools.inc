@@ -171,6 +171,21 @@ static lv_obj_t *makeChartRow(lv_obj_t *parent) {
     return row;
 }
 
+#if !HAS_UI_THEMES
+// Without colours the first series is a solid line and the second a dashed one.
+static void stylePaperChartSeries(lv_event_t *e) {
+    lv_draw_task_t *task = lv_event_get_draw_task(e);
+    if (!task || lv_draw_task_get_type(task) != LV_DRAW_TASK_TYPE_LINE) return;
+    lv_draw_line_dsc_t *line = (lv_draw_line_dsc_t *)lv_draw_task_get_draw_dsc(task);
+    if (!line || line->base.part != LV_PART_ITEMS) return;
+    const bool first = line->base.id1 == 0;
+    line->color = paperInk();
+    line->width = first ? 2 : 1;
+    line->dash_width = first ? 0 : 4;
+    line->dash_gap = first ? 0 : 3;
+}
+#endif
+
 static lv_obj_t *makeToolsChart(lv_obj_t *row) {
     lv_obj_t *c = lv_chart_create(row);
     lv_obj_set_height(c, lv_pct(100));
@@ -186,6 +201,13 @@ static lv_obj_t *makeToolsChart(lv_obj_t *row) {
     lv_obj_set_style_border_width(c, 1, 0);
     lv_obj_set_style_line_color(c, lv_color_hex(0x335D9D), LV_PART_MAIN);
     lv_obj_set_style_line_opa(c, LV_OPA_40, LV_PART_MAIN);
+#if !HAS_UI_THEMES
+    lv_obj_set_style_line_width(c, 1, LV_PART_MAIN);
+    lv_obj_set_style_line_dash_width(c, 1, LV_PART_MAIN);   // a dotted grid
+    lv_obj_set_style_line_dash_gap(c, 3, LV_PART_MAIN);
+    lv_obj_add_event_cb(c, stylePaperChartSeries, LV_EVENT_DRAW_TASK_ADDED, nullptr);
+    lv_obj_add_flag(c, LV_OBJ_FLAG_SEND_DRAW_TASK_EVENTS);
+#endif
     return c;
 }
 
@@ -278,6 +300,8 @@ static void openChUtilChartModal() {
     char hint[80];
 #if UI_TOUCH_ONLY_PROFILE
     snprintf(hint, sizeof(hint), "%s", TR("teal=ChUtil  orange=AirTx  (every 10 s)"));
+#elif !HAS_UI_THEMES
+    snprintf(hint, sizeof(hint), TR("%s=Back  solid=ChUtil  dash=AirTx"), modalCloseKeyLabel());
 #else
     snprintf(hint, sizeof(hint), TR("%s=Back  teal=ChUtil  orange=AirTx  (every 10 s)"),
              modalCloseKeyLabel());
@@ -371,6 +395,8 @@ static void openSnrRssiChartModal() {
     char hint[80];
 #if UI_TOUCH_ONLY_PROFILE
     snprintf(hint, sizeof(hint), "%s", TR("green=SNR  pink=RSSI  (per packet)"));
+#elif !HAS_UI_THEMES
+    snprintf(hint, sizeof(hint), TR("%s=Back  solid=SNR  dash=RSSI"), modalCloseKeyLabel());
 #else
     snprintf(hint, sizeof(hint), TR("%s=Back  green=SNR  pink=RSSI  (per packet)"),
              modalCloseKeyLabel());
@@ -729,9 +755,10 @@ static void openToolsModal() {
         lv_obj_set_style_shadow_width(b, 0, 0);
         lv_obj_add_event_cb(b, onToolsBtnPressed, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         lv_obj_t *l = lv_label_create(b);
-        lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_font(l, btnW < 130 ? &lv_font_montserrat_12 : &lv_font_montserrat_14, 0);
         lv_obj_set_style_text_color(l, lv_color_hex(0xE8F1FF), 0);
-        lv_label_set_text_fmt(l, "%s  %s", defs[i].sym, defs[i].label);
+        lv_label_set_text_fmt(l, btnW < 130 ? "%s\n%s" : "%s  %s", defs[i].sym, defs[i].label);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_center(l);
     }
     if (s_toolsSel < 0 || s_toolsSel >= TOOL_COUNT) s_toolsSel = 0;

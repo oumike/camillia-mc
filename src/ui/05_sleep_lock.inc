@@ -196,8 +196,13 @@ static const lv_font_t *tdeckProBoldRowFont() {
 // Deliberately not the theme palette. This screen is not part of the themed UI
 // — it is what the device looks like when the UI is put away — and a light
 // theme would otherwise light the whole panel to show a clock.
+#if HAS_UI_THEMES
 static inline lv_color_t sleepOverlayInk() { return lv_color_make(255, 255, 255); }
 static inline lv_color_t sleepOverlayBg()  { return lv_color_make(0, 0, 0); }
+#else
+static inline lv_color_t sleepOverlayInk() { return paperInk(); }
+static inline lv_color_t sleepOverlayBg()  { return paperWhite(); }
+#endif
 static inline lv_color_t sleepOverlayTimeChannelInk() { return lv_color_make(32, 160, 255); }
 static inline lv_color_t sleepOverlayNodeInk() { return lv_color_make(64, 220, 112); }
 // The clock gets its own ink rather than sharing the time/channel blue. It is
@@ -844,7 +849,7 @@ static void buildGlanceHeader(lv_obj_t *parent, GlanceHeader &w,
 #if defined(DEVICE_TDECK_PRO)
         // Full strength on the 1-bit e-paper, where partial opacity thresholds
         // to solid or to nothing.
-        lv_obj_set_style_bg_opa(sleepRule, LV_OPA_COVER, 0);
+        uiInkFill(sleepRule);
 #else
         // Dimmer than the type it separates — a divider should organise the
         // screen, not compete with it for attention.

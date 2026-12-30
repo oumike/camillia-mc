@@ -397,6 +397,10 @@ static void navCellApplyInk(lv_obj_t *label, bool lit) {
     }
 
     if (lit) {
+#if !HAS_UI_THEMES
+        // A heavier edge, past the active cell's: a fill would bury the glyph.
+        lv_obj_set_style_border_width(cell, 3, 0);
+#endif
         lv_obj_set_style_bg_color(cell, lv_color_hex(0xF4D35E), 0);
         lv_obj_set_style_bg_opa(cell, LV_OPA_COVER, 0);
         lv_obj_set_style_border_color(cell, lv_color_hex(0xF4D35E), 0);
@@ -469,7 +473,7 @@ static void navBarStyleCell(lv_obj_t *btn, bool isActive) {
             : lvColorFrom565(isActive ? s_ui.selectBg : s_ui.tabIdle),
         0);
     lv_obj_set_style_bg_opa(btn, isActive ? LV_OPA_80 : LV_OPA_60, 0);
-    lv_obj_set_style_border_width(btn, 1, 0);
+    lv_obj_set_style_border_width(btn, isActive && !HAS_UI_THEMES ? 2 : 1, 0);
     lv_obj_set_style_border_color(btn,
                                   isActive ? lv_color_hex(0xE8F1FF) : lv_color_hex(0x335D9D),
                                   0);

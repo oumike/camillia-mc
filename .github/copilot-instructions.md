@@ -69,6 +69,7 @@ Every shipping environment is listed, one per line, in `RELEASE_ENVS`:
 - `mesh-deck` (Attaky Mesh Deck 1.0, also with the LoRa Pager / Pager 1W)
 - `crowpanel-35` (Elecrow CrowPanel Advance 3.5")
 - `tlora-pager-tft` (LilyGo T-LoRa Pager)
+- `tdeck-pro` (LilyGo T-Deck Pro V1.1, e-paper)
 
 `native` is the host-test environment.
 

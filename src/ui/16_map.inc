@@ -279,6 +279,9 @@ static void nodeLocateUpdateLiveMarker() {
 }
 
 static lv_color_t nodeLocateCanvasBgColor() {
+#if !HAS_UI_THEMES
+    return paperWhite();
+#endif
     return (s_cfg.uiMode == UI_MODE_LIGHT) ? lv_color_hex(0xDCE6F6)
                                            : lv_color_hex(0x0A1E45);
 }
@@ -660,6 +663,87 @@ static void nodeLocateStartNextTile() {
 }
 
 
+#if defined(DEVICE_TDECK_PRO)
+// Ordered dither for the 1 bpp panel.
+//
+// LVGL reduces this display's pixels to I1 with a single luminance cut at
+// LV_DRAW_SW_I1_LUM_THRESHOLD (127) and no dithering at all. Every surface an
+// OpenStreetMap tile is made of sits well above that line -- land 0xF2EFE9 is
+// luminance 239, water 0xAAD3DF is 200, building fill 0xD9D0C9 is 211, minor
+// roads are pure white -- so the whole tile crosses to white together and only
+// label text and the darkest road casings survive. That is a map you cannot
+// read.
+//
+// So do the reduction here instead, while the pixels are still RGB565: stretch
+// the narrow band the tiles actually occupy across the full range, then dither
+// to pure black and white. What reaches LVGL's threshold afterwards is already
+// 0 or 255, so it has nothing left to throw away.
+//
+// Bayer rather than error diffusion: tiles land one at a time and the canvas is
+// memmove'd on every pan, so diffused error would seam at tile edges and change
+// pattern as the map moved. The matrix is indexed by each pixel's offset within
+// its own tile, which keeps the texture locked to the map content across both.
+// Tiles are 256 px, a multiple of 8, so the pattern is continuous across a
+// tile boundary as well.
+static constexpr uint8_t kNodeLocateBayer8[64] = {
+     0, 32,  8, 40,  2, 34, 10, 42,
+    48, 16, 56, 24, 50, 18, 58, 26,
+    12, 44,  4, 36, 14, 46,  6, 38,
+    60, 28, 52, 20, 62, 30, 54, 22,
+     3, 35, 11, 43,  1, 33,  9, 41,
+    51, 19, 59, 27, 49, 17, 57, 25,
+    15, 47,  7, 39, 13, 45,  5, 37,
+    63, 31, 55, 23, 61, 29, 53, 21,
+};
+
+// Anything darker than this becomes solid ink. Set just under the darkest fill
+// worth keeping texture in (motorway, luminance 176) so road casings, rail and
+// label text stay solid black while land, water and buildings each land on a
+// visibly different density above it.
+static constexpr int kNodeLocateInkFloor = 160;
+
+static void nodeLocateDitherTile(const NodeLocateTileJob &job) {
+    if (!s_nodeLocateCanvasBuf || s_locateMapW <= 0 || s_locateMapH <= 0) return;
+
+    int x0 = job.drawX;
+    int y0 = job.drawY;
+    int x1 = job.drawX + kNodeLocateTilePx;
+    int y1 = job.drawY + kNodeLocateTilePx;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > s_locateMapW) x1 = s_locateMapW;
+    if (y1 > s_locateMapH) y1 = s_locateMapH;
+    if (x0 >= x1 || y0 >= y1) return;
+
+    for (int y = y0; y < y1; y++) {
+        uint16_t *row = (uint16_t *)(s_nodeLocateCanvasBuf->data
+                                     + y * s_nodeLocateCanvasBuf->header.stride);
+        const int bayerRow = ((y - job.drawY) & 7) * 8;
+        for (int x = x0; x < x1; x++) {
+            const uint16_t px = row[x];
+            const uint8_t r5 = (uint8_t)((px >> 11) & 0x1F);
+            const uint8_t g6 = (uint8_t)((px >> 5) & 0x3F);
+            const uint8_t b5 = (uint8_t)(px & 0x1F);
+            const uint8_t r = (uint8_t)((r5 << 3) | (r5 >> 2));
+            const uint8_t g = (uint8_t)((g6 << 2) | (g6 >> 4));
+            const uint8_t b = (uint8_t)((b5 << 3) | (b5 >> 2));
+            const int lum = (77 * r + 150 * g + 29 * b) >> 8;
+
+            int level = 0;
+            if (lum > kNodeLocateInkFloor) {
+                level = (lum - kNodeLocateInkFloor) * 255
+                        / (255 - kNodeLocateInkFloor);
+            }
+            // Cell n owns the band [4n, 4n+4); the +2 centres the comparison so
+            // a stretched 0 is always black and a stretched 255 always white.
+            const int threshold =
+                kNodeLocateBayer8[bayerRow + ((x - job.drawX) & 7)] * 4 + 2;
+            row[x] = (level > threshold) ? 0xFFFF : 0x0000;
+        }
+    }
+}
+#endif  // DEVICE_TDECK_PRO
+
 static bool nodeLocateComposeTile(const NodeLocateTileJob &job, size_t pngBytes) {
     if (!s_nodeLocateCanvas || !lvObjValid(s_nodeLocateCanvas)
         || !s_nodeLocateCanvasBuf || !nodeLocatePngBufferValid(pngBytes)) {
@@ -686,6 +770,9 @@ static bool nodeLocateComposeTile(const NodeLocateTileJob &job, size_t pngBytes)
     lv_canvas_init_layer(s_nodeLocateCanvas, &layer);
     lv_draw_image(&layer, &imageDsc, &tileArea);
     lv_canvas_finish_layer(s_nodeLocateCanvas, &layer);
+#if defined(DEVICE_TDECK_PRO)
+    nodeLocateDitherTile(job);
+#endif
     if (s_nodeLocateAllNodes) {
         nodeMapPaintRect(job.drawX, job.drawY,
                          job.drawX + kNodeLocateTilePx, job.drawY + kNodeLocateTilePx);
@@ -884,7 +971,8 @@ static bool nodeLocateBuildModal(const char *titleText, bool allNodes) {
     const lv_color_t bodyColor = lightUi ? lv_color_hex(0x13243D) : lv_color_hex(0xE8F1FF);
     const lv_color_t chipBg = lightUi ? lv_color_hex(0xEAF1FB) : lv_color_hex(0x0E285B);
     const lv_color_t chipText = lightUi ? lv_color_hex(0x31445E) : lv_color_hex(0xD9E8FF);
-    const lv_opa_t chipOpa = LV_OPA_70;
+    // Opaque on e-paper: text over the dithered map cannot be read.
+    const lv_opa_t chipOpa = HAS_UI_THEMES ? LV_OPA_70 : LV_OPA_COVER;
 
     s_nodeLocateBackdrop = lv_obj_create(s_rootScreen);
     lv_obj_set_size(s_nodeLocateBackdrop, scrW, scrH);
@@ -1033,6 +1121,7 @@ static bool nodeLocateBuildModal(const char *titleText, bool allNodes) {
         lv_obj_set_style_radius(pinHead, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_bg_color(pinHead, lv_color_hex(0xE04A4A), 0);
         lv_obj_set_style_bg_opa(pinHead, LV_OPA_COVER, 0);
+        uiInkFill(pinHead);
         lv_obj_set_style_border_width(pinHead, 2, 0);
         lv_obj_set_style_border_color(pinHead, lv_color_hex(0xFFFFFF), 0);
 
@@ -1045,6 +1134,7 @@ static bool nodeLocateBuildModal(const char *titleText, bool allNodes) {
         lv_obj_set_style_radius(pinStem, 1, 0);
         lv_obj_set_style_bg_color(pinStem, lv_color_hex(0xE04A4A), 0);
         lv_obj_set_style_bg_opa(pinStem, LV_OPA_COVER, 0);
+        uiInkFill(pinStem);
         lv_obj_set_style_border_width(pinStem, 1, 0);
         lv_obj_set_style_border_color(pinStem, lv_color_hex(0xFFFFFF), 0);
 
@@ -1059,7 +1149,7 @@ static bool nodeLocateBuildModal(const char *titleText, bool allNodes) {
         lv_obj_set_size(ctlCol, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
         lv_obj_clear_flag(ctlCol, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_set_style_bg_color(ctlCol, lv_color_hex(0x102D57), 0);
-        lv_obj_set_style_bg_opa(ctlCol, LV_OPA_70, 0);
+        lv_obj_set_style_bg_opa(ctlCol, HAS_UI_THEMES ? LV_OPA_70 : LV_OPA_COVER, 0);
         lv_obj_set_style_border_color(ctlCol, lv_color_hex(0x3E649B), 0);
         lv_obj_set_style_border_width(ctlCol, 1, 0);
         lv_obj_set_style_radius(ctlCol, 4, 0);
@@ -1079,7 +1169,7 @@ static bool nodeLocateBuildModal(const char *titleText, bool allNodes) {
                 lv_obj_set_size(b, 48, 36);
                 lv_obj_set_style_radius(b, 5, 0);
                 lv_obj_set_style_bg_color(b, lv_color_hex(0x16386F), 0);
-                lv_obj_set_style_bg_opa(b, LV_OPA_80, 0);
+                lv_obj_set_style_bg_opa(b, HAS_UI_THEMES ? LV_OPA_80 : LV_OPA_COVER, 0);
                 lv_obj_set_style_border_color(b, lv_color_hex(0x335D9D), 0);
                 lv_obj_set_style_text_font(l, &lv_font_montserrat_18, 0);
                 lv_obj_set_style_text_color(l, lv_color_hex(0xE8F1FF), 0);
@@ -1207,6 +1297,7 @@ static void nodeMapRebuildOverlay() {
         }
     }
 
+    if (!HAS_UI_THEMES) return;   // no colours for heat on e-paper: dots only
     const size_t heatBytes = (size_t)s_locateMapW * (size_t)s_locateMapH;
     if (!s_nodeMapHeat) {
         s_nodeMapHeat = (uint8_t *)heap_caps_malloc(heatBytes,
@@ -1296,10 +1387,19 @@ static void nodeMapPaintRect(int x0, int y0, int x1, int y1) {
     // A crisp dot on each node, so single nodes are pinpointed rather than
     // only implied by their blob. Outlines first, then cores, so one node's
     // outline never cuts into a neighbour's core.
+#if HAS_UI_THEMES
     static constexpr int kRingR2 = 8;
     static constexpr int kCoreR2 = 3;
     static constexpr uint16_t kRingPx = 0x10C5;   // near-black navy
     static constexpr uint16_t kCorePx = 0xFFFF;
+#else
+    // A black core in a white ring, which is what separates it from the
+    // dithered map.
+    static constexpr int kRingR2 = 25;
+    static constexpr int kCoreR2 = 10;
+    static constexpr uint16_t kRingPx = 0xFFFF;
+    static constexpr uint16_t kCorePx = 0x0000;
+#endif
     for (int pass = 0; pass < 2; pass++) {
         const int r2 = pass ? kCoreR2 : kRingR2;
         const uint16_t color = pass ? kCorePx : kRingPx;

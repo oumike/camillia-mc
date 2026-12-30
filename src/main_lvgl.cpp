@@ -126,6 +126,7 @@ static inline void hapticService() { tdisplayP4HapticService(); }
 // The UI is split into src/ui/*.inc, which are pasted in here in order and
 // compile as this one file: each sees everything declared in the ones above.
 // New code goes in the fragment for its screen, or a new one listed here.
+#include "ui/00_paper.inc"
 #include "ui/01_core.inc"
 #include "ui/02_theme_alerts.inc"
 #include "ui/03_wifi.inc"

@@ -779,7 +779,7 @@
 // the 24 px tiny_ttf instance and its glyph cache, a few KB of LVGL pool:
 // the PSRAM boards' 512 KB-2 MB pools carry it easily, the Cardputer's 80 KB
 // and the 128 KB internal pools keep the smaller tray.
-#if defined(BOARD_HAS_PSRAM) && !defined(DEVICE_CARDPUTER_LORA_HAT)
+#if (defined(BOARD_HAS_PSRAM) || defined(DEVICE_CARDPUTER_ZERO)) && !defined(DEVICE_CARDPUTER_LORA_HAT)
 #define EMOJI_PICKER_LARGE 1
 #else
 #define EMOJI_PICKER_LARGE 0

@@ -20,7 +20,7 @@ static void paintPickerRow(lv_obj_t *row, bool sel) {
     lv_obj_set_style_bg_color(row, sel ? (isLight ? lv_color_hex(0xDCE9FF) : lv_color_hex(0x2A4E8F))
                                        : (isLight ? lv_color_hex(0xEEF4FF) : lv_color_hex(0x123266)), 0);
     lv_obj_set_style_bg_opa(row, sel ? LV_OPA_COVER : (isLight ? LV_OPA_90 : LV_OPA_40), 0);
-    lv_obj_set_style_border_width(row, sel ? 2 : 1, 0);
+    lv_obj_set_style_border_width(row, sel ? 2 : kIdleRowBorder, 0);
     lv_obj_set_style_border_color(row, sel ? (isLight ? lv_color_hex(0x6B86B7) : lv_color_hex(0x90B4FF))
                                            : (isLight ? lv_color_hex(0xA9BEDF) : lv_color_hex(0x2B4D8C)), 0);
 }
