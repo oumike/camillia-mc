@@ -488,9 +488,11 @@ New nodes are added automatically when they advert, as set in
 ### Info screen
 
 The info screen shows **Type**, **Key** (the start of the public key),
-**Heard**, **Route**, **Position** and **Favourite**, with **Actions** and
-**Back** buttons. **Enter** opens the actions menu. **D**, **P** and **L** work
-here too.
+**Heard**, **Route**, **Position** and **Favourite**. **D**, **P**, **R**,
+**F**, **L**, **T**, **X** and **I** do the same here as in the list, and boards
+with a keyboard show them at the bottom of the screen. **Enter** opens the same
+actions as a menu. Boards with a touchscreen have **Actions** and **Back**
+buttons too.
 
 ### Actions menu
 
@@ -529,7 +531,7 @@ unavailable**. Map data © OpenStreetMap.
 | **H** or **C** | Recenter |
 | **Space** | Back to the starting view |
 | **G** | Location menu |
-| **Enter** or **Backspace** | Close |
+| **Enter**, **Backspace** or **Esc** | Close |
 
 ### Location menu
 

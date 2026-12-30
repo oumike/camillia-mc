@@ -3448,6 +3448,7 @@ static void openLegendModal() {
     legendAddText(TR("In Contacts"), &lv_font_montserrat_14, headColor);
     legendAddText(TR("D  Message   P  Path   R  Reset path\n"
                      "F  Favourite   L  Locate   X  Delete\n"
+                     "T  Telemetry   I  Log in (repeaters, rooms)\n"
                      "M  Map   G  Location (GPS, sharing)"),
                   font, bodyColor);
     legendAddText(TR("Sent message marks"), &lv_font_montserrat_14, headColor);
