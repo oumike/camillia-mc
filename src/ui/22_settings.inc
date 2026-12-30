@@ -2271,7 +2271,9 @@ static void importSettingsFrom(const SetImportFile &file) {
     labels[count++] = TR("Cancel");
     char when[32], title[160];
     setImportDateText(file, when, sizeof when);
-    snprintf(title, sizeof title, "%s\n%s\n%s", TR("Replace settings from the card?"), file.label, when);
+    snprintf(title, sizeof title, "%s\n%s\n%s",
+             HAS_SD_CARD || HAS_PAGER_SD ? TR("Replace settings from the card?") : TR("Replace settings from this file?"),
+             file.label, when);
     openPickMenu(title, labels, count,
                  count == 3 ? "ikc" : "ic", onImportConfirmPicked, count - 1);
 }

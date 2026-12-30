@@ -892,6 +892,11 @@ card:
   older backups are kept. Without a set clock it is **mc-config-N.yaml**, the
   first unused number.
 
+On the CardputerZero there is no separate SD card: the launcher app keeps
+these files, and its map tiles, on its own disk, under `~/.config/camillia-mc/fs/`
+(`/camillia/` here is `~/.config/camillia-mc/fs/camillia/`). Copy a file there to
+import it. The desktop app asks where to save or open instead.
+
 The file is plain text, one `key: value` per line. It holds the radio, node
 name, location, contacts, telemetry, companion, advanced, Wi-Fi, Global
 switch and display settings.
