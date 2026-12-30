@@ -153,6 +153,10 @@ void McMesh::hopName(const uint8_t* hop, uint8_t sz, char* out, size_t cap) {
   snprintf(out, cap, "%s", hex);
 }
 
+static void mcDefaultName(const uint8_t* key, char* out, size_t cap) {
+  snprintf(out, cap, "%02X%02X%02X%02X", key[0], key[1], key[2], key[3]);
+}
+
 void McMesh::begin() {
   Lock lock(mu_);
   ds_.begin();
@@ -167,8 +171,7 @@ void McMesh::begin() {
   }
 
   char default_name[12];
-  snprintf(default_name, sizeof default_name, "%02X%02X%02X%02X", self_id.pub_key[0],
-           self_id.pub_key[1], self_id.pub_key[2], self_id.pub_key[3]);
+  mcDefaultName(self_id.pub_key, default_name, sizeof default_name);
   mcPrefsLoad(prefs_, default_name);
   prefs_loaded_ = true;
 
@@ -283,6 +286,13 @@ void McMesh::resendDue() {
 size_t McMesh::channelTextCap() {
   Lock lock(mu_);
   return mcChannelTextCap(strlen(prefs_.node_name));
+}
+
+bool McMesh::nodeNameIsDefault() {
+  Lock lock(mu_);
+  char name[12];
+  mcDefaultName(self_id.pub_key, name, sizeof name);
+  return strcmp(prefs_.node_name, name) == 0;
 }
 
 void McMesh::nodeName(char* out, size_t cap) {

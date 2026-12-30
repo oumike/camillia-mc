@@ -138,6 +138,8 @@ class McMesh : public BaseChatMesh {
   // Bytes one direct message carries (meshcomod MAX_TEXT_LEN).
   size_t directTextCap() const { return MAX_TEXT_LEN; }
   void nodeName(char* out, size_t cap);
+  // Still the name begin() made from the public key.
+  bool nodeNameIsDefault();
   // Our own position, degrees x 1e6 as in adverts; 0/0 clears it. Fed from
   // the GPS by loop(); kept in RAM only, so a reboot starts without one.
   void setSelfPosition(int32_t lat_e6, int32_t lon_e6);

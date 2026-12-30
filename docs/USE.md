@@ -93,6 +93,20 @@ pair). It stores it on its own flash file system, with a second copy kept in
 case the first is lost. Flashing a new version keeps it; only an erase flash or
 a [factory reset](#factory-reset) replaces it.
 
+The first start after an erase or a factory reset walks you through setup:
+
+1. **Restore your latest backup?** appears when a settings file is found, with
+   its name and date. You can also choose another file. A restore restarts the
+   device and ends the setup.
+2. **Name this device.** Leave it empty to keep the default name.
+3. **Radio settings.** Pick your region's preset, or **Other** to set them by
+   hand in Settings later. They must match your mesh.
+4. On a Mesh Deck with a LoRa Pager, which one it is.
+5. A summary, where you can change the name or the radio settings.
+
+**Skip setup** is in every step's menu and keeps what is set so far. Going back
+returns to the step before. If the power goes before the end, it asks again.
+
 - **Node name:** defaults to the first four bytes of your public key as eight
   hex characters, for example `3FA8C210`. Change it in **Settings → Radio & Identity → Node name**.
 - **Channels:** you start with one channel, **Public**, the standard MeshCore

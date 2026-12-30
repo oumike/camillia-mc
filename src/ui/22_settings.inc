@@ -2001,6 +2001,8 @@ static void applyBackupLists(const McBackup &b, int &chAdded, int &ctAdded) {
     }
 }
 
+static void onboardingMarkDone();   // 33_onboarding.inc
+
 static void applyImport() {
     McCfgSnapshot &s = *s_setImport;
     int failed = 0;
@@ -2087,6 +2089,7 @@ static void applyImport() {
         setDropImport();
         if (ok) {
             // The mesh holds the key it booted with; the new one needs a fresh start.
+            onboardingMarkDone();
             flushPersistentState();
             the_mesh.saveNow();
             gcSaveNow();
@@ -2115,6 +2118,7 @@ static void applyImport() {
     snprintf(msg + used, sizeof msg - used, "\n%s", TR("Rebooting..."));
     openCfgActionMessageModal(msg, TR("Import settings"));
     lv_refr_now(NULL);
+    onboardingMarkDone();
     persistConfigToPrefs();
     flushPersistentState();
     the_mesh.saveNow();
@@ -2288,20 +2292,17 @@ static void onImportFilePicked(int idx) {
     setFreeImportFiles();
 }
 
-static void importSettings() {
-    setDropImport();
+// Lists the settings files in s_setImportFiles, newest first. Returns an error
+// message, or nullptr; the caller frees the list.
+static const char *setCollectImportFiles() {
     setFreeImportFiles();
     s_setImportFiles = (SetImportFile *)setAlloc(sizeof(SetImportFile) * kSetImportMaxFiles);
-    if (!s_setImportFiles) {
-        openCfgActionMessageModal(TR("Out of memory."), TR("Import settings"));
-        return;
-    }
+    if (!s_setImportFiles) return TR("Out of memory.");
     {
         NodesMapFsGuard fsGuard;
         if (!fsGuard.locked() || !sdBegin(/*force=*/true)) {
             setFreeImportFiles();
-            openCfgActionMessageModal(TR("No SD card."), TR("Import settings"));
-            return;
+            return TR("No SD card.");
         }
         fs::FS &fs = storageFs();
         setScanImportDir(fs, kSetExportDir, true);
@@ -2310,7 +2311,15 @@ static void importSettings() {
     }
     if (s_setImportFileCount == 0) {
         setFreeImportFiles();
-        openCfgActionMessageModal(TR("No settings file on the card."), TR("Import settings"));
+        return TR("No settings file on the card.");
+    }
+    return nullptr;
+}
+
+static void importSettings() {
+    setDropImport();
+    if (const char *err = setCollectImportFiles()) {
+        openCfgActionMessageModal(err, TR("Import settings"));
         return;
     }
     if (s_setImportFileCount == 1) {

@@ -147,6 +147,7 @@ static inline void hapticService() { tdisplayP4HapticService(); }
 #include "ui/26_header_channels.inc"
 #include "ui/31_repeater_room.inc"
 #include "ui/32_tools.inc"
+#include "ui/33_onboarding.inc"
 #include "ui/30_build_ui.inc"
 
 // True when nothing full-screen sits in front of the chat panel. Every modal
@@ -593,6 +594,7 @@ void setup() {
                                   TR("Radio"));
     }
 #endif
+    onboardingBegin();
     s_lastActivityMs = millis();
     Serial.printf("[lvgl-poc] started (%dx%d)\n", displayDev().width(), displayDev().height());
     // Repeat of the boot-time report. The early copy runs before USB CDC has
@@ -882,6 +884,7 @@ void loop() {
     LOOP_PHASE("wifi", serviceWifiStation(now));
     LOOP_PHASE("webcfg", { webCfgLoop(); serviceWebApprovalPrompt(); });
     LOOP_PHASE("settings", serviceSettings(now));
+    LOOP_PHASE("onboard", serviceOnboarding());
     LOOP_PHASE("power", powerMgrService(now));
     LOOP_PHASE("cfgflush", serviceConfigFlush(now));
     // The mesh runs on this task because the radio shares its SPI bus with the
