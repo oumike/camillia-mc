@@ -74,12 +74,12 @@ static void test_wadamesh_backup() {
   TEST_ASSERT_EQUAL(16, g_b.cfg.channels[0].secret_len);
   TEST_ASSERT_EQUAL_HEX8(0x8b, g_b.cfg.channels[0].secret[0]);
   TEST_ASSERT_EQUAL(32, g_b.cfg.channels[1].secret_len);
-  TEST_ASSERT_EQUAL(1, g_b.contact_count);
-  TEST_ASSERT_EQUAL_STRING("Hill", g_b.contacts[0].name);
-  TEST_ASSERT_EQUAL(2, g_b.contacts[0].type);
-  TEST_ASSERT_EQUAL(1, g_b.contacts[0].flags);
-  TEST_ASSERT_EQUAL(42500000, g_b.contacts[0].lat);
-  TEST_ASSERT_EQUAL(1766000100u, g_b.contacts[0].lastmod);
+  TEST_ASSERT_EQUAL(1, g_b.cfg.contact_count);
+  TEST_ASSERT_EQUAL_STRING("Hill", g_b.cfg.contacts[0].name);
+  TEST_ASSERT_EQUAL(2, g_b.cfg.contacts[0].type);
+  TEST_ASSERT_EQUAL(1, g_b.cfg.contacts[0].flags);
+  TEST_ASSERT_EQUAL(42500000, g_b.cfg.contacts[0].lat);
+  TEST_ASSERT_EQUAL(1766000100u, g_b.cfg.contacts[0].lastmod);
   TEST_ASSERT_EQUAL(2, g_b.skipped);   // the short channel secret and the short contact key
 }
 
@@ -100,9 +100,9 @@ static void test_stock_app_backup() {
   TEST_ASSERT_FLOAT_WITHIN(0.01f, 62.5f, g_b.cfg.radio.bw);
   TEST_ASSERT_EQUAL(0u, g_b.cfg.opts_has);
   TEST_ASSERT_FALSE(g_b.cfg.has & (MC_CFG_GPS | MC_CFG_WIFI_SSID | MC_CFG_BLE_PIN));
-  TEST_ASSERT_EQUAL(1, g_b.contact_count);
-  TEST_ASSERT_EQUAL(-33500000, g_b.contacts[0].lat);
-  TEST_ASSERT_EQUAL(151250000, g_b.contacts[0].lon);
+  TEST_ASSERT_EQUAL(1, g_b.cfg.contact_count);
+  TEST_ASSERT_EQUAL(-33500000, g_b.cfg.contacts[0].lat);
+  TEST_ASSERT_EQUAL(151250000, g_b.cfg.contacts[0].lon);
 }
 
 static void test_bad_values_are_left_out() {

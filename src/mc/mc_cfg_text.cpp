@@ -65,6 +65,16 @@ bool parseLong(const char* v, long lo, long hi, long& out) {
   return true;
 }
 
+// strtoull, as a long is 32 bits on the devices.
+bool parseU32(const char* v, uint32_t& out) {
+  if (*v < '0' || *v > '9') return false;
+  char* end = nullptr;
+  unsigned long long n = strtoull(v, &end, 10);
+  if (*end || n > UINT32_MAX) return false;
+  out = (uint32_t)n;
+  return true;
+}
+
 bool parseFloat(const char* v, float& out) {
   if (!*v) return false;
   char* end = nullptr;
@@ -196,6 +206,29 @@ bool parseDeg(const char* v, double lim, int32_t& out) {
   if (!end || *end || !(d >= -lim && d <= lim)) return false;
   out = (int32_t)(d * 1e6 + (d < 0 ? -0.5 : 0.5));
   return true;
+}
+
+// "<key in hex> <type> <flags> <lat> <lon> <last advert> <last change> <name>".
+// Splits v in place. The name is the rest of the line, spaces included.
+bool parseContact(char* v, McCfgContact& c) {
+  char* f[7];
+  for (char*& field : f) {
+    field = v;
+    v = strchr(v, ' ');
+    if (!v) return false;
+    *v++ = '\0';
+  }
+  memset(&c, 0, sizeof c);
+  long type, flags;
+  if (mcHexDecode(f[0], c.pub_key, sizeof c.pub_key) != (int)sizeof c.pub_key) return false;
+  bool any = false;
+  for (uint8_t b : c.pub_key) any = any || b;
+  if (!any || !parseLong(f[1], 1, 15, type) || !parseLong(f[2], 0, 255, flags)) return false;
+  if (!parseDeg(f[3], 90.0, c.lat) || !parseDeg(f[4], 180.0, c.lon)) return false;
+  if (!parseU32(f[5], c.last_advert) || !parseU32(f[6], c.lastmod)) return false;
+  c.type = (uint8_t)type;
+  c.flags = (uint8_t)flags;
+  return copyStr(c.name, sizeof c.name, v);
 }
 
 int hexVal(char c) {
@@ -330,6 +363,15 @@ size_t mcCfgWrite(const McCfgSnapshot& s, bool withIdentity, char* out, size_t c
     const size_t used = strlen(val);
     snprintf(val + used, sizeof val - used, " %s", c.name);
     putStr(o, "channel", val);
+  }
+  for (int i = 0; i < s.contact_count && i < kMcCfgMaxContacts; i++) {
+    const McCfgContact& c = s.contacts[i];
+    char key[2 * sizeof(c.pub_key) + 1];
+    char val[192];
+    mcHexEncode(c.pub_key, sizeof c.pub_key, key, sizeof key);
+    snprintf(val, sizeof val, "%s %u %u %.6f %.6f %lu %lu %s", key, (unsigned)c.type, (unsigned)c.flags,
+             c.lat / 1e6, c.lon / 1e6, (unsigned long)c.last_advert, (unsigned long)c.lastmod, c.name);
+    putStr(o, "contact", val);
   }
   if (withIdentity && (s.has & MC_CFG_IDENTITY) && mcIdentityLenValid(s.identity_len)) {
     char hex[2 * sizeof(s.identity) + 1];
@@ -664,6 +706,8 @@ bool mcCfgParse(const char* text, size_t len, McCfgSnapshot& s) {
           s.channels[s.channel_count++] = c;
         }
       }
+    } else if (!strcmp(key, "contact")) {
+      if (s.contact_count < kMcCfgMaxContacts && parseContact(val, s.contacts[s.contact_count])) s.contact_count++;
     } else if (!strcmp(key, "private_key")) {
       uint8_t buf[sizeof s.identity];
       int got = mcHexDecode(val, buf, sizeof buf);

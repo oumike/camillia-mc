@@ -82,6 +82,9 @@ enum McOptField : uint32_t {
 
 static constexpr int kMcCfgMaxChannels = 40;   // MAX_GROUP_CHANNELS
 static constexpr int kMcCfgMaxWifi = 5;        // CFG_SAVED_WIFI_MAX
+static constexpr int kMcCfgMaxContacts = 350;  // MAX_CONTACTS
+// Holds every setting, channel and contact with the longest names, all escaped.
+static constexpr size_t kMcCfgTextCap = 88 * 1024;
 
 struct McCfgChannel {
   char name[32];
@@ -94,6 +97,16 @@ struct McCfgWifi {
   char pass[64];
 };
 
+struct McCfgContact {
+  uint8_t pub_key[32];
+  char name[32];
+  uint8_t type;        // MC_ADV_*
+  uint8_t flags;       // bit 0 favourite, bits 1..3 the telemetry permissions
+  int32_t lat, lon;    // degrees x 1e6
+  uint32_t last_advert, lastmod;
+};
+
+// About 40 KB: never on a device's stack.
 struct McCfgSnapshot {
   uint64_t has;   // McCfgField bits
   char node_name[32];
@@ -141,6 +154,9 @@ struct McCfgSnapshot {
   // In slot order. A file from before channels were exported has none.
   McCfgChannel channels[kMcCfgMaxChannels];
   int channel_count;
+  // The route to a contact is not kept: it is found again.
+  McCfgContact contacts[kMcCfgMaxContacts];
+  int contact_count;
 };
 
 // Copies the fields src_has names from src into dst; scope_key is left for

@@ -230,7 +230,7 @@ bool readChannel(JsonObjectConst c, McCfgChannel& out) {
   return true;
 }
 
-bool readContact(JsonObjectConst c, McBackupContact& out) {
+bool readContact(JsonObjectConst c, McCfgContact& out) {
   memset(&out, 0, sizeof out);
   if (!hexField(c["public_key"], out.pub_key, 32) || isZero(out.pub_key, 32)) return false;
   uint32_t u;
@@ -305,11 +305,11 @@ bool mcBackupJsonParse(const char* text, size_t len, McBackup& b) {
       b.skipped++;
   }
   for (JsonVariantConst v : root["contacts"].as<JsonArrayConst>()) {
-    if (b.contact_count < kMcBackupMaxContacts && v.is<JsonObjectConst>() &&
-        readContact(v, b.contacts[b.contact_count]))
-      b.contact_count++;
+    if (s.contact_count < kMcCfgMaxContacts && v.is<JsonObjectConst>() &&
+        readContact(v, s.contacts[s.contact_count]))
+      s.contact_count++;
     else
       b.skipped++;
   }
-  return s.has != 0 || s.opts_has != 0 || s.channel_count > 0 || b.contact_count > 0;
+  return s.has != 0 || s.opts_has != 0 || s.channel_count > 0 || s.contact_count > 0;
 }

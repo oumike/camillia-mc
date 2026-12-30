@@ -459,6 +459,69 @@ static void test_channels_round_trip() {
   TEST_ASSERT_EQUAL_STRING("Good", r.channels[0].name);
 }
 
+static void test_contacts_round_trip() {
+  static McCfgSnapshot s, r;
+  static char buf[kMcCfgTextCap];
+  s = McCfgSnapshot{};
+  auto add = [](const char* name, uint8_t fill, uint8_t type, uint8_t flags, int32_t lat, int32_t lon) {
+    McCfgContact& c = s.contacts[s.contact_count++];
+    memset(c.pub_key, fill, sizeof c.pub_key);
+    snprintf(c.name, sizeof c.name, "%s", name);
+    c.type = type;
+    c.flags = flags;
+    c.lat = lat;
+    c.lon = lon;
+    c.last_advert = 4000000000u;   // past a 32-bit long
+    c.lastmod = 1766000100u;
+  };
+  add("Hill", 0x01, 2, 1, 43700001, -79400001);
+  add(" two  words \"q\" # \\ : ", 0xab, 1, 0x0E, -90000000, 180000000);
+  add("", 0xff, 3, 0xff, 0, 0);
+  size_t n = mcCfgWrite(s, false, buf, sizeof buf);
+  TEST_ASSERT_GREATER_THAN(0, n);
+  TEST_ASSERT_TRUE(mcCfgParse(buf, n, r));
+  TEST_ASSERT_EQUAL(3, r.contact_count);
+  TEST_ASSERT_EQUAL_MEMORY(s.contacts, r.contacts, 3 * sizeof(McCfgContact));
+
+  // Every contact and channel, with the longest names, all escaped, still fits.
+  s.contact_count = 0;
+  while (s.contact_count < kMcCfgMaxContacts)
+    add("\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"", 0xfe, 15, 255, -89999999, -179999999);
+  while (s.channel_count < kMcCfgMaxChannels) {
+    McCfgChannel& c = s.channels[s.channel_count++];
+    memset(c.name, '"', sizeof c.name - 1);
+    memset(c.secret, 0xfe, sizeof c.secret);
+    c.secret_len = 32;
+  }
+  n = mcCfgWrite(s, false, buf, sizeof buf);
+  TEST_ASSERT_GREATER_THAN(0, n);
+  TEST_ASSERT_LESS_THAN(sizeof buf - 3000, n);   // the settings need under 3000
+  TEST_ASSERT_TRUE(mcCfgParse(buf, n, r));
+  TEST_ASSERT_EQUAL(kMcCfgMaxContacts, r.contact_count);
+  TEST_ASSERT_EQUAL(kMcCfgMaxChannels, r.channel_count);
+  TEST_ASSERT_EQUAL_MEMORY(s.contacts, r.contacts, sizeof s.contacts);
+
+  // Each bad one is left out; the rest of the file still loads.
+#define KEY "0101010101010101010101010101010101010101010101010101010101010101"
+  const char* bad =
+      "format: \"camillia-mc 1\"\n"
+      "contact: \"0101 1 0 0 0 1 1 Short key\"\n"
+      "contact: \"0000000000000000000000000000000000000000000000000000000000000000 1 0 0 0 1 1 Zero\"\n"
+      "contact: \"" KEY " 0 0 0 0 1 1 Type\"\n"
+      "contact: \"" KEY " 1 256 0 0 1 1 Flags\"\n"
+      "contact: \"" KEY " 1 0 91 0 1 1 Lat\"\n"
+      "contact: \"" KEY " 1 0 0 0 -1 1 Time\"\n"
+      "contact: \"" KEY " 1 0 0 0 1 4294967296 Time\"\n"
+      "contact: \"" KEY " 1 0 0 0 1\"\n"
+      "contact: \"" KEY " 1 0 0 0 1 1 A name that is too long to be stored\"\n"
+      "contact: \"" KEY " 1 0 0 0 1 1 Good\"\n"
+      "# end of Camillia settings\n";
+#undef KEY
+  TEST_ASSERT_TRUE(mcCfgParse(bad, strlen(bad), r));
+  TEST_ASSERT_EQUAL(1, r.contact_count);
+  TEST_ASSERT_EQUAL_STRING("Good", r.contacts[0].name);
+}
+
 static void test_text_size_roundtrip_and_bounds() {
   McCfgSnapshot s;
   memset(&s, 0, sizeof s);
@@ -499,6 +562,7 @@ int main(int, char**) {
   RUN_TEST(test_sound_roundtrip_and_bounds);
   RUN_TEST(test_text_size_roundtrip_and_bounds);
   RUN_TEST(test_channels_round_trip);
+  RUN_TEST(test_contacts_round_trip);
   RUN_TEST(test_every_field_round_trips);
   return UNITY_END();
 }

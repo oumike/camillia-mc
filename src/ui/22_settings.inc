@@ -1766,8 +1766,6 @@ static constexpr uint64_t kSetSystemFields =
 static constexpr uint64_t kSetSystemFields = 0;
 #endif
 
-static constexpr size_t kSetCfgTextCap = 12 * 1024;   // every channel slot in use fits
-
 static void *setAlloc(size_t n) {
     void *p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     return p ? p : heap_caps_malloc(n, MALLOC_CAP_8BIT);
@@ -1871,6 +1869,20 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
         memcpy(c.secret, d.channel.secret, sizeof c.secret);
         c.secret_len = (uint8_t)mcChannelKeyLen(c.secret);
     }
+    static_assert(kMcCfgMaxContacts == MAX_CONTACTS, "every contact fits");
+    ContactInfo ct;
+    for (int i = 0; the_mesh.contactAt(i, ct) && s.contact_count < kMcCfgMaxContacts; i++) {
+        if (!ct.type) continue;   // a guest's login, not a contact
+        McCfgContact &c = s.contacts[s.contact_count++];
+        memcpy(c.pub_key, ct.id.pub_key, sizeof c.pub_key);
+        utf8util::copyTruncate(c.name, sizeof c.name, ct.name);
+        c.type = ct.type;
+        c.flags = ct.flags;
+        c.lat = ct.gps_lat;
+        c.lon = ct.gps_lon;
+        c.last_advert = ct.last_advert_timestamp;
+        c.lastmod = ct.lastmod;
+    }
     if (withKey) {
         const size_t n = the_mesh.exportIdentity(s.identity, sizeof s.identity);
         if (mcIdentityLenValid(n)) {
@@ -1886,13 +1898,13 @@ static char s_setExportName[48] = "";
 
 static void exportSettingsTo(const char *path) {
     McCfgSnapshot *s = (McCfgSnapshot *)setAlloc(sizeof(McCfgSnapshot));
-    char *text = (char *)setAlloc(kSetCfgTextCap);
+    char *text = (char *)setAlloc(kMcCfgTextCap);
     const char *result = nullptr;
     if (!s || !text) {
         result = TR("Out of memory.");
     } else {
         setFillSnapshot(*s, s_setExportKey);
-        const size_t n = mcCfgWrite(*s, s_setExportKey, text, kSetCfgTextCap);
+        const size_t n = mcCfgWrite(*s, s_setExportKey, text, kMcCfgTextCap);
         NodesMapFsGuard fsGuard;
         if (n == 0) {
             result = TR("Settings did not fit the export buffer.");
@@ -1908,7 +1920,7 @@ static void exportSettingsTo(const char *path) {
         }
         // The key does not linger in RAM once it is on the card.
         memset(s, 0, sizeof *s);
-        memset(text, 0, kSetCfgTextCap);
+        memset(text, 0, kMcCfgTextCap);
     }
     if (s) heap_caps_free(s);
     if (text) heap_caps_free(text);
@@ -1963,7 +1975,7 @@ static void exportSettings() {
     pickMenuSetCheckbox(0, &s_setExportKey);
 }
 
-// The settings being imported. A JSON backup also brings contacts; s_setImport then points at s_setBackup->cfg.
+// The settings being imported. For a JSON backup s_setImport points at s_setBackup->cfg.
 static McCfgSnapshot *s_setImport = nullptr;
 static McBackup *s_setBackup = nullptr;
 
@@ -2009,14 +2021,18 @@ static int applyImportChannels(const McCfgSnapshot &s) {
     return added;
 }
 
-// The same for a backup's contacts.
-static int applyBackupContacts(const McBackup &b) {
+// The same for its contacts.
+static int applyImportContacts(const McCfgSnapshot &s) {
     int added = 0;
     const uint32_t now = the_mesh.rtcNow();
-    for (int i = 0; i < b.contact_count; i++) {
-        const McBackupContact &bk = b.contacts[i];
+    for (int i = 0; i < s.contact_count; i++) {
+        const McCfgContact &bk = s.contacts[i];
         ContactInfo c;
-        if (the_mesh.contactByKey(bk.pub_key, c)) continue;
+        if (the_mesh.contactByKey(bk.pub_key, c)) {
+            // One heard again since keeps what it has, and gets back its star and permissions.
+            the_mesh.setContactFlags(bk.pub_key, c.flags | bk.flags);
+            continue;
+        }
         memset(&c, 0, sizeof c);
         c.id = mesh::Identity(bk.pub_key);
         memcpy(c.name, bk.name, sizeof c.name);
@@ -2029,8 +2045,7 @@ static int applyBackupContacts(const McBackup &b) {
         c.gps_lat = bk.lat;
         c.gps_lon = bk.lon;
         c.sync_since = 0;
-        if (!the_mesh.addOrUpdateContact(c)) break;  // table full
-        added++;
+        if (the_mesh.addOrUpdateContact(c)) added++;   // refused when the table is full
     }
     return added;
 }
@@ -2133,10 +2148,9 @@ static void applyImport() {
     if (s.has & MC_CFG_WIFI_ON) setWifiEnabled(s.wifi_on);
     else if (s.has & MC_CFG_WIFI_SSID) wifiRejoin();
 
-    const bool fromBackup = s_setBackup != nullptr;
     const int chAdded = applyImportChannels(s);
-    const int ctAdded = fromBackup ? applyBackupContacts(*s_setBackup) : 0;
-    const bool hadChannels = s.channel_count > 0;
+    const int ctAdded = applyImportContacts(s);
+    const bool hadLists = s.channel_count > 0 || s.contact_count > 0;
 
     if (s.has & MC_CFG_IDENTITY) {
         const bool ok = the_mesh.importIdentity(s.identity, s.identity_len);
@@ -2161,19 +2175,12 @@ static void applyImport() {
     char msg[192];
     if (failed) snprintf(msg, sizeof msg, TR("Imported; %d setting(s) were refused."), failed);
     else        snprintf(msg, sizeof msg, "%s", TR("Settings imported."));
-    if (fromBackup) {
-        const size_t used = strlen(msg);
-        msg[used] = '\n';
-        snprintf(msg + used + 1, sizeof msg - used - 1, TR("Added %d channel(s) and %d contact(s)."),
-                 chAdded, ctAdded);
-    } else {
-        const size_t used = strlen(msg);
-        msg[used] = '\n';
-        if (hadChannels) snprintf(msg + used + 1, sizeof msg - used - 1, TR("Added %d channel(s)."), chAdded);
-        else             snprintf(msg + used + 1, sizeof msg - used - 1, "%s", TR("This file holds no channels."));
-    }
+    size_t used = strlen(msg);
+    msg[used++] = '\n';
+    if (hadLists) snprintf(msg + used, sizeof msg - used, TR("Added %d channel(s) and %d contact(s)."), chAdded, ctAdded);
+    else          snprintf(msg + used, sizeof msg - used, "%s", TR("This file holds no channels or contacts."));
     // Always restarts: starting up is the one path that reads every setting.
-    const size_t used = strlen(msg);
+    used = strlen(msg);
     snprintf(msg + used, sizeof msg - used, "\n%s", TR("Rebooting..."));
     openCfgActionMessageModal(msg, TR("Import settings"));
     lv_refr_now(NULL);
@@ -2262,7 +2269,7 @@ static void setImportDateText(const SetImportFile &file, char *out, size_t cap) 
 // Returns an error message, or nullptr.
 static const char *setLoadImport(const SetImportFile &file) {
     setDropImport();
-    const size_t cap = file.json ? kSetJsonCap : kSetCfgTextCap;
+    const size_t cap = file.json ? kSetJsonCap : kMcCfgTextCap;
     char *text = (char *)setAlloc(cap);
     if (file.json) {
         s_setBackup = (McBackup *)setAlloc(sizeof(McBackup));
@@ -2319,7 +2326,7 @@ static void importSettingsFrom(const SetImportFile &file) {
     int count = 0;
     if (s_setBackup) {
         snprintf(summary, sizeof summary, TR("Import (%d channels, %d contacts)"),
-                 s_setImport->channel_count, s_setBackup->contact_count);
+                 s_setImport->channel_count, s_setImport->contact_count);
         s_setImportActs[count] = kImpApplyNoKey;
         labels[count++] = summary;
         if (hasKey) {
@@ -2332,12 +2339,12 @@ static void importSettingsFrom(const SetImportFile &file) {
     }
     s_setImportActs[count] = kImpCancel;
     labels[count++] = TR("Cancel");
-    char when[32], channels[40], title[200];
+    char when[32], lists[64], title[224];
     setImportDateText(file, when, sizeof when);
-    snprintf(channels, sizeof channels, TR("Channels: %d"), s_setImport->channel_count);
+    snprintf(lists, sizeof lists, TR("Channels: %d, contacts: %d"), s_setImport->channel_count, s_setImport->contact_count);
     snprintf(title, sizeof title, "%s\n%s\n%s%s%s",
              HAS_SD_CARD || HAS_PAGER_SD ? TR("Replace settings from the card?") : TR("Replace settings from this file?"),
-             file.label, when, s_setBackup ? "" : "\n", s_setBackup ? "" : channels);
+             file.label, when, s_setBackup ? "" : "\n", s_setBackup ? "" : lists);
     openPickMenu(title, labels, count,
                  count == 3 ? "ikc" : "ic", onImportConfirmPicked, count - 1);
 }
