@@ -382,6 +382,23 @@ static void pickMenuSetCheckbox(int row, bool *value) {
     pickMenuShowCheck();
 }
 
+// A second, smaller-print line under the name of `row` in the menu just opened.
+static void pickMenuSetDetail(int row, const char *detail) {
+    if (!s_pickMenuModal || row < 0 || row >= s_pickMenuCount) return;
+    lv_obj_t *btn = s_pickMenuRows[row];
+    lv_obj_set_height(btn, 36);
+    lv_obj_t *name = lv_obj_get_child(btn, 0);
+    lv_obj_set_height(name, 15);   // one line, so a long name ends in dots
+    lv_obj_align(name, LV_ALIGN_TOP_MID, 0, 0);
+    lv_obj_t *lbl = lv_label_create(btn);
+    lv_obj_set_style_text_font(lbl, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(lbl, chanModalRowTextColor(), 0);
+    lv_obj_set_style_text_opa(lbl, LV_OPA_80, 0);
+    lv_label_set_text(lbl, detail);
+    lv_obj_align(lbl, LV_ALIGN_BOTTOM_MID, 0, 0);
+    refreshPickMenuSelection();   // the rows have moved
+}
+
 // Three color squares at the right of `row` in the menu just opened, its name at
 // the left: a theme's background, panel and accent (camillia-mt).
 static void pickMenuAddSwatches(int row, const uint16_t (&colors)[3]) {

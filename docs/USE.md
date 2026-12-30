@@ -908,8 +908,11 @@ private key: keep the card safe.** Without it, the file holds no key.
   `meshcore-backup-YYYYMMDD-HHMMSS.json`) at the top of the card, in
   `/camillia/` or in `/SETTINGS/`.
 
-With more than one file it asks **Import which file?**, Camillia files first,
-newest first. It then asks **Replace settings from the card?**:
+With more than one file it asks **Import which file?**, newest first, with the
+date and time each was made. That is the stamp in the file's name, or else the
+file's date on the card; **No date** means it was saved with no clock set. Only
+the 31 newest are listed. It then asks **Replace settings from the card?**, with
+the file's name and date:
 
 - **Import (restarts)** applies the settings. For a backup this row reads
   **Import (N channels, M contacts)** and leaves your private key alone.

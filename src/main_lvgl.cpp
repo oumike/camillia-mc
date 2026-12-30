@@ -20,6 +20,7 @@
 #include "ota_update.h"
 #include "about_qr.h"
 #include "tz_options.h"
+#include "settings_files.h"
 #include "mc/mc_backup_json.h"
 #include "mc/mc_cfg_text.h"
 #include "mc/mc_radio.h"
