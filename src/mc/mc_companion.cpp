@@ -26,11 +26,17 @@
 #endif
 
 #include "battery_util.h"
+#include "config.h"   // HAS_GPS, HAS_SYSTEM_SETTINGS
+#include "gps.h"
 #include "mc/mc_companion_proto.h"
 #include "mc/mc_mesh.h"
 
 #ifndef APP_VERSION
 #define APP_VERSION "dev"
+#endif
+
+#ifndef HAS_GPS
+#error "HAS_GPS comes from the board header (config.h)"
 #endif
 
 namespace {
@@ -534,7 +540,7 @@ void Companion::handle(BaseSerialInterface* from, const uint8_t* f, size_t len) 
       d.max_channels = kPhoneChannels;
       d.ble_pin = pin_;
       d.build_date = __DATE__;
-      d.manufacturer = "LilyGo T-Deck (Camillia)";
+      d.manufacturer = mcBoardName();
       d.version = APP_VERSION;
       McMeshOpts mo;
       mesh_->meshOpts(mo);
@@ -823,8 +829,26 @@ void Companion::handle(BaseSerialInterface* from, const uint8_t* f, size_t len) 
     }
 
     case MCC_CMD_GET_CUSTOM_VARS:
+      // The app takes a "gps" here to mean the device has a receiver.
       o[0] = MCC_RESP_CUSTOM_VARS;
+#if HAS_GPS
+      memcpy(o + 1, mesh_->gpsEnabled() ? "gps:1" : "gps:0", 5);
+      return reply(o, 6);
+#else
       return reply(o, 1);
+#endif
+
+    case MCC_CMD_SET_CUSTOM_VAR: {
+#if HAS_GPS && !HAS_SYSTEM_SETTINGS
+      const int on = mccGpsVar(f + 1, len - 1);
+      if (on < 0 || !mesh_->setGpsEnabled(on)) return replyErr(MCC_ERR_ILLEGAL_ARG);
+      gpsSetEnabled(on);
+      if (!on) mesh_->setSelfPosition(0, 0);
+      return replyOk();
+#else
+      return replyErr(MCC_ERR_ILLEGAL_ARG);
+#endif
+    }
 
     case MCC_CMD_GET_TUNING_PARAMS:
     {

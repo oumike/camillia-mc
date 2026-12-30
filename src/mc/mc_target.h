@@ -157,7 +157,7 @@ class McBoard : public ESP32Board {
 #elif defined(DEVICE_CROWPANEL_35)
   const char* getManufacturerName() const override { return "Elecrow CrowPanel Advance 3.5"; }
 #else
-  const char* getManufacturerName() const override { return "LilyGo T-Deck"; }
+  const char* getManufacturerName() const override { return "LilyGo T-Deck / T-Deck Plus"; }
 #endif
 };
 #endif

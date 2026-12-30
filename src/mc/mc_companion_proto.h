@@ -49,6 +49,7 @@ enum : uint8_t {
   MCC_CMD_SET_DEVICE_PIN = 37,
   MCC_CMD_SET_OTHER_PARAMS = 38,
   MCC_CMD_GET_CUSTOM_VARS = 40,
+  MCC_CMD_SET_CUSTOM_VAR = 41,
   MCC_CMD_GET_TUNING_PARAMS = 43,
   MCC_CMD_SET_FLOOD_SCOPE = 54,
   MCC_CMD_SET_AUTOADD_CONFIG = 58,
@@ -246,3 +247,6 @@ class MccSendTable {
   Entry e_[kSize] = {};
   int next_ = 0;
 };
+
+// The value in a SET_CUSTOM_VAR payload "gps:0" or "gps:1", or -1 for any other.
+int mccGpsVar(const uint8_t* s, size_t n);

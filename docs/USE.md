@@ -803,7 +803,7 @@ See [Exporting and importing settings](#exporting-and-importing-settings) and
 
 ### About
 
-**Settings → Help → About** shows the firmware version, who made it, and two QR
+**Settings → Help → About** shows the firmware version, the device it runs on, who made it, and two QR
 codes with their addresses printed under them: the Camillia for MeshCore page on
 the website and the author's GitHub. Scan one with a phone to open it.
 
@@ -852,7 +852,7 @@ the battery level and the GPS state.
 | **Chat** | Pick a channel or conversation, read it and send messages. Your messages show the same delivery marks and **↻N** repeats. |
 | **Nodes** | Your contacts and heard nodes on a map and in a list, with search and filters (Chat, Repeater, Room, Sensor, Other, Favourites, With location, Heard, not added). The map needs internet access in the browser. |
 | **Utilities** | **Zero-hop advert** and **Flood advert**; **Discover** (listens for 12 seconds); **Take screenshot** (saves the device screen as a PNG); **Restart** (saves settings first). |
-| **About** | The firmware version, who made it, links to the website and GitHub, and a thank you to [wadamesh](https://github.com/ALLFATHER-BV/wadamesh), with the same QR codes as the device. They work offline, on the device's hotspot. |
+| **About** | The firmware version, the device it runs on, who made it, links to the website and GitHub, and a thank you to [wadamesh](https://github.com/ALLFATHER-BV/wadamesh), with the same QR codes as the device. They work offline, on the device's hotspot. |
 
 In **Config → Channels** you can add, edit and delete channels, as in the
 [channel editor](#adding-and-editing-channels) on the device. Each channel has

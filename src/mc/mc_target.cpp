@@ -12,6 +12,8 @@
 
 McBoard board;
 
+const char* mcBoardName() { return board.getManufacturerName(); }
+
 #if defined(DEVICE_CARDPUTER_ZERO)
 #include <sys/time.h>
 #include <time.h>

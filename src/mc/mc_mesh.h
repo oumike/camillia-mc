@@ -371,3 +371,6 @@ class McMesh : public BaseChatMesh {
 };
 
 extern McMesh& the_mesh;
+
+// The board this runs on, as the phone app and the About pages show it.
+const char* mcBoardName();

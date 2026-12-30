@@ -3513,6 +3513,7 @@ static void openAboutModal() {
 
     legendAddText(kAboutName, &lv_font_montserrat_14, headColor);
     legendAddText(APP_VERSION, &lv_font_montserrat_12, bodyColor);
+    legendAddText(mcBoardName(), &lv_font_montserrat_12, bodyColor);
     char madeBy[96];
     snprintf(madeBy, sizeof madeBy, TR(kAboutMadeBy), kAboutAuthor);
     legendAddText(madeBy, &lv_font_montserrat_12, bodyColor);
