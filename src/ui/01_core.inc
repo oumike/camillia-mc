@@ -296,10 +296,7 @@ static lv_obj_t *s_tdeckProSleepMsgRest[kTdeckProSleepMsgSlots] = {nullptr};
 // than the first line's body does -- one label cannot indent its second line
 // differently from its first.
 static lv_obj_t *s_tdeckProSleepMsgCont[kTdeckProSleepMsgSlots] = {nullptr};
-// The carousel page the message rows live on, when the lock screen managed to
-// build one. nullptr means they are children of the overlay itself and carry
-// kTdeckProMsgTop in their own y -- which is what the Pro always does, and what
-// a band too short for a carousel falls back to.
+// Holds the message rows, so lockPlaceBlock() can move them together.
 static lv_obj_t *s_lockMsgPage = nullptr;
 
 // Unread state the overlay is currently showing, plus the coalescing timer that
@@ -1691,14 +1688,6 @@ static void refreshSnrRssiChart(bool force = false);
 // is built long before that and has to be able to name them.
 static void openHomeDashboard();
 static void closeHomeDashboard();
-// The lock screen's copy of the dashboard's carousel. Declared here for the
-// same reason: showTdeckProSleepClock() builds the overlay thousands of lines
-// before the page builders, the node collector and the card styling it needs
-// all exist. See the block below openHomeDashboard() for what these do.
-static lv_obj_t *buildLockCarousel(lv_obj_t *overlay, int top, int height);
-static void      resetLockCarousel();
-static void      refreshLockCarouselPage();
-static void      serviceLockCarousel(uint32_t nowMs);
 static void openServersModal();
 static void closeServersModal();
 static void openLiveFilterModal();

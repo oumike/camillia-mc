@@ -222,7 +222,7 @@ There is no touch screen: the wheel and the keyboard do everything.
 - **Symbol+Backspace** goes to Home from anywhere. The Pager has no Alt key, so
   use the plain letters in [Global shortcuts](#global-shortcuts).
 - **BOOT** is the screen button: tap it to put the screen away or show the lock
-  screen, and hold it to unlock.
+  screen. Click the wheel or press any key to unlock, or hold BOOT.
 
 ### On the T-Deck Pro
 
@@ -236,7 +236,8 @@ dots. Touch and the keyboard both work, with the keys in
   while typing too, and **Alt+S** and **Alt+F** go left and right. Alt+F is
   therefore not Settings here: press **F** by itself. **Alt+Q** is Esc.
 - **Screen off:** hold **BOOT**, or hold **Space** when you are not typing. The
-  panel keeps showing the clock, updated once a minute and when messages arrive.
+  panel keeps showing the lock screen, updated once a minute and when messages
+  arrive.
   Hold either again to come back; other keys and touch do nothing until then.
 - **Keyboard light:** **Alt+B**.
 - **Scrolling:** a list too long for the screen has a scrollbar and two arrow
@@ -279,8 +280,9 @@ Only one of the two runs at a time.
 ### Screen timeout and the lock screen
 
 After the screen timeout (**Settings → Display → Screen timeout**, default 30 s) the
-backlight dims, then the lock screen appears. It shows the clock, date and
-battery, plus previews of up to six unread messages. After five more minutes
+backlight dims, then the lock screen appears. It shows your node name, the clock and
+date, **LOCKED** and how to unlock this device, with the battery in the corner. Unread
+messages are previewed along the bottom, as many as fit. After five more minutes
 the panel turns off.
 
 - **Wake the screen** or leave the lock screen with a **trackball click**. Keys,
