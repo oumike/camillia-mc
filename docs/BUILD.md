@@ -293,6 +293,11 @@ not in `RELEASE_ENVS`. `linux/` compiles the shared sources as
 `build.yml` builds the package on every pull request and `release.yml` attaches
 it to each release.
 
+**App Store:** a stable release also submits the `.deb` to the CardputerZero App
+Store, as a pull request to CardputerZero/packages. The job signs in with the
+`CZDEV_CREDENTIALS` secret of the `store` environment: the maintainer's
+`~/.czdev/credentials`, from `czdev login`.
+
 **Install:** on the Zero, `sudo apt install ./camillia-mc-cardputer-zero-<VERSION>_arm64.deb`.
 For development, `scripts/build-upload-monitor.sh --cardputer-zero --cz-host=user@host`
 builds the package and installs it over ssh, and `linux/build.sh --deploy
