@@ -59,6 +59,11 @@ static const char *chatShortcutHintText() {
 }
 
 static void buildUi() {
+#if defined(DEVICE_TDISPLAY_P4)
+    // Before anything is laid out: the keyboard may have come or gone since.
+    kBottomNavHeight = p4NavBarHeight();
+    s_navBuiltWithKeyboard = keyboardAttached();
+#endif
     s_appliedNavBar = bottomNavEnabled();
     s_appliedNavAlign = cfgNavAlign(s_cfg);
     lv_obj_t *screen = lv_obj_create(NULL);
@@ -103,7 +108,11 @@ static void buildUi() {
 #else
     const int chatLegendH = bottomNavEnabled() ? kBottomNavHeight : 14;
 #endif
+#if defined(DEVICE_TDISPLAY_P4)
+    const int chatHeaderH = uiPortrait() ? 35 : 25;   // upright has height to spare
+#else
     const int chatHeaderH = 25;
+#endif
     const int screenW = lv_disp_get_hor_res(NULL);
     const int screenH = lv_disp_get_ver_res(NULL);
     // A column for the channel list beside the chat: on the Pager, and with the
@@ -152,6 +161,9 @@ static void buildUi() {
     const lv_font_t *clockTextFont = &lv_font_montserrat_12;   // a narrow header
 #else
     const lv_font_t *clockTextFont = (chatHeaderH >= 25) ? &lv_font_montserrat_16 : &lv_font_montserrat_14;
+#endif
+#if defined(DEVICE_TDISPLAY_P4)
+    if (uiPortrait()) clockTextFont = &lv_font_montserrat_24;   // the taller header
 #endif
     const int headerPadX = (chatHeaderH >= 25) ? 6 : 4;
     s_channelStrip = nullptr;
@@ -659,6 +671,9 @@ static void processPendingUiRebuild() {
     // These own the screen and end on their own; rebuild once they have gone
     // rather than tearing them down mid-flow.
     if (s_tdeckProSleepOverlay) return;
+#if defined(DEVICE_TDISPLAY_P4)
+    if (kbLandscapePromptUp()) return;
+#endif
 
     const bool reopenCfg = s_uiRebuildReopenCfg;
     s_uiRebuildPending = false;

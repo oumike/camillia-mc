@@ -28,6 +28,7 @@ If you like Camillia for MeshCore, go and see
 - Elecrow CrowPanel Advance 3.5" with the SX1262 module
 - LilyGo T-LoRa Pager (SX1262 model)
 - LilyGo T-Deck Pro V1.1 (e-paper)
+- LilyGo T-Display P4 AMOLED, with the SX1262 or the LR2021 radio, and its clip-on keyboard
 - Nicolai Electronics Tanmatsu
 - M5Stack CardputerZero with the Cap LoRa-1262: a Linux app from its launcher and a desktop app, not a firmware image
 

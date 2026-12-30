@@ -218,7 +218,8 @@ static void openSetTextModal(const char *title, const char *initial, uint32_t ma
     const int w = lv_disp_get_hor_res(NULL);
     const int h = lv_disp_get_ver_res(NULL);
     lv_obj_set_size(modal, UI_EDGE_TO_EDGE_TEXT_ENTRY ? w : w - 8,
-                    keyboardAttached() ? LV_SIZE_CONTENT : h - 18);
+                    keyboardAttached() ? LV_SIZE_CONTENT : textBoxHeight(h));
+    if (textBoxIsTight()) lv_obj_set_style_max_height(modal, h, 0);   // past the dialog's own cap
     lv_obj_clear_flag(modal, LV_OBJ_FLAG_SCROLLABLE);
 #if UI_EDGE_TO_EDGE_TEXT_ENTRY
     lv_obj_set_style_pad_left(modal, 2, 0);
@@ -271,6 +272,7 @@ enum SetRowId : int8_t {
     SET_TX,
     SET_LORA_MODULE,
     SET_HIGH_POWER,
+    SET_ANTENNA,
     SET_ADVERT,
     SET_CHANNELS,
     SET_WIFI,
@@ -350,6 +352,9 @@ static const SetRowSpec kSetRows[] = {
 #if defined(DEVICE_MESH_DECK)
     {SET_LORA_MODULE, TR_NOOP("LoRa module")},
     {SET_HIGH_POWER,  TR_NOOP("High power")},
+#endif
+#if defined(DEVICE_TDISPLAY_P4)
+    {SET_ANTENNA,     TR_NOOP("Antenna")},
 #endif
     {SET_ADVERT,      TR_NOOP("Send advert")},
     // Its button opens the channel list itself (cfgOpenSection()).
@@ -605,6 +610,9 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             break;
         case SET_HIGH_POWER:
             snprintf(out, cap, "%s", onOff(the_mesh.pagerHighPower()));
+            break;
+        case SET_ANTENNA:
+            snprintf(out, cap, "%s", the_mesh.externalAntenna() ? TR("External") : TR("Internal"));
             break;
         case SET_WIFI:
             snprintf(out, cap, "%s", onOff(s_cfg.wifiEnabled));
@@ -924,6 +932,35 @@ static void setTogglePagerModule() {
 
 static void setTogglePagerHighPower() {
     the_mesh.setPager(the_mesh.pager1w(), !the_mesh.pagerHighPower());
+}
+#endif
+
+#if defined(DEVICE_TDISPLAY_P4)
+// ── Antenna ──────────────────────────────────────────────────────────────────
+// The on-board antenna or the external socket (from camillia-mt). Going to
+// external asks first; coming back never does.
+static void setApplyAntenna(bool external) {
+    if (!the_mesh.setExternalAntenna(external)) {
+        openCfgActionMessageModal(TR("The antenna could not be switched."), TR("Antenna"));
+    }
+    refreshCfgRows();
+}
+
+static void onAntennaConfirmed(int idx) {
+    if (idx == 0) setApplyAntenna(true);
+}
+
+static void setToggleAntenna() {
+    if (the_mesh.externalAntenna()) {
+        setApplyAntenna(false);
+        return;
+    }
+    static const char *labels[2];
+    labels[0] = TR("Yes, the antenna is attached");
+    labels[1] = TR("No");
+    openPickMenu(TR("Switching to external can damage the radio if the antenna is not attached. "
+                    "Attach the external antenna first."),
+                 labels, 2, "yn", onAntennaConfirmed, 1);
 }
 #endif
 
@@ -1514,17 +1551,20 @@ static void openThemeMenu() {
 // The panel is turned once, before anything is drawn, so this restarts too.
 static uint8_t s_setOrientPick = UI_ORIENT_LANDSCAPE;
 
-static void onOrientConfirmed(int idx) {
-    if (idx != 0) return;
+static void orientSaveAndRestart(uint8_t orient) {
     openCfgActionMessageModal(TR("Rebooting..."), TR("Screen orientation"));
     uiRefreshNow();
-    s_cfg.uiOrientation = s_setOrientPick;
+    s_cfg.uiOrientation = orient;
     persistConfigToPrefs();
     flushPersistentState();
     the_mesh.saveNow();
     gcSaveNow();
     delay(900);
     ESP.restart();
+}
+
+static void onOrientConfirmed(int idx) {
+    if (idx == 0) orientSaveAndRestart(s_setOrientPick);
 }
 
 static void onOrientPicked(int idx) {
@@ -2881,6 +2921,9 @@ static void setActivateRow(int rowIdx) {
         case SET_LORA_MODULE: setTogglePagerModule(); break;
         case SET_HIGH_POWER:  setTogglePagerHighPower(); break;
 #endif
+#if defined(DEVICE_TDISPLAY_P4)
+        case SET_ANTENNA:   setToggleAntenna(); break;
+#endif
         case SET_ADVERT:    openSendAdvertMenu(); break;
         case SET_WIFI:      setWifiEnabled(!s_cfg.wifiEnabled); break;
         case SET_WIFI_NET:  openWifiNetMenu(); break;
@@ -3009,7 +3052,7 @@ static void setAdjustRow(int rowIdx, int dir) {
         case SET_REPEAT:    setToggleRepeat(); break;
         case SET_WIFI: case SET_GLOBAL: case SET_GPS: case SET_SHARE: case SET_CLOCK: case SET_UNITS:
         case SET_BLE: case SET_USB_COMP: case SET_OTA_BOOT:
-        case SET_LORA_MODULE: case SET_HIGH_POWER:
+        case SET_LORA_MODULE: case SET_HIGH_POWER: case SET_ANTENNA:
             setActivateRow(rowIdx);
             break;
         default:
@@ -3162,7 +3205,7 @@ static void buildCfgRows() {
     const bool lightUi = (s_cfg.uiMode == UI_MODE_LIGHT);
     const lv_color_t valueColor = lightUi ? lv_color_hex(0x35567E) : lv_color_hex(0xA7C7FF);
 
-#if defined(DEVICE_CROWPANEL)
+#if defined(DEVICE_CROWPANEL) || defined(DEVICE_TDISPLAY_P4)
     // camillia-mt's sizes: 24 px is under 4 mm on these panels, too small to tap.
     const lv_font_t *font = &lv_font_montserrat_16;
     const int rowH = 47;
@@ -3529,6 +3572,14 @@ static void openLegendModal() {
                      "4 Tools  5 Settings  0 Help\n"
                      "Esc  Back; twice, Home; held, quit"),
                   font, bodyColor);
+#endif
+#if defined(DEVICE_TDISPLAY_P4)
+    legendAddText(TR("With the clip-on keyboard:\n"
+                     "F1 Home  F2 Chat  F3 Contacts\n"
+                     "F4 Tools  F5 Settings  F10 Help\n"
+                     "F7 Keyboard light  F11 Its brightness"),
+                  font, bodyColor);
+    legendAddText(TR("BOOT  Tap: screen off. Hold: unlock"), font, bodyColor);
 #endif
 #if defined(DEVICE_TDECK_PRO)
     legendAddText(TR("J / K or Alt+E / Alt+X  Up / down\n"

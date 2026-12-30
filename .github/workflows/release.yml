@@ -143,7 +143,7 @@ jobs:
         # release.sh checks for boot_app0.bin during preflight, before it builds
         # anything, and that file only exists once the Arduino ESP32 framework
         # package has been downloaded.
-        # The Tanmatsu's pioarduino framework lives in its own core dir.
+        # The ESP32-P4 boards' pioarduino framework lives in its own core dir.
         run: |
           pio pkg install -e tdeck
           pio pkg install -e wio-tracker-l2

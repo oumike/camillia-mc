@@ -174,6 +174,11 @@ class McMesh : public BaseChatMesh {
   bool pager1w();
   bool pagerHighPower();
   bool setPager(bool is_1w, bool high_power);
+  // T-Display P4: which antenna the radio is on. Applied at once and saved;
+  // false, with nothing changed, when the switch did not move. Transmitting
+  // into an empty external socket can damage the radio: ask before choosing it.
+  bool externalAntenna();
+  bool setExternalAntenna(bool external);
   // Contacts, telemetry and advanced options (McMeshOpts). setMeshOpts()
   // refuses anything mcOptsValid() does not take, or client repeat on a
   // frequency stock does not allow it on; else saves and applies at once.

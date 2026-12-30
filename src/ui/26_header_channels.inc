@@ -850,6 +850,25 @@ static void layoutHeaderInlineItems() {
     const lv_coord_t headerTextYOffset = 1;
     bool rightClusterShown = true;
 
+#if HAS_STATUS_STRIP
+    if (uiPortrait()) {
+        // Battery, GPS and Wi-Fi are in the status strip under the nav bar
+        // (statusStripInit()), so the right end of the header is the clock's
+        // (headerClockAtRight()).
+        lv_obj_add_flag(s_chatHeaderBattBar, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_chatHeaderBattText, LV_OBJ_FLAG_HIDDEN);
+        // The touch-only chat screen keeps GPS and Wi-Fi in this bar too (only
+        // the keyboard boards move them onto the nav bar). They are in the
+        // strip as well, so here they go.
+        if (s_chatHeaderGps && lv_obj_get_parent(s_chatHeaderGps) == s_chatHeaderBar) {
+            lv_obj_add_flag(s_chatHeaderGps, LV_OBJ_FLAG_HIDDEN);
+        }
+        if (s_chatHeaderWifi && lv_obj_get_parent(s_chatHeaderWifi) == s_chatHeaderBar) {
+            lv_obj_add_flag(s_chatHeaderWifi, LV_OBJ_FLAG_HIDDEN);
+        }
+        rightClusterShown = false;
+    }
+#endif
 
     // The battery reading, or the dot alone (headerBattTextShown()), is what
     // the icons pack in against.
@@ -1061,6 +1080,9 @@ static lv_obj_t *buildScreenHeader(lv_obj_t *modal, const char *text) {
     lv_label_set_text(h.time, s_chatHeaderTime ? lv_label_get_text(s_chatHeaderTime) : "");
 
     bool rightCluster = true;
+#if HAS_STATUS_STRIP
+    if (uiPortrait()) rightCluster = false;   // in the status strip instead
+#endif
     if (rightCluster) {
         h.battDot = lv_obj_create(h.bar);
         lv_obj_remove_style_all(h.battDot);
@@ -1239,6 +1261,10 @@ static void refreshHeaderStatus(bool force) {
     paintStatusIcons(s_chatHeaderGps, s_chatHeaderWifi,
                      gpsEnabled, gpsFix, gpsSatCount, wifiApMode, wifiConnected,
                      headerStatusInk());
+#if HAS_STATUS_STRIP
+    statusStripPaint(gpsEnabled, gpsFix, gpsSatCount, wifiApMode, wifiConnected,
+                     battPct, battV, headerBatteryDotColor(battPct));
+#endif
     // The copies on Nodes, Config and Tools (buildScreenHeader()).
     for (ScreenHeader &h : s_screenHeaders) {
         if (!lvObjValid(h.bar)) continue;

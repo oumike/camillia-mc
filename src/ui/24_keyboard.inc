@@ -433,6 +433,10 @@ static void pumpKeyboardInput() {
         }
         s_lastActivityMs = millis();
 
+#if defined(DEVICE_TDISPLAY_P4)
+        if (kbLandscapePromptHandleKey(k)) continue;
+#endif
+
 #if defined(DEVICE_CARDPUTER_ZERO)
         // Esc twice in quick succession goes Home (from camillia-mt). The first
         // press still does its ordinary back/close. Held, Esc quits to the
@@ -464,6 +468,36 @@ static void pumpKeyboardInput() {
 #if defined(DEVICE_TDECK_PRO)
         if (k == KEY_TOGGLE_KB_BACKLIGHT) {   // Alt+B
             toggleTdeckProKeyboardBacklight();
+            continue;
+        }
+#elif defined(DEVICE_TDISPLAY_P4)
+        if (k == KEY_TOGGLE_KB_BACKLIGHT) {
+            // Saved on the toggle, as on the T-Deck Pro: there may be no clean
+            // shutdown to save it at.
+            s_cfg.kbBacklightEnabled = !s_cfg.kbBacklightEnabled;
+            markConfigDirty();
+            setPagerKeyboardBacklight(!s_screenAsleep);
+            Serial.printf("[kb-bl] T-Display P4 keyboard light %s\n",
+                          s_cfg.kbBacklightEnabled ? "on" : "off");
+            continue;
+        }
+        if (k == KEY_KB_BACKLIGHT_STEP) {
+            // To the next stop after the one it is at, wrapping: Low, Medium,
+            // High, Off, Low... A level between stops (a hand-edited YAML)
+            // steps to the first. Switches the light on if F7 had it off, since
+            // stepping a light you cannot see would look like nothing happened.
+            int at = -1;
+            for (int i = 0; i < kKbBacklightLevelCount; i++) {
+                if (kKbBacklightLevels[i].level == s_cfg.kbBacklightLevel) { at = i; break; }
+            }
+            const int next = (at + 1) % kKbBacklightLevelCount;
+            s_cfg.kbBacklightLevel = kKbBacklightLevels[next].level;
+            s_cfg.kbBacklightEnabled = true;
+            markConfigDirty();
+            setPagerKeyboardBacklight(!s_screenAsleep);
+            Serial.printf("[kb-bl] T-Display P4 keyboard light level %u (%s)\n",
+                          (unsigned)s_cfg.kbBacklightLevel,
+                          kbBacklightLevelName(s_cfg.kbBacklightLevel));
             continue;
         }
 #endif
@@ -618,7 +652,7 @@ static void pumpKeyboardInput() {
         k = remapJkUiKey(k, !typingContext);
 
 #if defined(DEVICE_M9) || defined(DEVICE_MESH_DECK) || defined(DEVICE_TANMATSU) \
-    || defined(DEVICE_TLORA_PAGER_TFT) || defined(DEVICE_CARDPUTER_ZERO)
+    || defined(DEVICE_TLORA_PAGER_TFT) || defined(DEVICE_CARDPUTER_ZERO) || defined(DEVICE_TDISPLAY_P4)
         // The physical D-pads (and the Tanmatsu's and CardputerZero's arrow keys, and the Pager's
         // wheel, turned the right way round above) arrive as scroll
         // keys in one-dimensional contexts and must keep j/k direction

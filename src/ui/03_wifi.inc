@@ -396,6 +396,39 @@ static void wifiLogEvent(arduino_event_id_t event, arduino_event_info_t info) {
     }
 }
 
+#if defined(DEVICE_TDISPLAY_P4)
+// ── P4 Wi-Fi start-up load ───────────────────────────────────────────────────
+// On the keyboard accessory's supply, the board browned out or tripped a
+// watchdog in the first seconds of loop() -- but only with Wi-Fi on and the
+// AMOLED bright together; either alone booted clean every time. The first full
+// screen at full brightness and a scan-and-associate are the two biggest draws
+// it has, and they landed on the same moment. So nothing starts Wi-Fi until
+// the screen has been up a while, and the C6 transmits at a lower ceiling,
+// which trims every burst after that too.
+static constexpr uint32_t kP4WifiSettleMs = 10000;
+// 15 dBm against the default 19.5: a few metres of range for a smaller spike.
+static constexpr wifi_power_t kP4WifiTxPower = WIFI_POWER_15dBm;
+static uint32_t s_p4LoopStartMs = 0;
+
+static bool p4WifiSettled(uint32_t now) {
+    if (s_p4LoopStartMs == 0) s_p4LoopStartMs = now ? now : 1;
+    return (uint32_t)(now - s_p4LoopStartMs) >= kP4WifiSettleMs;
+}
+
+// Every path that brings the station or the AP up -- web config, the reconnect
+// below, the picker, the OTA retry -- ends in one of these events, so the cap
+// is applied there rather than at each call site. It has to follow the start:
+// the driver resets the limit when the interface comes up.
+static void p4WifiCapTxPowerInit() {
+    WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t) {
+        WiFi.setTxPower(kP4WifiTxPower);
+    }, ARDUINO_EVENT_WIFI_STA_START);
+    WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t) {
+        WiFi.setTxPower(kP4WifiTxPower);
+    }, ARDUINO_EVENT_WIFI_AP_START);
+}
+#endif
+
 static void serviceWifiStation(uint32_t now) {
     static bool eventsHooked = false;
     if (!eventsHooked) {
@@ -405,6 +438,9 @@ static void serviceWifiStation(uint32_t now) {
     }
     // The low-battery shed must not see the station come back up underneath it.
     if (s_powerWifiHold) return;
+#if defined(DEVICE_TDISPLAY_P4)
+    if (!p4WifiSettled(now)) return;
+#endif
 #if HAS_SYSTEM_SETTINGS
     // The OS joins its own networks: only say that we use whichever it has.
     if (WiFi.getMode() != WIFI_STA) WiFi.mode(WIFI_STA);

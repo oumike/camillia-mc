@@ -650,6 +650,11 @@ static void populateHeltecBottomNav(lv_obj_t *bar, int activeTarget) {
     // Upright, the bottom bar is doubled and takes 24 too; the side column is not.
     const lv_font_t *const navIconFont = (uiPortrait() && !navIsSideColumn())
                                              ? &lv_font_montserrat_24 : &lv_font_montserrat_14;
+#elif defined(DEVICE_TDISPLAY_P4)
+    // With the taller bar. No bigger: these are the largest sizes with an emoji
+    // face here (emoji_font.cpp), which Chat, Nodes and Tools draw from.
+    const lv_font_t *const navIconFont = uiPortrait() ? &lv_font_montserrat_20
+                                                      : &lv_font_montserrat_18;
 #else
     const lv_font_t *const navIconFont = &lv_font_montserrat_14;
 #endif
@@ -789,7 +794,44 @@ static void populateHeltecBottomNav(lv_obj_t *bar, int activeTarget) {
         // lists them, and turning the bar off still brings back the key-hint
         // strip under the chat.
         lv_obj_center(label);
-#if defined(DEVICE_TANMATSU)
+#if defined(DEVICE_TDISPLAY_P4)
+        // P4 landscape with the keyboard expansion on: the F-key that reaches
+        // each cell (kTloraTapMap), small beside its glyph -- F1..F5 left to
+        // right along the bar, F10 for Help. Only with the keyboard there, as
+        // it names keys that are otherwise nowhere; not in portrait, whose
+        // narrower cells have no room beside the glyph. Checked as the bar is
+        // built, which is on every screen change.
+        if (!uiPortrait() && keyboardAttached()) {
+            const char *fkey = nullptr;
+            switch (kItems[i].target) {
+                case HELTEC_NAV_HOME:   fkey = "F1";  break;
+                case HELTEC_NAV_CHAT:   fkey = "F2";  break;
+                case HELTEC_NAV_NODES:  fkey = "F3";  break;
+                case HELTEC_NAV_TOOLS:  fkey = "F4";  break;
+                case HELTEC_NAV_CFG:    fkey = "F5";  break;
+                case HELTEC_NAV_LEGEND: fkey = "F10"; break;
+                default: break;
+            }
+            if (fkey) {
+                // Glyph and key side by side, the pair centred in the cell --
+                // or, in the side column, the key under the glyph, since the
+                // column has height to give and no width.
+                lv_obj_set_flex_flow(btn, sideColumn ? LV_FLEX_FLOW_COLUMN
+                                                     : LV_FLEX_FLOW_ROW);
+                lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                                      LV_FLEX_ALIGN_CENTER);
+                if (sideColumn) {
+                    lv_obj_set_style_pad_row(btn, 0, 0);
+                } else {
+                    lv_obj_set_style_pad_column(btn, 3, 0);
+                }
+                lv_obj_t *hint = lv_label_create(btn);
+                lv_obj_set_style_text_font(hint, &lv_font_montserrat_10, 0);
+                lv_obj_set_style_text_color(hint, lv_color_hex(0x8FB5E6), 0);
+                lv_label_set_text(hint, fkey);
+            }
+        }
+#elif defined(DEVICE_TANMATSU)
         // The shape on the function key that reaches each cell (kTmKeymap:
         // F1..F6 are the bar's six cells in order), small beside the glyph --
         // or under it in the side column, which has height to give and no width.

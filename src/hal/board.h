@@ -302,8 +302,9 @@ DEVICE_CARDPUTER_ZERO"
 // Text-entry modals (composer, channel/WiFi/node-name editors, nodes filter,
 // onboarding) span the full screen width with 2 px side padding, and the
 // on-screen keyboard drops its chrome, so the QWERTY rows spend their width on
-// tap targets. Introduced for the Wio Tracker L2; the CrowPanel 3.5 follows it.
-#if defined(DEVICE_WIO_TRACKER_L2) || defined(DEVICE_CROWPANEL)
+// tap targets. Introduced for the Wio Tracker L2; the CrowPanel 3.5 and the
+// T-Display P4 follow it.
+#if defined(DEVICE_WIO_TRACKER_L2) || defined(DEVICE_CROWPANEL) || defined(DEVICE_TDISPLAY_P4)
 #  define UI_EDGE_TO_EDGE_TEXT_ENTRY 1
 #else
 #  define UI_EDGE_TO_EDGE_TEXT_ENTRY 0

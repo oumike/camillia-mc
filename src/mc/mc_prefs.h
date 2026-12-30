@@ -30,6 +30,9 @@ struct McPrefs {
   // and whether the 1W may use its full output.
   bool pager_1w;
   bool pager_high_power;
+  // T-Display P4: the radio on the external socket rather than the on-board
+  // antenna. Never exported: a restored backup must not select an empty socket.
+  bool ext_antenna;
   // The internet-only Global channel (src/global/gc_chat.h).
   bool global_on;
   // Contacts, telemetry and advanced mesh options (stock NodePrefs).
@@ -39,3 +42,6 @@ struct McPrefs {
 // Defaults come from the env's LORA_* flags; default_name when none is saved.
 void mcPrefsLoad(McPrefs& out, const char* default_name);
 bool mcPrefsSave(const McPrefs& p);
+// ext_antenna alone, for the radio bring-up that runs before the mesh loads the
+// rest: the antenna is chosen before the radio can transmit.
+bool mcPrefsExtAntenna();

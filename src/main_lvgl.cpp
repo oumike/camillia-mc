@@ -149,6 +149,7 @@ static inline void hapticService() { tdisplayP4HapticService(); }
 #include "ui/31_repeater_room.inc"
 #include "ui/32_tools.inc"
 #include "ui/33_onboarding.inc"
+#include "ui/34_p4_keyboard.inc"
 #include "ui/30_build_ui.inc"
 
 // True when nothing full-screen sits in front of the chat panel. Every modal
@@ -507,6 +508,10 @@ void setup() {
                            (uint32_t)drawBufBytes,
                            LV_DISPLAY_RENDER_MODE_PARTIAL);
 #endif
+#if HAS_STATUS_STRIP
+    // After the main display, so that one stays LVGL's default.
+    statusStripInit(dispW, dispH);
+#endif
 
     lv_indev_t *touchIndev = lv_indev_create();
     lv_indev_set_type(touchIndev, LV_INDEV_TYPE_POINTER);
@@ -549,6 +554,9 @@ void setup() {
     syncWifiCredsToPrefs();
     applyTimezoneFromConfig();
     bootSplashStatus("Syncing time");
+#if defined(DEVICE_TDISPLAY_P4)
+    p4WifiCapTxPowerInit();   // before anything starts Wi-Fi
+#endif
     bootTimeNtpSync();
     // Before batteryInitAdc(), which takes the first sample: the trim has to be
     // in place for it, or boot's opening reading is the uncalibrated one.
@@ -877,6 +885,10 @@ void loop() {
     LOOP_PHASE("kbblink", serviceKbBlink());
     LOOP_PHASE("kb:light", serviceKbLightTimeout());
 
+#if defined(DEVICE_TDISPLAY_P4)
+    LOOP_PHASE("kb:orient", serviceKbLandscapeSwitch());
+    LOOP_PHASE("kb:nav", serviceP4NavBar());
+#endif
     LOOP_PHASE("cpuscale", serviceCpuScaling());
     LOOP_PHASE("serial", serviceSerialCommands());
     LOOP_PHASE("keys", pumpKeyboardInput());

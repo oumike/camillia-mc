@@ -224,6 +224,7 @@ bool mcTargetInit() {
 #include "battery_util.h"
 #include "hal/hw_tdisplay_p4.h"
 #include "hal/tdisplay_p4_io.h"
+#include "mc/mc_prefs.h"
 
 // Radio on its own SPI bus (SCLK2/MOSI3/MISO4, CS24, BUSY6). RESET and DIO1
 // are XL9535 pins, so RadioLib gets neither (P_LORA_RESET/DIO_1 = -1): reset
@@ -271,9 +272,12 @@ static const Module::RfSwitchMode_t kLr2021RfSwitchTable[] = {
 bool mcTargetInit() {
   board.begin();
   if (time(nullptr) < RTC_TIME_MIN) rtc_clock.begin();
-  // The antenna selector (a SKY13453 on XL9535 IO1) is set once, to the
-  // on-board antenna, before the radio exists (camillia-mt MeshRadio::init).
-  if (!tdisplayP4IoBegin() || !tdisplayP4IoSelectInternalAntenna(true)) {
+  // The antenna selector (a SKY13453 on XL9535 IO1) is set to the saved choice
+  // before the radio exists, so nothing is ever sent into the other one
+  // (camillia-mt MeshRadio::init). McMesh::setExternalAntenna() moves it live.
+  const bool external = mcPrefsExtAntenna();
+  Serial.printf("[radio] antenna: %s\n", external ? "external" : "internal");
+  if (!tdisplayP4IoBegin() || !tdisplayP4IoSelectInternalAntenna(!external)) {
     Serial.println("[radio] T-Display P4 XL9535 initialization failed");
     return false;
   }

@@ -756,10 +756,25 @@ static void installOnScreenKeyboardShift(lv_obj_t *keyboard) {
 static inline bool oskFixedHeight() {
 #if defined(DEVICE_CROWPANEL_35)
     return uiPortrait();
+#elif defined(DEVICE_TDISPLAY_P4)
+    return true;
 #else
     return false;
 #endif
 }
+
+// Whether a one-line text box is short of height for that keyboard: the P4 in
+// landscape. The box then takes the whole screen and the keyboard what is left.
+static inline bool textBoxIsTight() {
+#if defined(DEVICE_TDISPLAY_P4)
+    return !uiPortrait();
+#else
+    return false;
+#endif
+}
+
+// Height of a one-line text box that holds the on-screen keyboard.
+static inline int textBoxHeight(int screenH) { return textBoxIsTight() ? screenH : screenH - 18; }
 
 static void configureOnScreenKeyboard(lv_obj_t *keyboard) {
     if (!keyboard) return;
@@ -767,7 +782,12 @@ static void configureOnScreenKeyboard(lv_obj_t *keyboard) {
     lv_obj_set_width(keyboard, lv_pct(100));
     if (oskFixedHeight()) {
         lv_obj_set_flex_grow(keyboard, 0);
+#if defined(DEVICE_TDISPLAY_P4)
+        // Landscape is only 256 px tall: half of it, so the text stays in view.
+        lv_obj_set_height(keyboard, uiPortrait() ? 150 : (int)lv_disp_get_ver_res(NULL) / 2);
+#else
         lv_obj_set_height(keyboard, 150);   // about 24 mm
+#endif
     } else {
         lv_obj_set_flex_grow(keyboard, 1);
     }
@@ -780,6 +800,15 @@ static void configureOnScreenKeyboard(lv_obj_t *keyboard) {
     lv_obj_set_style_pad_column(keyboard, 1, LV_PART_MAIN);
     lv_obj_set_style_pad_row(keyboard, 1, LV_PART_MAIN);
     lv_obj_set_style_pad_all(keyboard, 1, LV_PART_ITEMS);
+#endif
+#if defined(DEVICE_TDISPLAY_P4)
+    // The whole width of the screen: out over the box's own border and padding.
+    if (lv_obj_t *box = lv_obj_get_parent(keyboard)) {
+        lv_obj_set_width(keyboard, lv_disp_get_hor_res(NULL));
+        lv_obj_set_style_translate_x(keyboard,
+                                     -(lv_obj_get_style_border_width(box, LV_PART_MAIN)
+                                       + lv_obj_get_style_pad_left(box, LV_PART_MAIN)), 0);
+    }
 #endif
 }
 
@@ -839,7 +868,7 @@ static lv_obj_t *appendTouchTextEntry(lv_obj_t *modal, lv_obj_t *ta,
     lv_obj_center(okLbl);
 
     if (keyboardAttached()) return nullptr;
-    if (oskFixedHeight()) {   // takes up the slack, so the keyboard sits at the bottom
+    if (oskFixedHeight() && !textBoxIsTight()) {   // takes up the slack, so the keyboard sits at the bottom
         lv_obj_t *spacer = lv_obj_create(modal);
         lv_obj_remove_style_all(spacer);
         lv_obj_set_size(spacer, 1, 0);
@@ -847,6 +876,10 @@ static lv_obj_t *appendTouchTextEntry(lv_obj_t *modal, lv_obj_t *ta,
     }
     lv_obj_t *kb = lv_keyboard_create(modal);
     configureOnScreenKeyboard(kb);
+    if (textBoxIsTight()) {
+        lv_obj_set_height(kb, 0);
+        lv_obj_set_flex_grow(kb, 1);
+    }
     lv_keyboard_set_textarea(kb, ta);
     lv_obj_add_event_cb(kb, onOk, LV_EVENT_READY, nullptr);
     lv_obj_add_event_cb(kb, onCancel, LV_EVENT_CANCEL, nullptr);

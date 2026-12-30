@@ -1055,7 +1055,7 @@ static void openChanTextModal(int field) {
     s_chanTextModal = lv_obj_create(s_chanTextBackdrop);
 #if UI_TOUCH_ONLY_PROFILE
     // Full height only for the on-screen keyboard (appendTouchTextEntry()).
-    lv_obj_set_size(s_chanTextModal, modalW, keyboardAttached() ? LV_SIZE_CONTENT : h - 18);
+    lv_obj_set_size(s_chanTextModal, modalW, keyboardAttached() ? LV_SIZE_CONTENT : textBoxHeight(h));
 #else
     lv_obj_set_size(s_chanTextModal, modalW, LV_SIZE_CONTENT);
 #endif

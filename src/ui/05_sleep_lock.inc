@@ -10,12 +10,32 @@ static void paintStatusIcons(lv_obj_t *gpsLabel, lv_obj_t *wifiLabel,
                              bool wifiApMode, bool wifiConnected,
                              const StatusIconInk &ink);
 
-// GPS as the status icons show it, read live (camillia-mt holds it a minute
-// only on the P4).
+// GPS as the status icons show it. Held for a minute on the P4, whose always-lit
+// strip would otherwise redraw with every satellite; live everywhere else.
+#if defined(DEVICE_TDISPLAY_P4)
+static constexpr uint32_t kGpsUiHoldMs = 60000UL;
+#else
+static constexpr uint32_t kGpsUiHoldMs = 0;
+#endif
 static void gpsUiReading(bool &enabled, bool &fix, uint8_t &sats) {
-    enabled = gpsIsEnabled();
-    fix = enabled && gpsHasFix();
-    sats = enabled ? gpsSats() : 0;
+    static bool sHave = false;
+    static bool sEnabled = false;
+    static bool sFix = false;
+    static uint8_t sSats = 0;
+    static uint32_t sAtMs = 0;
+    const bool liveEnabled = gpsIsEnabled();
+    const uint32_t now = millis();
+    if (!sHave || kGpsUiHoldMs == 0 || liveEnabled != sEnabled
+        || (uint32_t)(now - sAtMs) >= kGpsUiHoldMs) {
+        sEnabled = liveEnabled;
+        sFix = liveEnabled && gpsHasFix();
+        sSats = liveEnabled ? gpsSats() : 0;
+        sAtMs = now;
+        sHave = true;
+    }
+    enabled = sEnabled;
+    fix = sFix;
+    sats = sSats;
 }
 
 static uint32_t tdeckProSleepClockMinuteKey() {
@@ -1584,6 +1604,8 @@ static void kbLightApplyResting() {
     // Lit while awake, if Alt+B has it on; setPagerKeyboardBacklight() applies
     // the idle timeout.
     setPagerKeyboardBacklight(!s_screenAsleep && tdeckProKeyboardBacklightEnabled());
+#elif defined(DEVICE_TDISPLAY_P4)
+    setPagerKeyboardBacklight(!s_screenAsleep);
 #else
     // Rests at its level whether or not the screen is on; see applyKbBacklightSetting().
     keyboardSetKeypadBacklight(kbLightIdleDark() ? 0 : s_cfg.kbBacklightLevel);
@@ -2184,8 +2206,8 @@ static bool chatScreenIsForeground() {
 
 static bool pollUserButton(uint32_t nowMs) {
 #if defined(USER_BUTTON_PIN) && (USER_BUTTON_PIN >= 0)
-#if !UI_TOUCH_ONLY_PROFILE
-    // Off the touch-only boards this button *is* the screen button, so it gets
+#if !UI_TOUCH_ONLY_PROFILE || defined(DEVICE_TDISPLAY_P4)
+    // Off the touch-only boards, and on the P4, this button *is* the screen button, so it gets
     // the shared tap/hold rule rather than acting on a bare press edge. Its one
     // extra job -- standing in for Enter on the Config screen -- is checked
     // first and only while the UI is actually in front of the user, which is
@@ -2197,7 +2219,7 @@ static bool pollUserButton(uint32_t nowMs) {
         const bool uiIsUp = !s_screenAsleep
             && !s_lockScreenActive
             ;
-        if (uiIsUp && s_cfgModal) {
+        if (!UI_TOUCH_ONLY_PROFILE && uiIsUp && s_cfgModal) {
             // Edge-triggered, as it always was: Config's Enter is a press, not
             // a hold. Fed through the same debounce so the two cannot disagree
             // about when the button went down.

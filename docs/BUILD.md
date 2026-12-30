@@ -5,7 +5,8 @@ shipping board is listed, one env per line, in [`RELEASE_ENVS`](../RELEASE_ENVS)
 today that is `tdeck` (LilyGo T-Deck Plus), `m9` (Elecrow ThinkNode M9),
 `wio-tracker-l2` (Seeed Wio Tracker L2), `mesh-deck` (Attaky Mesh Deck 1.0, with
 or without the LoRa Pager), `crowpanel-35` (Elecrow CrowPanel Advance 3.5"),
-`tlora-pager-tft` (LilyGo T-LoRa Pager), `tdeck-pro` (LilyGo T-Deck Pro) and
+`tlora-pager-tft` (LilyGo T-LoRa Pager), `tdeck-pro` (LilyGo T-Deck Pro),
+`p4-amoled-sx1262` and `p4-amoled-lr2021` (LilyGo T-Display P4 AMOLED) and
 `tanmatsu` (Nicolai Electronics Tanmatsu). See [HARDWARE.md](HARDWARE.md) for
 the boards themselves.
 
@@ -33,9 +34,10 @@ cd camillia-mc
 pio run -e tdeck
 ```
 
-The Tanmatsu (ESP32-P4) builds on the pioarduino platform, whose Arduino core
-has the same package name as the official espressif32 one, so it uses a
-PlatformIO core dir of its own, as camillia-mt does:
+The ESP32-P4 boards (`p4-amoled-sx1262`, `p4-amoled-lr2021`, `tanmatsu`) build
+on the pioarduino platform, whose Arduino core has the same package name as the
+official espressif32 one, so they use a PlatformIO core dir of their own, as
+camillia-mt does:
 
 ```
 PLATFORMIO_CORE_DIR=$HOME/.platformio-p4 pio run -e tanmatsu
@@ -246,6 +248,25 @@ scripts/build-upload-monitor.sh --tdeck-pro --just-build
 - The screen is 1-bit e-paper. LVGL renders one bit per pixel, and
   [`src/ui/00_paper.inc`](../src/ui/00_paper.inc) turns every screen's colours
   into ink and paper; read it before styling anything.
+
+### LilyGo T-Display P4 (`p4-amoled-sx1262`, `p4-amoled-lr2021`)
+
+```
+PLATFORMIO_CORE_DIR=$HOME/.platformio-p4 pio run -e p4-amoled-sx1262
+scripts/build-upload-monitor.sh --p4-amoled-sx1262 --just-build
+```
+
+- Two environments, one per radio chip: check which your board has. The wrong
+  one starts, but reports no radio.
+- Flash the factory image over USB the first time: its partition table is
+  new.
+- The P4 has no radio of its own for Wi-Fi or Bluetooth. Its ESP32-C6 runs
+  ESP-Hosted, and Wi-Fi (web config, OTA) needs v2.12.13, the version the
+  pioarduino framework pins. A release ships it as
+  `camillia-mc-tdisplay-p4-c6-esp-hosted-v2.12.13-coproc.bin`; write it through
+  the C6's own UART with `scripts/flash-tdisplay-p4-c6.sh <port> [image]`
+  (hold the C6's BOOT, tap its RESET, release BOOT first).
+- No BLE companion on this board (`MC_BLE_COMPANION=0`).
 
 ### Nicolai Electronics Tanmatsu (`tanmatsu`)
 
