@@ -50,6 +50,8 @@ bool McDataStore::begin() {
   return mounted_;
 }
 
+size_t McDataStore::totalBytes() const { return mounted_ ? LittleFS.totalBytes() : 0; }
+
 void McDataStore::eraseAll() {
   if (!mounted_) return;
   File dir = LittleFS.open("/cmc");

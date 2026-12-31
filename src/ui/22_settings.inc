@@ -320,6 +320,9 @@ enum SetRowId : int8_t {
     SET_VOLUME,
     SET_VIBRATION,
     SET_KB_BLINK,
+    SET_KB_LEVEL,
+    SET_KB_TIMEOUT,
+    SET_BLINK_TIMEOUT,
     SET_ABOUT,
     SET_NAV_BAR,
     SET_NAV_ALIGN,
@@ -417,8 +420,11 @@ static const SetRowSpec kSetRows[] = {
 #if HAS_CHANNEL_PANEL_LOCK
     {SET_CHAN_PANEL,  TR_NOOP("Channel panel")},
 #endif
+    // The T-Deck Pro has no speaker, only the keyboard blink.
+#if HAS_AUDIO_ALERTS || HAS_KB_BLINK
+    {SET_HEADER,      TR_NOOP("Sound & Alerts"), LV_SYMBOL_BELL},
+#endif
 #if HAS_AUDIO_ALERTS
-    {SET_HEADER,      TR_NOOP("Sound"), LV_SYMBOL_BELL},
     {SET_ALERT_MUTE,  TR_NOOP("Mute alerts")},
     {SET_ALERT_SOUND, TR_NOOP("Alert sound")},
     {SET_STARTUP_SOUND, TR_NOOP("Startup sound")},
@@ -428,9 +434,17 @@ static const SetRowSpec kSetRows[] = {
 #if HAS_HAPTIC
     {SET_VIBRATION,   TR_NOOP("Vibration")},
 #endif
+#endif
 #if HAS_KB_BLINK
     {SET_KB_BLINK,    TR_NOOP("Keyboard blink")},
+    {SET_BLINK_TIMEOUT, TR_NOOP("Blink timeout")},
 #endif
+#if HAS_KB_LIGHT_TIMEOUT
+    {SET_HEADER,      TR_NOOP("Keyboard"), LV_SYMBOL_KEYBOARD},
+#if HAS_KB_BACKLIGHT_LEVEL
+    {SET_KB_LEVEL,    TR_NOOP("Brightness")},
+#endif
+    {SET_KB_TIMEOUT,  TR_NOOP("Light timeout")},
 #endif
     {SET_HEADER,      TR_NOOP("Firmware Update"), LV_SYMBOL_DOWNLOAD},
     {SET_OTA_CHECK,   TR_NOOP("Check for updates")},
@@ -458,6 +472,8 @@ static bool setRowShown(SetRowId id) {
         case SET_ALERT_MUTE: case SET_ALERT_SOUND: case SET_STARTUP_SOUND: case SET_VOLUME:
             return boardAudioPresent();
         case SET_VIBRATION:   return boardHapticPresent();
+        // The T-Display P4's keyboard is an attachment.
+        case SET_KB_LEVEL: case SET_KB_TIMEOUT: return keyboardAttached();
 #if HAS_SYSTEM_SETTINGS
         // The system's: set there, followed here (config.h). Updates come from
         // its app store. The phone link has no transport on it.
@@ -725,6 +741,15 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
         case SET_KB_BLINK:
             snprintf(out, cap, "%s", onOff(s_cfg.kbBlinkEnabled));
             break;
+        case SET_KB_LEVEL:
+            snprintf(out, cap, "%s", TR(kbBacklightLevelName(s_cfg.kbBacklightLevel)));
+            break;
+        case SET_KB_TIMEOUT:
+            snprintf(out, cap, "%s", TR(kbLightTimeoutName(s_cfg.kbLightTimeoutS)));
+            break;
+        case SET_BLINK_TIMEOUT:
+            snprintf(out, cap, "%s", TR(notifyLightTimeoutName(s_cfg.notifyLightTimeoutS)));
+            break;
         case SET_OTA_CHECK:
             snprintf(out, cap, "%s", s_otaCheckRowNote[0] ? s_otaCheckRowNote : APP_VERSION);
             break;
@@ -950,17 +975,18 @@ static void onAntennaConfirmed(int idx) {
     if (idx == 0) setApplyAntenna(true);
 }
 
-static void setToggleAntenna() {
-    if (the_mesh.externalAntenna()) {
-        setApplyAntenna(false);
-        return;
-    }
+static void openAntennaAttachedMenu(void (*onPicked)(int)) {
     static const char *labels[2];
     labels[0] = TR("Yes, the antenna is attached");
     labels[1] = TR("No");
     openPickMenu(TR("Switching to external can damage the radio if the antenna is not attached. "
                     "Attach the external antenna first."),
-                 labels, 2, "yn", onAntennaConfirmed, 1);
+                 labels, 2, "yn", onPicked, 1);
+}
+
+static void setToggleAntenna() {
+    if (the_mesh.externalAntenna()) setApplyAntenna(false);
+    else openAntennaAttachedMenu(onAntennaConfirmed);
 }
 #endif
 
@@ -1318,6 +1344,13 @@ static void webHookDisplayChanged() {
     refreshCfgRows();
 }
 
+static void webHookKbLightChanged() {
+#if HAS_KB_LIGHT_TIMEOUT
+    kbLightApplyResting();
+#endif
+    refreshCfgRows();
+}
+
 static void webHookSetWifi(const char *ssid, const char *pass) {
     char s[sizeof(s_cfg.wifiSsid)];
     char p[sizeof(s_cfg.wifiPass)];
@@ -1450,6 +1483,7 @@ static void startWebCfg() {
     }
     WebCfgHooks hooks;
     hooks.displayChanged = webHookDisplayChanged;
+    hooks.kbLightChanged = webHookKbLightChanged;
     hooks.setWifi = webHookSetWifi;
     hooks.wifiEnabledChanged = webHookWifiEnabledChanged;
     hooks.gpsChanged = webHookGpsChanged;
@@ -1665,6 +1699,73 @@ static void setToggleKbBlink() {
     markConfigDirty();
 }
 
+// ── Keyboard light ───────────────────────────────────────────────────────────
+#if HAS_KB_LIGHT_TIMEOUT
+static int setKbLevelIndex() {
+    for (int i = 0; i < kKbBacklightLevelCount; i++) {
+        if (kKbBacklightLevels[i].level == s_cfg.kbBacklightLevel) return i;
+    }
+    return 0;
+}
+
+static void onKbLevelPicked(int idx) {
+    if (idx < 0 || idx >= kKbBacklightLevelCount) return;
+    s_cfg.kbBacklightLevel = kKbBacklightLevels[idx].level;
+    markConfigDirty();
+    kbLightApplyResting();
+    refreshCfgRows();
+}
+
+static void openKbLevelMenu() {
+    static const char *labels[kPickMenuMaxRows];
+    const int n = min(kKbBacklightLevelCount, kPickMenuMaxRows);
+    for (int i = 0; i < n; i++) labels[i] = TR(kKbBacklightLevels[i].label);
+    openPickMenu(TR("Keyboard light"), labels, n, "", onKbLevelPicked, setKbLevelIndex());
+}
+
+static int setKbTimeoutIndex() {
+    for (int i = 0; i < kKbLightTimeoutCount; i++) {
+        if (kKbLightTimeouts[i].secs == s_cfg.kbLightTimeoutS) return i;
+    }
+    return 0;
+}
+
+static void onKbTimeoutPicked(int idx) {
+    if (idx < 0 || idx >= kKbLightTimeoutCount) return;
+    s_cfg.kbLightTimeoutS = kKbLightTimeouts[idx].secs;   // serviceKbLightTimeout() acts on it
+    markConfigDirty();
+    refreshCfgRows();
+}
+
+static void openKbTimeoutMenu() {
+    static const char *labels[kPickMenuMaxRows];
+    const int n = min(kKbLightTimeoutCount, kPickMenuMaxRows);
+    for (int i = 0; i < n; i++) labels[i] = TR(kKbLightTimeouts[i].label);
+    openPickMenu(TR("Light timeout"), labels, n, "", onKbTimeoutPicked, setKbTimeoutIndex());
+}
+
+static int setBlinkTimeoutIndex() {
+    for (int i = 0; i < kNotifyLightTimeoutCount; i++) {
+        if (kNotifyLightTimeouts[i].secs == s_cfg.notifyLightTimeoutS) return i;
+    }
+    return 0;
+}
+
+static void onBlinkTimeoutPicked(int idx) {
+    if (idx < 0 || idx >= kNotifyLightTimeoutCount) return;
+    s_cfg.notifyLightTimeoutS = kNotifyLightTimeouts[idx].secs;
+    markConfigDirty();
+    refreshCfgRows();
+}
+
+static void openBlinkTimeoutMenu() {
+    static const char *labels[kPickMenuMaxRows];
+    const int n = min(kNotifyLightTimeoutCount, kPickMenuMaxRows);
+    for (int i = 0; i < n; i++) labels[i] = TR(kNotifyLightTimeouts[i].label);
+    openPickMenu(TR("Blink timeout"), labels, n, "", onBlinkTimeoutPicked, setBlinkTimeoutIndex());
+}
+#endif
+
 static void onAlertSoundPicked(int idx) {
     if (idx < 0 || idx >= MSG_ALERT_SOUND_OFF) return;
     s_cfg.msgAlertSound = cfgAlertSoundPack((uint8_t)idx, cfgAlertMuted(s_cfg.msgAlertSound));
@@ -1848,7 +1949,7 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
           | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS | MC_CFG_BRIGHTNESS | MC_CFG_SCREEN_ON
           | MC_CFG_THEME | MC_CFG_UI_MODE | MC_CFG_CLOCK | MC_CFG_UNITS | MC_CFG_TZ | MC_CFG_NTP
           | MC_CFG_TEXT_SIZE | MC_CFG_GLOBAL | MC_CFG_CHAT_STYLE | MC_CFG_WIFI_AP
-          | MC_CFG_WIFI_SAVED | MC_CFG_OTA_CHANNEL | MC_CFG_OTA_BOOT;
+          | MC_CFG_WIFI_SAVED | MC_CFG_OTA_CHANNEL | MC_CFG_OTA_BOOT | MC_CFG_QUICK;
     s.wifi_ap = wifiForceApMode();
     static_assert(kMcCfgMaxWifi == CFG_SAVED_WIFI_MAX, "every remembered network fits");
     for (int i = 0; i < cfgSavedWifiCount() && i < kMcCfgMaxWifi; i++) {
@@ -1857,6 +1958,7 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
     }
     s.ota_channel = otaCurrentChannel();
     s.ota_boot_check = otaBootCheckEnabled();
+    memcpy(s.quick_tiles, s_cfg.quickToggles, sizeof s.quick_tiles);
 #if HAS_NAV_BAR_TOGGLE
     s.nav_bar = s_cfg.navBarEnabled;
     s.has |= MC_CFG_NAV_BAR;
@@ -1870,7 +1972,20 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
     s.has |= MC_CFG_CHAN_PANEL;
 #endif
 #if HAS_KB_BLINK
-    s.has |= MC_CFG_KB_BLINK;
+    s.blink_timeout_secs = s_cfg.notifyLightTimeoutS;
+    s.has |= MC_CFG_KB_BLINK | MC_CFG_BLINK_TIMEOUT;
+#endif
+#if HAS_KB_LIGHT_TIMEOUT
+    s.kb_timeout_secs = s_cfg.kbLightTimeoutS;
+    s.has |= MC_CFG_KB_TIMEOUT;
+#if HAS_KB_BACKLIGHT_LEVEL
+    s.kb_level = s_cfg.kbBacklightLevel;
+    s.has |= MC_CFG_KB_LEVEL;
+#endif
+#if defined(DEVICE_TDECK_PRO) || defined(DEVICE_TDISPLAY_P4)
+    s.kb_light_on = s_cfg.kbBacklightEnabled;
+    s.has |= MC_CFG_KB_LIGHT_ON;
+#endif
 #endif
 #if HAS_RUNTIME_ORIENTATION
     s.orientation = s_cfg.uiOrientation;
@@ -1893,6 +2008,10 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
         s.vibration = cfgHapticStyle(s_cfg);
         s.has |= MC_CFG_VIBRATION;
     }
+#endif
+#if defined(DEVICE_TDISPLAY_P4)
+    s.ext_antenna = the_mesh.externalAntenna();
+    s.has |= MC_CFG_ANTENNA;
 #endif
 #if defined(DEVICE_MESH_DECK)
     if (meshDeckPagerPresent()) {
@@ -2116,6 +2235,10 @@ static void applyImport() {
             (s.has & MC_CFG_PAGER_HP) ? s.pager_high_power : the_mesh.pagerHighPower());
     }
 #endif
+#if defined(DEVICE_TDISPLAY_P4)
+    // To external only once importAfterAntenna() has asked.
+    if (s.has & MC_CFG_ANTENNA) failed += !the_mesh.setExternalAntenna(s.ext_antenna);
+#endif
     if (s.has & MC_CFG_RADIO) failed += !the_mesh.setRadio(s.radio);
     if (s.has & MC_CFG_GLOBAL) {
         failed += !the_mesh.setGlobalEnabled(s.global_on);
@@ -2159,6 +2282,7 @@ static void applyImport() {
     }
     if (s.has & MC_CFG_OTA_CHANNEL) otaSaveChannel(s.ota_channel);
     if (s.has & MC_CFG_OTA_BOOT) otaSetBootCheckEnabled(s.ota_boot_check);
+    if (s.has & MC_CFG_QUICK) memcpy(s_cfg.quickToggles, s.quick_tiles, sizeof s_cfg.quickToggles);
 #if HAS_NAV_BAR_TOGGLE
     if (s.has & MC_CFG_NAV_BAR) s_cfg.navBarEnabled = s.nav_bar;
 #endif
@@ -2177,6 +2301,20 @@ static void applyImport() {
     }
     if (s.has & MC_CFG_STARTUP_SOUND) s_cfg.splashMelodyEnabled = s.startup_sound;
     if (s.has & MC_CFG_KB_BLINK) s_cfg.kbBlinkEnabled = s.kb_blink;
+#if HAS_KB_BLINK
+    if (s.has & MC_CFG_BLINK_TIMEOUT)
+        s_cfg.notifyLightTimeoutS = cfgCoerceNotifyLightTimeout(s.blink_timeout_secs);
+#endif
+#if HAS_KB_LIGHT_TIMEOUT
+    if (s.has & MC_CFG_KB_TIMEOUT) s_cfg.kbLightTimeoutS = cfgCoerceKbLightTimeout(s.kb_timeout_secs);
+#if HAS_KB_BACKLIGHT_LEVEL
+#if defined(DEVICE_TDECK_PRO) || defined(DEVICE_TDISPLAY_P4)
+    if (s.has & MC_CFG_KB_LIGHT_ON) s_cfg.kbBacklightEnabled = s.kb_light_on;
+#endif
+    if (s.has & MC_CFG_KB_LEVEL) s_cfg.kbBacklightLevel = cfgCoerceKbBacklightLevel(s.kb_level);
+#endif
+    kbLightApplyResting();
+#endif
 #if HAS_HAPTIC
     if (s.has & MC_CFG_VIBRATION) cfgSetHapticStyle(s_cfg, s.vibration);
 #endif
@@ -2247,6 +2385,26 @@ static void applyImport() {
     ESP.restart();
 }
 
+#if defined(DEVICE_TDISPLAY_P4)
+static void onImportAntennaPicked(int idx) {
+    if (!s_setImport) return;
+    if (idx != 0) s_setImport->has &= ~MC_CFG_ANTENNA;   // stays on the internal one
+    applyImport();
+}
+#endif
+
+// Applies the import, first asking whether an external antenna the file calls
+// for is attached: transmitting without one can damage the radio.
+static void importAfterAntenna() {
+#if defined(DEVICE_TDISPLAY_P4)
+    if ((s_setImport->has & MC_CFG_ANTENNA) && s_setImport->ext_antenna && !the_mesh.externalAntenna()) {
+        openAntennaAttachedMenu(onImportAntennaPicked);
+        return;
+    }
+#endif
+    applyImport();
+}
+
 // What each row of the import confirm menu does.
 enum : uint8_t { kImpApply, kImpApplyNoKey, kImpCancel };
 static uint8_t s_setImportActs[3];
@@ -2262,7 +2420,7 @@ static void onImportConfirmPicked(int idx) {
         memset(s_setImport->identity, 0, sizeof s_setImport->identity);
         s_setImport->identity_len = 0;
     }
-    applyImport();
+    importAfterAntenna();
 }
 
 // Settings files on the card: our own under /camillia, and the JSON backups
@@ -2971,6 +3129,11 @@ static void setActivateRow(int rowIdx) {
         case SET_STARTUP_SOUND: setToggleStartupSound(); break;
         case SET_ALERT_SOUND: openAlertSoundMenu(); break;
         case SET_KB_BLINK:    setToggleKbBlink(); break;
+#if HAS_KB_LIGHT_TIMEOUT
+        case SET_KB_LEVEL:    openKbLevelMenu(); break;
+        case SET_KB_TIMEOUT:  openKbTimeoutMenu(); break;
+        case SET_BLINK_TIMEOUT: openBlinkTimeoutMenu(); break;
+#endif
         case SET_VOLUME:      setStepVolume(1, /*wrap=*/true); break;
 #if HAS_HAPTIC
         case SET_VIBRATION:   setStepVibration(1); break;
@@ -3039,6 +3202,11 @@ static void setAdjustRow(int rowIdx, int dir) {
         case SET_STARTUP_SOUND: setToggleStartupSound(); break;
         case SET_ALERT_SOUND: setStepAlertSound(dir); break;
         case SET_KB_BLINK:    setToggleKbBlink(); break;
+#if HAS_KB_LIGHT_TIMEOUT
+        case SET_KB_LEVEL:    onKbLevelPicked(setKbLevelIndex() + dir); break;
+        case SET_KB_TIMEOUT:  onKbTimeoutPicked(setKbTimeoutIndex() + dir); break;
+        case SET_BLINK_TIMEOUT: onBlinkTimeoutPicked(setBlinkTimeoutIndex() + dir); break;
+#endif
         case SET_VOLUME:      setStepVolume(dir, /*wrap=*/false); break;
 #if HAS_HAPTIC
         case SET_VIBRATION:   setStepVibration(dir); break;
@@ -3566,17 +3734,20 @@ static void openLegendModal() {
                      "Enter  Pick / reply to the highlighted message\n"
                      "Bksp  Back"),
                   font, bodyColor);
+    legendAddText(TR("Quick settings"), &lv_font_montserrat_14, headColor);
+    legendAddText(quickSettingsHelpText(), font, bodyColor);
 #if defined(DEVICE_CARDPUTER_ZERO)
     legendAddText(TR("Outside text boxes, the number row:\n"
                      "1 Home  2 Chat  3 Contacts\n"
-                     "4 Tools  5 Settings  0 Help\n"
+                     "4 Tools  5 Settings  6 Quick settings  0 Help\n"
                      "Esc  Back; twice, Home; held, quit"),
                   font, bodyColor);
 #endif
 #if defined(DEVICE_TDISPLAY_P4)
     legendAddText(TR("With the clip-on keyboard:\n"
                      "F1 Home  F2 Chat  F3 Contacts\n"
-                     "F4 Tools  F5 Settings  F10 Help\n"
+                     "F4 Tools  F5 Settings  F6 Quick settings\n"
+                     "F10 Help\n"
                      "F7 Keyboard light  F11 Its brightness"),
                   font, bodyColor);
     legendAddText(TR("BOOT  Tap: screen off. Hold: unlock"), font, bodyColor);

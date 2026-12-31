@@ -63,7 +63,7 @@ static void onWelcomePicked(int idx) {
         const char *err = setLoadImport(s_onbBackup);
         if (err)                                                      openCfgActionMessageModal(err, TR("Import settings"));
         else if (s_setBackup && (s_setImport->has & MC_CFG_IDENTITY)) importSettingsFrom(s_onbBackup);   // asks about the key
-        else                                                          applyImport();
+        else                                                          importAfterAntenna();
     } else if (act == kOnbOther) {
         importSettings();
     } else if (act == kOnbSkip) {

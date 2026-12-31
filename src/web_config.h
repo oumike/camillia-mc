@@ -23,6 +23,7 @@
 struct WebCfgHooks {
     // s_cfg's display fields changed (brightness, screen timeout, text size): apply them.
     void (*displayChanged)() = nullptr;
+    void (*kbLightChanged)() = nullptr;
     // A new station network from the form; empty pass keeps the old one when
     // the SSID is unchanged.
     void (*setWifi)(const char *ssid, const char *pass) = nullptr;

@@ -1676,6 +1676,12 @@ static void closeNodeInfoModal();
 static void openMsgSenderInfoModal(uint32_t from, uint32_t packetId);
 static void closeMsgSenderInfoModal();
 #endif
+static void openQuickSettings();
+static void closeQuickSettings();
+static bool isQuickSettingsOpen();
+static void serviceQuickSettings();
+static bool quickSettingsHandleKey(char k, char rawKey);
+static const char *quickSettingsHelpText();
 static void openLegendModal();
 static void closeLegendModal();
 static void openReleaseNotesModal();

@@ -39,6 +39,7 @@ static inline bool homeDashboardVisible() { return lvObjValid(s_homeDash); }
 // above it on the root screen (other than the nav bar) covers it.
 static bool homeDashboardIsForeground() {
     if (!homeDashboardVisible()) return false;
+    if (isQuickSettingsOpen()) return false;   // on the top layer, so not a sibling
     lv_obj_t *parent = lv_obj_get_parent(s_homeDash);
     if (!parent) return false;
 

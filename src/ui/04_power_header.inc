@@ -38,6 +38,9 @@ static void kbLightDrive(bool on) {
 }
 
 static void setPagerKeyboardBacklight(bool on) {
+#if defined(DEVICE_TDECK_PRO)
+    on = on && tdeckProKeyboardBacklightEnabled();   // unlocking and starting must not undo Alt+B
+#endif
     kbLightDrive(on && !kbLightIdleDark());
 }
 
@@ -47,7 +50,7 @@ static void applyKbBacklightSetting() {
 #if defined(DEVICE_TDECK_PRO)
     // Through Alt+B's gate, so a level change never lights a keyboard the user
     // turned off.
-    setPagerKeyboardBacklight(tdeckProKeyboardBacklightEnabled());
+    setPagerKeyboardBacklight(true);
 #elif defined(DEVICE_TDISPLAY_P4)
     setPagerKeyboardBacklight(!s_screenAsleep);   // F7's gate is in kbLightDrive()
 #else

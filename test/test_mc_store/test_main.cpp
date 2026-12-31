@@ -162,6 +162,35 @@ static void test_full_store_fits_max_blob() {
   TEST_ASSERT_EQUAL(McStore::kMaxBlob, s->serialize(buf, sizeof buf));
 }
 
+// A filesystem too small for the whole history (a Launcher install): the save
+// keeps the newest messages and leaves short conversations whole.
+static void test_small_blob_drops_oldest_of_longest() {
+  McThreadKey busy = chanKey(0), quiet = dmKey(9);
+  s->add(quiet, msg("q0"));
+  s->add(quiet, msg("q1"));
+  for (int i = 0; i < McStore::kMaxPerThread; i++) s->add(busy, msg(std::to_string(i).c_str()));
+  static uint8_t buf[McStore::kMaxBlob];
+  const size_t cap = 14 + 2 * McStore::kThreadBlob + 12 * McStore::kMsgBlob;
+  TEST_ASSERT_EQUAL(cap, s->serialize(buf, cap + 1));
+  TEST_ASSERT_FALSE(s->dirty());
+  TEST_ASSERT_EQUAL(McStore::kMaxPerThread, s->count(busy));
+  McStore t;
+  TEST_ASSERT_TRUE(t.deserialize(buf, cap));
+  TEST_ASSERT_EQUAL(2, t.count(quiet));
+  TEST_ASSERT_EQUAL_STRING("q0", t.at(quiet, 0)->text);
+  TEST_ASSERT_EQUAL(10, t.count(busy));
+  TEST_ASSERT_EQUAL(10, t.unread(busy));
+  TEST_ASSERT_EQUAL_STRING("54", t.at(busy, 0)->text);
+  TEST_ASSERT_EQUAL_STRING("63", t.at(busy, 9)->text);
+}
+
+static void test_history_budget() {
+  TEST_ASSERT_EQUAL(0, mcHistoryBudget(0));
+  TEST_ASSERT_EQUAL(136 * 1024, mcHistoryBudget(0x70000));             // Launcher's partition
+  TEST_ASSERT_EQUAL(McStore::kMaxBlob, mcHistoryBudget(0x350000));      // our own tables
+  TEST_ASSERT_EQUAL(McStore::kMaxBlob, mcHistoryBudget(0x3D0000));
+}
+
 static void test_utf8_cap_160() {
   std::string a(158, 'x');
   a += "\xC3\xA9";
@@ -350,5 +379,7 @@ int main() {
   RUN_TEST(test_repeaters_past_kept_ids_still_count);
   RUN_TEST(test_repeaters_survive_round_trip);
   RUN_TEST(test_cms1_history_loads_without_repeats);
+  RUN_TEST(test_small_blob_drops_oldest_of_longest);
+  RUN_TEST(test_history_budget);
   return UNITY_END();
 }

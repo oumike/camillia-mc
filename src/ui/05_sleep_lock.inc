@@ -690,6 +690,27 @@ static void glanceNodeInfoText(char *out, size_t cap) {
     snprintf(out, cap, "%s\n%s", name[0] ? name : "-", APP_VERSION);
 }
 
+static void glanceFormatDate(const struct tm &lt, char *out, size_t cap) {
+    if (i18nGetLang() == LANG_EN) {
+        strftime(out, cap, "%a, %b %d, %Y", &lt);
+    } else {
+        // strftime() only knows English names. Day first, as every other
+        // UI language writes it; the names come from the translations.
+        static const char *const kWday[7] = {
+            TR_NOOP("Sun"), TR_NOOP("Mon"), TR_NOOP("Tue"), TR_NOOP("Wed"),
+            TR_NOOP("Thu"), TR_NOOP("Fri"), TR_NOOP("Sat")
+        };
+        static const char *const kMon[12] = {
+            TR_NOOP("Jan"), TR_NOOP("Feb"), TR_NOOP("Mar"), TR_NOOP("Apr"),
+            TR_NOOP("May"), TR_NOOP("Jun"), TR_NOOP("Jul"), TR_NOOP("Aug"),
+            TR_NOOP("Sep"), TR_NOOP("Oct"), TR_NOOP("Nov"), TR_NOOP("Dec")
+        };
+        snprintf(out, cap, TR("%s, %d %s %d"),
+                 TR(kWday[lt.tm_wday % 7]), lt.tm_mday,
+                 TR(kMon[lt.tm_mon % 12]), lt.tm_year + 1900);
+    }
+}
+
 static void updateGlanceHeader(GlanceHeader &w) {
     if (!w.node || !w.time || !w.date) return;
 
@@ -704,24 +725,7 @@ static void updateGlanceHeader(GlanceHeader &w) {
         struct tm localTime;
         localtime_r(&now, &localTime);
         liveFormatClock(localTime, timeText, sizeof(timeText));
-        if (i18nGetLang() == LANG_EN) {
-            strftime(dateText, sizeof(dateText), "%a, %b %d, %Y", &localTime);
-        } else {
-            // strftime() only knows English names. Day first, as every other
-            // UI language writes it; the names come from the translations.
-            static const char *const kWday[7] = {
-                TR_NOOP("Sun"), TR_NOOP("Mon"), TR_NOOP("Tue"), TR_NOOP("Wed"),
-                TR_NOOP("Thu"), TR_NOOP("Fri"), TR_NOOP("Sat")
-            };
-            static const char *const kMon[12] = {
-                TR_NOOP("Jan"), TR_NOOP("Feb"), TR_NOOP("Mar"), TR_NOOP("Apr"),
-                TR_NOOP("May"), TR_NOOP("Jun"), TR_NOOP("Jul"), TR_NOOP("Aug"),
-                TR_NOOP("Sep"), TR_NOOP("Oct"), TR_NOOP("Nov"), TR_NOOP("Dec")
-            };
-            snprintf(dateText, sizeof(dateText), TR("%s, %d %s %d"),
-                     TR(kWday[localTime.tm_wday % 7]), localTime.tm_mday,
-                     TR(kMon[localTime.tm_mon % 12]), localTime.tm_year + 1900);
-        }
+        glanceFormatDate(localTime, dateText, sizeof(dateText));
     }
     lv_label_set_text(w.time, timeText);
 
@@ -1239,6 +1243,7 @@ static void serviceTdeckProSleepClock() {
 
 static void sleepScreen(const char *reason) {
     if (s_screenAsleep) return;
+    closeQuickSettings();
 
     // sleep() zeroes the backlight and then issues SLPIN, which stops the
     // panel's internal refresh — setBrightness(0) alone leaves the controller
@@ -1282,6 +1287,7 @@ static void noteUiVisibleAgain() {
 // the firmware keeps its original two-state behaviour exactly.
 static void enterLockScreen(const char *reason) {
     if (s_lockScreenActive || s_screenAsleep) return;
+    closeQuickSettings();   // on the top layer: it would sit over the lock screen
 
     showTdeckProSleepClock();
     s_lockScreenActive = true;
@@ -1423,7 +1429,8 @@ static bool     s_kbBlinkDismissedByActivity = true;
 
 static bool kbBlinkRestingLit() {
 #if defined(DEVICE_TDECK_PRO)
-    return !s_screenAsleep && tdeckProKeyboardBacklightEnabled() && !kbLightIdleDark();
+    return !s_screenAsleep && !s_lockScreenActive && tdeckProKeyboardBacklightEnabled()
+           && !kbLightIdleDark();
 #else
     return false;
 #endif
@@ -1600,12 +1607,10 @@ static void toggleTdeckProKeyboardBacklight() {
 // board's own on/off control and the idle timeout. Only ever called on a change
 // of the idle state; everything else that moves the light already does so.
 static void kbLightApplyResting() {
-#if defined(DEVICE_TDECK_PRO)
-    // Lit while awake, if Alt+B has it on; setPagerKeyboardBacklight() applies
-    // the idle timeout.
-    setPagerKeyboardBacklight(!s_screenAsleep && tdeckProKeyboardBacklightEnabled());
-#elif defined(DEVICE_TDISPLAY_P4)
-    setPagerKeyboardBacklight(!s_screenAsleep);
+#if defined(DEVICE_TDECK_PRO) || defined(DEVICE_TDISPLAY_P4) || defined(DEVICE_TLORA_PAGER_TFT)
+    // Lit while awake and unlocked; setPagerKeyboardBacklight() applies the idle
+    // timeout and the board's own switch (Alt+B, F7).
+    setPagerKeyboardBacklight(!s_screenAsleep && !s_lockScreenActive);
 #else
     // Rests at its level whether or not the screen is on; see applyKbBacklightSetting().
     keyboardSetKeypadBacklight(kbLightIdleDark() ? 0 : s_cfg.kbBacklightLevel);

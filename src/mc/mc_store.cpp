@@ -386,16 +386,27 @@ size_t McStore::serialize(uint8_t* out, size_t cap) {
   uint16_t used = 0;
   for (int i = 0; i < kMaxThreads; i++) used += threads_[i].used ? 1 : 0;
   w.u16(used);
+  // The most messages per thread that fit in cap.
+  int keep = kMaxPerThread;
+  for (; keep > 0; keep--) {
+    size_t need = sizeof kMagic + 4 + 2 + 4;
+    for (int i = 0; i < kMaxThreads; i++) {
+      const Thread& t = threads_[i];
+      if (t.used) need += kThreadBlob + (size_t)(t.count < keep ? t.count : keep) * kMsgBlob;
+    }
+    if (need <= cap) break;
+  }
   for (int i = 0; i < kMaxThreads && w.ok(); i++) {
     const Thread& t = threads_[i];
     if (!t.used) continue;
+    const int n = t.count < keep ? t.count : keep;
     w.u8(t.key.is_channel ? 1 : 0);
     w.u8(t.key.channel_idx);
     w.bytes(t.key.pub_prefix, sizeof t.key.pub_prefix);
-    w.u16(t.count);
-    w.u16(t.unread);
+    w.u16((uint16_t)n);
+    w.u16((uint16_t)(t.unread < n ? t.unread : n));
     w.u32(t.last_seq);
-    for (int j = 0; j < t.count; j++) {
+    for (int j = t.count - n; j < t.count; j++) {
       const McMsg& m = slotAt(t, j)->m;
       w.u32(m.ts);
       w.u32(m.seq);
@@ -469,6 +480,15 @@ bool McStore::deserialize(const uint8_t* in, size_t len) {
   }
   next_seq_ = next_seq;
   return true;
+}
+
+size_t mcHistoryBudget(size_t fs_total) {
+  // Two copies each of 350 contacts (about 53 KB), the Global channel (22 KB)
+  // and the channels (3 KB), plus LittleFS's own blocks.
+  static constexpr size_t kReserve = 176 * 1024;
+  if (fs_total <= kReserve) return 0;
+  const size_t half = (fs_total - kReserve) / 2;
+  return half < McStore::kMaxBlob ? half : McStore::kMaxBlob;
 }
 
 size_t mcUtf8Cap(const char* in, size_t max_bytes) {

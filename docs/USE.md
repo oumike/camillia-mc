@@ -60,6 +60,11 @@ the SD card and install it from Launcher. A firmware installed by Launcher
 cannot update itself over the air, because the other app slot belongs to
 Launcher. Install new versions through Launcher the same way.
 
+Use the full image: it is the one that makes Launcher create the storage
+Camillia keeps channels, contacts and messages in. With the `-ota.bin` they are
+lost at every restart. Launcher's storage is smaller than a USB install's, so
+after a restart long conversations keep fewer of their older messages.
+
 ### flash.sh over USB
 
 With `esptool.py` installed and the full image in the same directory:
@@ -151,7 +156,8 @@ These work from the main screens (not while you are typing in a text box):
 
 **Alt** chords do the same from anywhere, including from inside other screens:
 **Alt+H** Home, **Alt+C** Chat, **Alt+N** Contacts,
-**Alt+L** Tools, **Alt+F** Settings, **Alt+P** Help, and **Alt+Backspace** Back.
+**Alt+L** Tools, **Alt+F** Settings, **Alt+P** Help, **Alt+Q**
+[Quick settings](#quick-settings), and **Alt+Backspace** Back.
 Alt chords need T-Deck keyboard firmware that reports raw key presses; with the
 stock keyboard firmware, use the plain letters.
 
@@ -170,8 +176,8 @@ Boards with function keys or buttons:
 
 | Board | Keys |
 | --- | --- |
-| **Tanmatsu** | The six coloured keys follow the bar: Home, Chat, Contacts, Tools, Settings, Help |
-| **M9** | **Home** Home, **Messages** Chat, the button below Home Settings, **Map** Contacts, the button below Back Tools |
+| **Tanmatsu** | The six coloured keys follow the bar: Home, Chat, Contacts, Tools, Settings, then [Quick settings](#quick-settings). **P** opens Help |
+| **M9** | **Home** Home, **Messages** Chat, the button below Home Settings, **Map** [Quick settings](#quick-settings), the button below Back Tools. **N** opens Contacts |
 
 On the Tanmatsu, the channel list can stay beside the chat. From the chat,
 **Left** moves into the list: Up/Down choose, **Enter** switches and **Right**
@@ -266,8 +272,8 @@ the nav bar. **Settings → Display → Screen orientation** turns it.
   **Reboot now** or Enter skips the wait; **Cancel** or Esc stays upright. It asks
   once each time the keyboard is attached. Taking it off changes nothing.
 - The on-screen keyboard stays away while it is on.
-- **F1** Home, **F2** Chat, **F3** Contacts, **F4** Tools, **F5** Settings, **F10**
-  Help. In landscape the nav bar shows them beside the icons.
+- **F1** Home, **F2** Chat, **F3** Contacts, **F4** Tools, **F5** Settings, **F6**
+  Quick settings, **F10** Help. In landscape the nav bar shows them beside the icons.
 - **F7** turns the keyboard light on or off; **F11** steps its brightness.
 
 ### On the Tanmatsu
@@ -318,6 +324,34 @@ the panel turns off.
 - **Turn the screen off now:** hold the trackball click for 2 seconds.
 
 The radio keeps receiving while the screen is off.
+
+### Quick settings
+
+Quick settings is a panel with your node name, the clock and date, and five tiles
+that switch a setting without opening Settings. A lit tile is on. It opens over
+whatever is on screen.
+
+| Board | Opens and closes it |
+| --- | --- |
+| **Any touch screen** | Swipe down from the very top edge; swipe up, or tap below the panel, to close |
+| **T-Deck, Mesh Deck, Tanmatsu** | **Alt+Q** |
+| **Tanmatsu** | The purple diamond key |
+| **T-Display P4 keyboard** | **F6** |
+| **T-LoRa Pager** | **Symbol+Space**, or **Q** in Tools |
+| **M9** | The **Map** button, or **Q** in Tools |
+| **CardputerZero** | **6** |
+
+- **Switch a tile:** tap it, or move to it and press **Enter**. Anything the setting
+  asks in Settings, it asks here too.
+- **Replace a tile:** hold it, or move to it and press **R**, and pick from the list.
+- **Bksp** goes back or closes.
+
+The tiles start as Wi-Fi, Bluetooth, GPS, Web config and Global channel. The others
+are Share location, Send advert, Mute alerts, Startup sound, Keyboard blink, Keyboard
+light, Nav bar, Channel panel, RX boosted gain, Client repeat, Overwrite oldest, USB
+companion, Check on boot and High power. Only those your board has are offered, and
+one it lacks is replaced. A faded tile cannot be switched right now. Your tiles are
+part of exported settings.
 
 ## Home
 
@@ -655,6 +689,7 @@ Press **L** for **Tools**. Pick with the arrows and Enter, or press the letter.
 | **(U) Chan. Utils** | **Channel utilization (%)** over time: total channel use (ChUtil) and your own transmit time (AirTx), sampled every 10 seconds. |
 | **(S) Signal** | **Signal: SNR (dB) / RSSI (dBm)** of each received packet, with the noise floor and the latest values. |
 | **(D) Discovery** | Asks nearby nodes to answer and lists each with how well you hear each other: `them X dB / us Y dB`. |
+| **(Q) Quick settings** | The T-LoRa Pager and M9 only: the [Quick settings](#quick-settings) panel. |
 
 In Discovery the status reads **Listening... N heard**, then **N heard. D to
 scan again.** Press **Enter** on a row to open that contact, or **D** to scan
@@ -717,7 +752,7 @@ Presets:
 #### Mesh Deck with a LoRa Pager
 
 The Mesh Deck finds a LoRa Pager by itself when it starts. The Pager adds a
-buzzer (the **Sound** settings), a vibration motor (**Sound → Vibration**: Off,
+buzzer (the **Sound & Alerts** settings), a vibration motor (**Sound & Alerts → Vibration**: Off,
 Pulse, Gentle, Long or Heartbeat) and a microSD slot, used for maps and for
 exporting settings. Without a Pager those settings are hidden.
 
@@ -740,9 +775,9 @@ without the 8 dB.
 **External** uses the antenna socket. Attach an antenna first: transmitting with
 nothing in the socket can damage the radio, so the device asks before switching.
 Going back to **Internal** never asks. The change is immediate and is kept across
-restarts. The web config has the same choice under **Radio & identity**. It is
-left out of exported settings, so a restored backup can never select an empty
-socket.
+restarts. The web config has the same choice under **Radio & identity**. An
+import that would switch to **External** asks first too; answer **No** and the
+rest is imported with the antenna left on **Internal**.
 
 ### Channels
 
@@ -835,10 +870,11 @@ in the web config. For a zone not in the list, or a time server other than
 exported settings file and import it. On the CardputerZero the clock and zone
 are the system's.
 
-### Sound
+### Sound & Alerts
 
 A new message plays the alert sound and buzzes the vibration motor, on boards
-that have them. The motor buzzes once for a channel, twice for a direct message
+that have them. The T-Deck Pro has neither: its only alert is the keyboard
+blink. The motor buzzes once for a channel, twice for a direct message
 or a room post. Reactions, repeater command replies and your own messages stay
 silent. The Mesh Deck needs a LoRa Pager for both.
 
@@ -849,7 +885,17 @@ silent. The Mesh Deck needs a LoRa Pager for both.
 | **Startup sound** | The tune played while the device starts. | On |
 | **Volume** | How loud, in steps of 10%. Plays a sample. | |
 | **Vibration** | Mesh Deck with a LoRa Pager only. **Off**, **Pulse**, **Gentle**, **Long** or **Heartbeat**. | Pulse |
-| **Keyboard blink** | T-Deck only. Blinks the keyboard light while the screen is off and something is unread. Any key press stops it until the next message. | On |
+| **Keyboard blink** | Blinks the light while something is unread: with the screen off, or at any time on the T-Deck Pro. Any key press stops it until the next message. T-Deck, T-Deck Pro and T-LoRa Pager only. | On |
+| **Blink timeout** | Stops the blinking this long after the newest message: 5 or 30 seconds, 1, 5 or 30 minutes, or **Never**. T-Deck, T-Deck Pro and T-LoRa Pager only. | Never |
+
+### Keyboard
+
+On the T-Deck, T-Deck Pro, T-LoRa Pager and T-Display P4 (with its keyboard).
+
+| Row | What it does | Default |
+| --- | --- | --- |
+| **Brightness** | **Low**, **Medium**, **High** or **Off**. Not on the T-LoRa Pager. **Alt+B** (T-Deck Pro) and **F7** (T-Display P4) still turn the light on and off. | Off on the T-Deck, High elsewhere |
+| **Light timeout** | Turns the light off after this long without a key or touch: 10 or 30 seconds, 1, 2 or 5 minutes, or **Never**. The next key or touch brings it back. | Never |
 
 ### Firmware Update
 
@@ -977,7 +1023,7 @@ import it. The desktop app asks where to save or open instead.
 
 The file is plain text, one `key: value` per line. It holds the radio, node
 name, channels, contacts, location, contact and telemetry options, companion, advanced,
-Wi-Fi with your other saved networks, Global switch, display, navigation, sound
+Wi-Fi with your other saved networks, Global switch, display, navigation, sound, keyboard light
 and firmware update settings. Contacts keep their favourite mark and telemetry
 permissions, but not the route to them, which is found again. The file does not
 hold your messages. **Channel keys and the Wi-Fi password are in it as plain text**, so

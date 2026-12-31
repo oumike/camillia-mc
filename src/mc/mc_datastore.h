@@ -3,9 +3,10 @@
 // (label "littlefs"), under /cmc. Adapted from wadamesh src/DataStore.*
 // (GPL-3.0, ALLFATHER-BV/wadamesh).
 //
-// A Launcher install has no filesystem partition. Then mounted() is false,
-// every file operation fails softly, and the identity still persists through
-// its NVS copy.
+// Launcher creates that partition when it installs the merged image, at 448 KB
+// on a 16 MB board. Installed from the app-only -ota.bin there is none: then
+// mounted() is false, every file operation fails softly, and only the identity
+// persists, through its NVS copy.
 #pragma once
 
 #include <stddef.h>
@@ -17,6 +18,7 @@ class McDataStore {
  public:
   bool begin();
   bool mounted() const { return mounted_; }
+  size_t totalBytes() const;                // size of the filesystem, 0 when not mounted
 
   bool loadIdentity(mesh::LocalIdentity& id);
   bool saveIdentity(const mesh::LocalIdentity& id);

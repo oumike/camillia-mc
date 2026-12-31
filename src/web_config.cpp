@@ -22,6 +22,7 @@
 #include "config_io.h"
 #include "config_store.h"
 #include "hal/mesh_deck_pager.h"
+#include "keyboard.h"
 #include "global/gc_chat.h"
 #include "gps.h"
 #include "mc/mc_channel_util.h"
@@ -706,10 +707,11 @@ static void appendConfigForm(String &out) {
 #endif
     out += "</section>";
 
+#if HAS_AUDIO_ALERTS || HAS_KB_BLINK
+    // Sound & Alerts. The T-Deck Pro has no speaker, only the keyboard blink.
+    if (HAS_KB_BLINK || boardAudioPresent()) {
+    sectionOpen(out, "sound", "Sound &amp; Alerts", nullptr);
 #if HAS_AUDIO_ALERTS
-    // Sound
-    if (boardAudioPresent()) {
-    sectionOpen(out, "sound", "Sound", nullptr);
     appendCheckbox(out, "amute", "Mute alerts", cfgAlertMuted(s_cfg.msgAlertSound));
     appendCheckbox(out, "ssnd", "Startup sound", s_cfg.splashMelodyEnabled);
     out += "<label>Alert sound<select name=asound>";
@@ -745,10 +747,57 @@ static void appendConfigForm(String &out) {
     }
     out += "</select></label>";
 #endif
-#if HAS_KB_BLINK
-    appendCheckbox(out, "kblink", "Blink the keyboard for unread messages while the screen is off",
-                   s_cfg.kbBlinkEnabled);
 #endif
+#if HAS_KB_BLINK
+    appendCheckbox(out, "kblink",
+#if defined(DEVICE_TDECK_PRO)
+                   "Blink the keyboard for unread messages",
+#else
+                   "Blink the keyboard for unread messages while the screen is off",
+#endif
+                   s_cfg.kbBlinkEnabled);
+    out += "<label>Blink timeout<select name=blto>";
+    for (int i = 0; i < kNotifyLightTimeoutCount; i++) {
+        char val[8];
+        snprintf(val, sizeof val, "%u", (unsigned)kNotifyLightTimeouts[i].secs);
+        appendOption(out, val, kNotifyLightTimeouts[i].label,
+                     kNotifyLightTimeouts[i].secs == s_cfg.notifyLightTimeoutS);
+    }
+    out += "</select></label>";
+#endif
+    out += "</section>";
+    }
+#endif
+
+#if HAS_KB_LIGHT_TIMEOUT
+    // The T-Display P4's keyboard is an attachment.
+    if (keyboardAttached()) {
+    sectionOpen(out, "kblight", "Keyboard", nullptr);
+#if HAS_KB_BACKLIGHT_LEVEL
+    out += "<label>Brightness<select name=kblvl>";
+    {
+        bool listed = false;
+        char val[8];
+        for (int i = 0; i < kKbBacklightLevelCount; i++) {
+            const bool sel = kKbBacklightLevels[i].level == s_cfg.kbBacklightLevel;
+            listed = listed || sel;
+            snprintf(val, sizeof val, "%u", (unsigned)kKbBacklightLevels[i].level);
+            appendOption(out, val, kKbBacklightLevels[i].label, sel);
+        }
+        if (!listed) {
+            snprintf(val, sizeof val, "%u", (unsigned)s_cfg.kbBacklightLevel);
+            appendOption(out, val, "Custom", true);
+        }
+    }
+    out += "</select></label>";
+#endif
+    out += "<label>Light timeout<select name=kbto>";
+    for (int i = 0; i < kKbLightTimeoutCount; i++) {
+        char val[8];
+        snprintf(val, sizeof val, "%u", (unsigned)kKbLightTimeouts[i].secs);
+        appendOption(out, val, kKbLightTimeouts[i].label, kKbLightTimeouts[i].secs == s_cfg.kbLightTimeoutS);
+    }
+    out += "</select></label>";
     out += "</section>";
     }
 #endif
@@ -1265,14 +1314,41 @@ static void handleSave() {
     }
 #endif
 
-#if HAS_AUDIO_ALERTS
-    if (boardAudioPresent()) {   // the form has these fields only then
+#if HAS_KB_LIGHT_TIMEOUT
+    {
+        long lvl = s_cfg.kbBacklightLevel, kbTo = s_cfg.kbLightTimeoutS;
+        argInt("kbto", kbTo);
+        bool lightChanged = false;
+#if HAS_KB_BACKLIGHT_LEVEL
+        argInt("kblvl", lvl);
+#endif
+        const uint8_t newLvl = cfgCoerceKbBacklightLevel((int)lvl);
+        const uint16_t newTo = cfgCoerceKbLightTimeout(kbTo);
+        if (newLvl != s_cfg.kbBacklightLevel || newTo != s_cfg.kbLightTimeoutS) {
+            s_cfg.kbBacklightLevel = newLvl;
+            s_cfg.kbLightTimeoutS = newTo;
+            lightChanged = true;
+        }
 #if HAS_KB_BLINK
-        if (sServer.hasArg("kblink") != s_cfg.kbBlinkEnabled) {
-            s_cfg.kbBlinkEnabled = !s_cfg.kbBlinkEnabled;
-            uiDirty = true;
+        long blTo = s_cfg.notifyLightTimeoutS;
+        argInt("blto", blTo);
+        const uint16_t newBlTo = cfgCoerceNotifyLightTimeout(blTo);
+        const bool blink = sServer.hasArg("kblink");
+        if (blink != s_cfg.kbBlinkEnabled || newBlTo != s_cfg.notifyLightTimeoutS) {
+            s_cfg.kbBlinkEnabled = blink;
+            s_cfg.notifyLightTimeoutS = newBlTo;
+            lightChanged = true;
         }
 #endif
+        if (lightChanged) {
+            uiDirty = true;
+            if (sHooks.kbLightChanged) sHooks.kbLightChanged();
+        }
+    }
+#endif
+
+#if HAS_AUDIO_ALERTS
+    if (boardAudioPresent()) {   // the form has these fields only then
 #if HAS_HAPTIC
         long vib = cfgHapticStyle(s_cfg);
         argInt("vib", vib);

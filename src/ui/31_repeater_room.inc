@@ -770,6 +770,7 @@ static void refreshServerScreens() {
 // ── Shared ───────────────────────────────────────────────────────────────────
 // Every MeshCore screen and popup, for global navigation and the UI rebuild.
 static void mcScreensCloseAll() {
+    closeQuickSettings();   // first: it hands back dialogs it raised
     closeChannelActionsModal();
     closeChanCfgModal();
     closeEmojiPicker();
