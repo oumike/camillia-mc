@@ -858,7 +858,7 @@ silent. The Mesh Deck needs a LoRa Pager for both.
 | **Keyboard blink** | Blinks the light while something is unread: with the screen off, or at any time on the T-Deck Pro. Any key press stops it until the next message. T-Deck, T-Deck Pro and T-LoRa Pager only. | On |
 | **Blink timeout** | Stops the blinking this long after the newest message: 5 or 30 seconds, 1, 5 or 30 minutes, or **Never**. T-Deck, T-Deck Pro and T-LoRa Pager only. | Never |
 
-### Keyboard light
+### Keyboard
 
 On the T-Deck, T-Deck Pro, T-LoRa Pager and T-Display P4 (with its keyboard).
 

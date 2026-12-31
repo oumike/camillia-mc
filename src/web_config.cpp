@@ -772,7 +772,7 @@ static void appendConfigForm(String &out) {
 #if HAS_KB_LIGHT_TIMEOUT
     // The T-Display P4's keyboard is an attachment.
     if (keyboardAttached()) {
-    sectionOpen(out, "kblight", "Keyboard light", nullptr);
+    sectionOpen(out, "kblight", "Keyboard", nullptr);
 #if HAS_KB_BACKLIGHT_LEVEL
     out += "<label>Brightness<select name=kblvl>";
     {

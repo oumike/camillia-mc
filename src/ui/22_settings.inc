@@ -440,7 +440,7 @@ static const SetRowSpec kSetRows[] = {
     {SET_BLINK_TIMEOUT, TR_NOOP("Blink timeout")},
 #endif
 #if HAS_KB_LIGHT_TIMEOUT
-    {SET_HEADER,      TR_NOOP("Keyboard light"), LV_SYMBOL_KEYBOARD},
+    {SET_HEADER,      TR_NOOP("Keyboard"), LV_SYMBOL_KEYBOARD},
 #if HAS_KB_BACKLIGHT_LEVEL
     {SET_KB_LEVEL,    TR_NOOP("Brightness")},
 #endif
