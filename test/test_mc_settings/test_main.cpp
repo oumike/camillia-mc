@@ -380,6 +380,9 @@ static void test_every_field_round_trips() {
   s.ui_theme = 3;
   s.ui_mode = s.clock_format = s.display_units = s.alert_sound = s.nav_align = s.ota_channel = 1;
   s.volume_pct = 40;
+  s.kb_level = 160;
+  s.kb_timeout_secs = 30;
+  s.blink_timeout_secs = 300;
   s.text_size = s.chat_style = s.orientation = s.vibration = 2;
   s.ble_pin = 123456;
   snprintf(s.tz, sizeof s.tz, "EST5EDT");
@@ -411,6 +414,9 @@ static void test_every_field_round_trips() {
   TEST_ASSERT_EQUAL_STRING("", r.wifi_saved[0].pass);
   TEST_ASSERT_EQUAL_STRING(" spaced ", r.wifi_saved[1].pass);
   TEST_ASSERT_EQUAL(1, r.nav_align);
+  TEST_ASSERT_EQUAL(160, r.kb_level);
+  TEST_ASSERT_EQUAL(30, r.kb_timeout_secs);
+  TEST_ASSERT_EQUAL(300, r.blink_timeout_secs);
 }
 
 static void test_channels_round_trip() {

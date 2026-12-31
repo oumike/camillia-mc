@@ -320,6 +320,9 @@ enum SetRowId : int8_t {
     SET_VOLUME,
     SET_VIBRATION,
     SET_KB_BLINK,
+    SET_KB_LEVEL,
+    SET_KB_TIMEOUT,
+    SET_BLINK_TIMEOUT,
     SET_ABOUT,
     SET_NAV_BAR,
     SET_NAV_ALIGN,
@@ -418,7 +421,7 @@ static const SetRowSpec kSetRows[] = {
     {SET_CHAN_PANEL,  TR_NOOP("Channel panel")},
 #endif
 #if HAS_AUDIO_ALERTS
-    {SET_HEADER,      TR_NOOP("Sound"), LV_SYMBOL_BELL},
+    {SET_HEADER,      TR_NOOP("Sound & Alerts"), LV_SYMBOL_BELL},
     {SET_ALERT_MUTE,  TR_NOOP("Mute alerts")},
     {SET_ALERT_SOUND, TR_NOOP("Alert sound")},
     {SET_STARTUP_SOUND, TR_NOOP("Startup sound")},
@@ -428,8 +431,17 @@ static const SetRowSpec kSetRows[] = {
 #if HAS_HAPTIC
     {SET_VIBRATION,   TR_NOOP("Vibration")},
 #endif
+#endif
+    // Not under Sound: the T-Deck Pro has the light and no speaker.
+#if HAS_KB_LIGHT_TIMEOUT
+    {SET_HEADER,      TR_NOOP("Keyboard light"), LV_SYMBOL_KEYBOARD},
+#if HAS_KB_BACKLIGHT_LEVEL
+    {SET_KB_LEVEL,    TR_NOOP("Brightness")},
+#endif
+    {SET_KB_TIMEOUT,  TR_NOOP("Light timeout")},
 #if HAS_KB_BLINK
     {SET_KB_BLINK,    TR_NOOP("Keyboard blink")},
+    {SET_BLINK_TIMEOUT, TR_NOOP("Blink timeout")},
 #endif
 #endif
     {SET_HEADER,      TR_NOOP("Firmware Update"), LV_SYMBOL_DOWNLOAD},
@@ -458,6 +470,8 @@ static bool setRowShown(SetRowId id) {
         case SET_ALERT_MUTE: case SET_ALERT_SOUND: case SET_STARTUP_SOUND: case SET_VOLUME:
             return boardAudioPresent();
         case SET_VIBRATION:   return boardHapticPresent();
+        // The T-Display P4's keyboard is an attachment.
+        case SET_KB_LEVEL: case SET_KB_TIMEOUT: return keyboardAttached();
 #if HAS_SYSTEM_SETTINGS
         // The system's: set there, followed here (config.h). Updates come from
         // its app store. The phone link has no transport on it.
@@ -724,6 +738,15 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
 #endif
         case SET_KB_BLINK:
             snprintf(out, cap, "%s", onOff(s_cfg.kbBlinkEnabled));
+            break;
+        case SET_KB_LEVEL:
+            snprintf(out, cap, "%s", TR(kbBacklightLevelName(s_cfg.kbBacklightLevel)));
+            break;
+        case SET_KB_TIMEOUT:
+            snprintf(out, cap, "%s", TR(kbLightTimeoutName(s_cfg.kbLightTimeoutS)));
+            break;
+        case SET_BLINK_TIMEOUT:
+            snprintf(out, cap, "%s", TR(notifyLightTimeoutName(s_cfg.notifyLightTimeoutS)));
             break;
         case SET_OTA_CHECK:
             snprintf(out, cap, "%s", s_otaCheckRowNote[0] ? s_otaCheckRowNote : APP_VERSION);
@@ -1318,6 +1341,13 @@ static void webHookDisplayChanged() {
     refreshCfgRows();
 }
 
+static void webHookKbLightChanged() {
+#if HAS_KB_LIGHT_TIMEOUT
+    kbLightApplyResting();
+#endif
+    refreshCfgRows();
+}
+
 static void webHookSetWifi(const char *ssid, const char *pass) {
     char s[sizeof(s_cfg.wifiSsid)];
     char p[sizeof(s_cfg.wifiPass)];
@@ -1450,6 +1480,7 @@ static void startWebCfg() {
     }
     WebCfgHooks hooks;
     hooks.displayChanged = webHookDisplayChanged;
+    hooks.kbLightChanged = webHookKbLightChanged;
     hooks.setWifi = webHookSetWifi;
     hooks.wifiEnabledChanged = webHookWifiEnabledChanged;
     hooks.gpsChanged = webHookGpsChanged;
@@ -1665,6 +1696,73 @@ static void setToggleKbBlink() {
     markConfigDirty();
 }
 
+// ── Keyboard light ───────────────────────────────────────────────────────────
+#if HAS_KB_LIGHT_TIMEOUT
+static int setKbLevelIndex() {
+    for (int i = 0; i < kKbBacklightLevelCount; i++) {
+        if (kKbBacklightLevels[i].level == s_cfg.kbBacklightLevel) return i;
+    }
+    return 0;
+}
+
+static void onKbLevelPicked(int idx) {
+    if (idx < 0 || idx >= kKbBacklightLevelCount) return;
+    s_cfg.kbBacklightLevel = kKbBacklightLevels[idx].level;
+    markConfigDirty();
+    kbLightApplyResting();
+    refreshCfgRows();
+}
+
+static void openKbLevelMenu() {
+    static const char *labels[kPickMenuMaxRows];
+    const int n = min(kKbBacklightLevelCount, kPickMenuMaxRows);
+    for (int i = 0; i < n; i++) labels[i] = TR(kKbBacklightLevels[i].label);
+    openPickMenu(TR("Keyboard light"), labels, n, "", onKbLevelPicked, setKbLevelIndex());
+}
+
+static int setKbTimeoutIndex() {
+    for (int i = 0; i < kKbLightTimeoutCount; i++) {
+        if (kKbLightTimeouts[i].secs == s_cfg.kbLightTimeoutS) return i;
+    }
+    return 0;
+}
+
+static void onKbTimeoutPicked(int idx) {
+    if (idx < 0 || idx >= kKbLightTimeoutCount) return;
+    s_cfg.kbLightTimeoutS = kKbLightTimeouts[idx].secs;   // serviceKbLightTimeout() acts on it
+    markConfigDirty();
+    refreshCfgRows();
+}
+
+static void openKbTimeoutMenu() {
+    static const char *labels[kPickMenuMaxRows];
+    const int n = min(kKbLightTimeoutCount, kPickMenuMaxRows);
+    for (int i = 0; i < n; i++) labels[i] = TR(kKbLightTimeouts[i].label);
+    openPickMenu(TR("Light timeout"), labels, n, "", onKbTimeoutPicked, setKbTimeoutIndex());
+}
+
+static int setBlinkTimeoutIndex() {
+    for (int i = 0; i < kNotifyLightTimeoutCount; i++) {
+        if (kNotifyLightTimeouts[i].secs == s_cfg.notifyLightTimeoutS) return i;
+    }
+    return 0;
+}
+
+static void onBlinkTimeoutPicked(int idx) {
+    if (idx < 0 || idx >= kNotifyLightTimeoutCount) return;
+    s_cfg.notifyLightTimeoutS = kNotifyLightTimeouts[idx].secs;
+    markConfigDirty();
+    refreshCfgRows();
+}
+
+static void openBlinkTimeoutMenu() {
+    static const char *labels[kPickMenuMaxRows];
+    const int n = min(kNotifyLightTimeoutCount, kPickMenuMaxRows);
+    for (int i = 0; i < n; i++) labels[i] = TR(kNotifyLightTimeouts[i].label);
+    openPickMenu(TR("Blink timeout"), labels, n, "", onBlinkTimeoutPicked, setBlinkTimeoutIndex());
+}
+#endif
+
 static void onAlertSoundPicked(int idx) {
     if (idx < 0 || idx >= MSG_ALERT_SOUND_OFF) return;
     s_cfg.msgAlertSound = cfgAlertSoundPack((uint8_t)idx, cfgAlertMuted(s_cfg.msgAlertSound));
@@ -1870,7 +1968,16 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
     s.has |= MC_CFG_CHAN_PANEL;
 #endif
 #if HAS_KB_BLINK
-    s.has |= MC_CFG_KB_BLINK;
+    s.blink_timeout_secs = s_cfg.notifyLightTimeoutS;
+    s.has |= MC_CFG_KB_BLINK | MC_CFG_BLINK_TIMEOUT;
+#endif
+#if HAS_KB_LIGHT_TIMEOUT
+    s.kb_timeout_secs = s_cfg.kbLightTimeoutS;
+    s.has |= MC_CFG_KB_TIMEOUT;
+#if HAS_KB_BACKLIGHT_LEVEL
+    s.kb_level = s_cfg.kbBacklightLevel;
+    s.has |= MC_CFG_KB_LEVEL;
+#endif
 #endif
 #if HAS_RUNTIME_ORIENTATION
     s.orientation = s_cfg.uiOrientation;
@@ -2177,6 +2284,17 @@ static void applyImport() {
     }
     if (s.has & MC_CFG_STARTUP_SOUND) s_cfg.splashMelodyEnabled = s.startup_sound;
     if (s.has & MC_CFG_KB_BLINK) s_cfg.kbBlinkEnabled = s.kb_blink;
+#if HAS_KB_BLINK
+    if (s.has & MC_CFG_BLINK_TIMEOUT)
+        s_cfg.notifyLightTimeoutS = cfgCoerceNotifyLightTimeout(s.blink_timeout_secs);
+#endif
+#if HAS_KB_LIGHT_TIMEOUT
+    if (s.has & MC_CFG_KB_TIMEOUT) s_cfg.kbLightTimeoutS = cfgCoerceKbLightTimeout(s.kb_timeout_secs);
+#if HAS_KB_BACKLIGHT_LEVEL
+    if (s.has & MC_CFG_KB_LEVEL) s_cfg.kbBacklightLevel = cfgCoerceKbBacklightLevel(s.kb_level);
+#endif
+    kbLightApplyResting();
+#endif
 #if HAS_HAPTIC
     if (s.has & MC_CFG_VIBRATION) cfgSetHapticStyle(s_cfg, s.vibration);
 #endif
@@ -2971,6 +3089,11 @@ static void setActivateRow(int rowIdx) {
         case SET_STARTUP_SOUND: setToggleStartupSound(); break;
         case SET_ALERT_SOUND: openAlertSoundMenu(); break;
         case SET_KB_BLINK:    setToggleKbBlink(); break;
+#if HAS_KB_LIGHT_TIMEOUT
+        case SET_KB_LEVEL:    openKbLevelMenu(); break;
+        case SET_KB_TIMEOUT:  openKbTimeoutMenu(); break;
+        case SET_BLINK_TIMEOUT: openBlinkTimeoutMenu(); break;
+#endif
         case SET_VOLUME:      setStepVolume(1, /*wrap=*/true); break;
 #if HAS_HAPTIC
         case SET_VIBRATION:   setStepVibration(1); break;
@@ -3039,6 +3162,11 @@ static void setAdjustRow(int rowIdx, int dir) {
         case SET_STARTUP_SOUND: setToggleStartupSound(); break;
         case SET_ALERT_SOUND: setStepAlertSound(dir); break;
         case SET_KB_BLINK:    setToggleKbBlink(); break;
+#if HAS_KB_LIGHT_TIMEOUT
+        case SET_KB_LEVEL:    onKbLevelPicked(setKbLevelIndex() + dir); break;
+        case SET_KB_TIMEOUT:  onKbTimeoutPicked(setKbTimeoutIndex() + dir); break;
+        case SET_BLINK_TIMEOUT: onBlinkTimeoutPicked(setBlinkTimeoutIndex() + dir); break;
+#endif
         case SET_VOLUME:      setStepVolume(dir, /*wrap=*/false); break;
 #if HAS_HAPTIC
         case SET_VIBRATION:   setStepVibration(dir); break;

@@ -1423,7 +1423,8 @@ static bool     s_kbBlinkDismissedByActivity = true;
 
 static bool kbBlinkRestingLit() {
 #if defined(DEVICE_TDECK_PRO)
-    return !s_screenAsleep && tdeckProKeyboardBacklightEnabled() && !kbLightIdleDark();
+    return !s_screenAsleep && !s_lockScreenActive && tdeckProKeyboardBacklightEnabled()
+           && !kbLightIdleDark();
 #else
     return false;
 #endif
@@ -1600,12 +1601,10 @@ static void toggleTdeckProKeyboardBacklight() {
 // board's own on/off control and the idle timeout. Only ever called on a change
 // of the idle state; everything else that moves the light already does so.
 static void kbLightApplyResting() {
-#if defined(DEVICE_TDECK_PRO)
-    // Lit while awake, if Alt+B has it on; setPagerKeyboardBacklight() applies
-    // the idle timeout.
-    setPagerKeyboardBacklight(!s_screenAsleep && tdeckProKeyboardBacklightEnabled());
-#elif defined(DEVICE_TDISPLAY_P4)
-    setPagerKeyboardBacklight(!s_screenAsleep);
+#if defined(DEVICE_TDECK_PRO) || defined(DEVICE_TDISPLAY_P4) || defined(DEVICE_TLORA_PAGER_TFT)
+    // Lit while awake and unlocked; setPagerKeyboardBacklight() applies the idle
+    // timeout and the board's own switch (Alt+B, F7).
+    setPagerKeyboardBacklight(!s_screenAsleep && !s_lockScreenActive);
 #else
     // Rests at its level whether or not the screen is on; see applyKbBacklightSetting().
     keyboardSetKeypadBacklight(kbLightIdleDark() ? 0 : s_cfg.kbBacklightLevel);

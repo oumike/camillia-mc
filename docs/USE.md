@@ -722,7 +722,7 @@ Presets:
 #### Mesh Deck with a LoRa Pager
 
 The Mesh Deck finds a LoRa Pager by itself when it starts. The Pager adds a
-buzzer (the **Sound** settings), a vibration motor (**Sound → Vibration**: Off,
+buzzer (the **Sound & Alerts** settings), a vibration motor (**Sound & Alerts → Vibration**: Off,
 Pulse, Gentle, Long or Heartbeat) and a microSD slot, used for maps and for
 exporting settings. Without a Pager those settings are hidden.
 
@@ -840,7 +840,7 @@ in the web config. For a zone not in the list, or a time server other than
 exported settings file and import it. On the CardputerZero the clock and zone
 are the system's.
 
-### Sound
+### Sound & Alerts
 
 A new message plays the alert sound and buzzes the vibration motor, on boards
 that have them. The motor buzzes once for a channel, twice for a direct message
@@ -854,7 +854,17 @@ silent. The Mesh Deck needs a LoRa Pager for both.
 | **Startup sound** | The tune played while the device starts. | On |
 | **Volume** | How loud, in steps of 10%. Plays a sample. | |
 | **Vibration** | Mesh Deck with a LoRa Pager only. **Off**, **Pulse**, **Gentle**, **Long** or **Heartbeat**. | Pulse |
-| **Keyboard blink** | T-Deck only. Blinks the keyboard light while the screen is off and something is unread. Any key press stops it until the next message. | On |
+
+### Keyboard light
+
+On the T-Deck, T-Deck Pro, T-LoRa Pager and T-Display P4 (with its keyboard).
+
+| Row | What it does | Default |
+| --- | --- | --- |
+| **Brightness** | **Low**, **Medium**, **High** or **Off**. Not on the T-LoRa Pager. **Alt+B** (T-Deck Pro) and **F7** (T-Display P4) still turn the light on and off. | Off on the T-Deck, High elsewhere |
+| **Light timeout** | Turns the light off after this long without a key or touch: 10 or 30 seconds, 1, 2 or 5 minutes, or **Never**. The next key or touch brings it back. | Never |
+| **Keyboard blink** | Blinks the light while something is unread: with the screen off, or at any time on the T-Deck Pro. Any key press stops it until the next message. Not on the T-Display P4. | On |
+| **Blink timeout** | Stops the blinking this long after the newest message: 5 or 30 seconds, 1, 5 or 30 minutes, or **Never**. Not on the T-Display P4. | Never |
 
 ### Firmware Update
 
