@@ -1949,7 +1949,7 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
           | MC_CFG_WIFI_SSID | MC_CFG_WIFI_PASS | MC_CFG_BRIGHTNESS | MC_CFG_SCREEN_ON
           | MC_CFG_THEME | MC_CFG_UI_MODE | MC_CFG_CLOCK | MC_CFG_UNITS | MC_CFG_TZ | MC_CFG_NTP
           | MC_CFG_TEXT_SIZE | MC_CFG_GLOBAL | MC_CFG_CHAT_STYLE | MC_CFG_WIFI_AP
-          | MC_CFG_WIFI_SAVED | MC_CFG_OTA_CHANNEL | MC_CFG_OTA_BOOT;
+          | MC_CFG_WIFI_SAVED | MC_CFG_OTA_CHANNEL | MC_CFG_OTA_BOOT | MC_CFG_QUICK;
     s.wifi_ap = wifiForceApMode();
     static_assert(kMcCfgMaxWifi == CFG_SAVED_WIFI_MAX, "every remembered network fits");
     for (int i = 0; i < cfgSavedWifiCount() && i < kMcCfgMaxWifi; i++) {
@@ -1958,6 +1958,7 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
     }
     s.ota_channel = otaCurrentChannel();
     s.ota_boot_check = otaBootCheckEnabled();
+    memcpy(s.quick_tiles, s_cfg.quickToggles, sizeof s.quick_tiles);
 #if HAS_NAV_BAR_TOGGLE
     s.nav_bar = s_cfg.navBarEnabled;
     s.has |= MC_CFG_NAV_BAR;
@@ -2281,6 +2282,7 @@ static void applyImport() {
     }
     if (s.has & MC_CFG_OTA_CHANNEL) otaSaveChannel(s.ota_channel);
     if (s.has & MC_CFG_OTA_BOOT) otaSetBootCheckEnabled(s.ota_boot_check);
+    if (s.has & MC_CFG_QUICK) memcpy(s_cfg.quickToggles, s.quick_tiles, sizeof s_cfg.quickToggles);
 #if HAS_NAV_BAR_TOGGLE
     if (s.has & MC_CFG_NAV_BAR) s_cfg.navBarEnabled = s.nav_bar;
 #endif
@@ -3732,17 +3734,20 @@ static void openLegendModal() {
                      "Enter  Pick / reply to the highlighted message\n"
                      "Bksp  Back"),
                   font, bodyColor);
+    legendAddText(TR("Quick settings"), &lv_font_montserrat_14, headColor);
+    legendAddText(quickSettingsHelpText(), font, bodyColor);
 #if defined(DEVICE_CARDPUTER_ZERO)
     legendAddText(TR("Outside text boxes, the number row:\n"
                      "1 Home  2 Chat  3 Contacts\n"
-                     "4 Tools  5 Settings  0 Help\n"
+                     "4 Tools  5 Settings  6 Quick settings  0 Help\n"
                      "Esc  Back; twice, Home; held, quit"),
                   font, bodyColor);
 #endif
 #if defined(DEVICE_TDISPLAY_P4)
     legendAddText(TR("With the clip-on keyboard:\n"
                      "F1 Home  F2 Chat  F3 Contacts\n"
-                     "F4 Tools  F5 Settings  F10 Help\n"
+                     "F4 Tools  F5 Settings  F6 Quick settings\n"
+                     "F10 Help\n"
                      "F7 Keyboard light  F11 Its brightness"),
                   font, bodyColor);
     legendAddText(TR("BOOT  Tap: screen off. Hold: unlock"), font, bodyColor);

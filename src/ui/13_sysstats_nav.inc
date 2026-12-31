@@ -833,7 +833,7 @@ static void populateHeltecBottomNav(lv_obj_t *bar, int activeTarget) {
         }
 #elif defined(DEVICE_TANMATSU)
         // The shape on the function key that reaches each cell (kTmKeymap:
-        // F1..F6 are the bar's six cells in order), small beside the glyph --
+        // F1..F5 are the bar's first five cells in order), small beside the glyph --
         // or under it in the side column, which has height to give and no width.
         {
             intptr_t shape = 0;
@@ -843,8 +843,7 @@ static void populateHeltecBottomNav(lv_obj_t *bar, int activeTarget) {
                 case HELTEC_NAV_NODES: shape = TM_SHAPE_SQUARE;   break;
                 case HELTEC_NAV_TOOLS: shape = TM_SHAPE_CIRCLE;   break;
                 case HELTEC_NAV_CFG:   shape = TM_SHAPE_CLUB;     break;
-                case HELTEC_NAV_LEGEND: shape = TM_SHAPE_DIAMOND; break;
-                default: break;
+                default: break;   // Help has none: the sixth key is Quick settings
             }
             if (shape) {
                 lv_obj_set_flex_flow(btn, sideColumn ? LV_FLEX_FLOW_COLUMN

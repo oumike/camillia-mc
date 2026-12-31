@@ -156,7 +156,8 @@ These work from the main screens (not while you are typing in a text box):
 
 **Alt** chords do the same from anywhere, including from inside other screens:
 **Alt+H** Home, **Alt+C** Chat, **Alt+N** Contacts,
-**Alt+L** Tools, **Alt+F** Settings, **Alt+P** Help, and **Alt+Backspace** Back.
+**Alt+L** Tools, **Alt+F** Settings, **Alt+P** Help, **Alt+Q**
+[Quick settings](#quick-settings), and **Alt+Backspace** Back.
 Alt chords need T-Deck keyboard firmware that reports raw key presses; with the
 stock keyboard firmware, use the plain letters.
 
@@ -175,8 +176,8 @@ Boards with function keys or buttons:
 
 | Board | Keys |
 | --- | --- |
-| **Tanmatsu** | The six coloured keys follow the bar: Home, Chat, Contacts, Tools, Settings, Help |
-| **M9** | **Home** Home, **Messages** Chat, the button below Home Settings, **Map** Contacts, the button below Back Tools |
+| **Tanmatsu** | The six coloured keys follow the bar: Home, Chat, Contacts, Tools, Settings, then [Quick settings](#quick-settings). **P** opens Help |
+| **M9** | **Home** Home, **Messages** Chat, the button below Home Settings, **Map** [Quick settings](#quick-settings), the button below Back Tools. **N** opens Contacts |
 
 On the Tanmatsu, the channel list can stay beside the chat. From the chat,
 **Left** moves into the list: Up/Down choose, **Enter** switches and **Right**
@@ -271,8 +272,8 @@ the nav bar. **Settings → Display → Screen orientation** turns it.
   **Reboot now** or Enter skips the wait; **Cancel** or Esc stays upright. It asks
   once each time the keyboard is attached. Taking it off changes nothing.
 - The on-screen keyboard stays away while it is on.
-- **F1** Home, **F2** Chat, **F3** Contacts, **F4** Tools, **F5** Settings, **F10**
-  Help. In landscape the nav bar shows them beside the icons.
+- **F1** Home, **F2** Chat, **F3** Contacts, **F4** Tools, **F5** Settings, **F6**
+  Quick settings, **F10** Help. In landscape the nav bar shows them beside the icons.
 - **F7** turns the keyboard light on or off; **F11** steps its brightness.
 
 ### On the Tanmatsu
@@ -323,6 +324,34 @@ the panel turns off.
 - **Turn the screen off now:** hold the trackball click for 2 seconds.
 
 The radio keeps receiving while the screen is off.
+
+### Quick settings
+
+Quick settings is a panel with your node name, the clock and date, and five tiles
+that switch a setting without opening Settings. A lit tile is on. It opens over
+whatever is on screen.
+
+| Board | Opens and closes it |
+| --- | --- |
+| **Any touch screen** | Swipe down from the very top edge; swipe up, or tap below the panel, to close |
+| **T-Deck, Mesh Deck, Tanmatsu** | **Alt+Q** |
+| **Tanmatsu** | The purple diamond key |
+| **T-Display P4 keyboard** | **F6** |
+| **T-LoRa Pager** | **Symbol+Space**, or **Q** in Tools |
+| **M9** | The **Map** button, or **Q** in Tools |
+| **CardputerZero** | **6** |
+
+- **Switch a tile:** tap it, or move to it and press **Enter**. Anything the setting
+  asks in Settings, it asks here too.
+- **Replace a tile:** hold it, or move to it and press **R**, and pick from the list.
+- **Bksp** goes back or closes.
+
+The tiles start as Wi-Fi, Bluetooth, GPS, Web config and Global channel. The others
+are Share location, Send advert, Mute alerts, Startup sound, Keyboard blink, Keyboard
+light, Nav bar, Channel panel, RX boosted gain, Client repeat, Overwrite oldest, USB
+companion, Check on boot and High power. Only those your board has are offered, and
+one it lacks is replaced. A faded tile cannot be switched right now. Your tiles are
+part of exported settings.
 
 ## Home
 
@@ -660,6 +689,7 @@ Press **L** for **Tools**. Pick with the arrows and Enter, or press the letter.
 | **(U) Chan. Utils** | **Channel utilization (%)** over time: total channel use (ChUtil) and your own transmit time (AirTx), sampled every 10 seconds. |
 | **(S) Signal** | **Signal: SNR (dB) / RSSI (dBm)** of each received packet, with the noise floor and the latest values. |
 | **(D) Discovery** | Asks nearby nodes to answer and lists each with how well you hear each other: `them X dB / us Y dB`. |
+| **(Q) Quick settings** | The T-LoRa Pager and M9 only: the [Quick settings](#quick-settings) panel. |
 
 In Discovery the status reads **Listening... N heard**, then **N heard. D to
 scan again.** Press **Enter** on a row to open that contact, or **D** to scan

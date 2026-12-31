@@ -38,6 +38,7 @@ static char altNavShortcut(char k) {
         // Where there is a dashboard it opens that, chat moves to C, and Config
         // steps across to F to make room. See HAS_HOME_DASHBOARD in config.h.
         case 'h': case 'H': return KEY_OPEN_HOME;
+        case 'q': case 'Q': return KEY_OPEN_QUICK;
         case 'n': case 'N': return KEY_OPEN_NODES;
         case 'l': case 'L': return KEY_OPEN_TOOLS;
         // Help. Plain P means other things on the screens that bind it —
@@ -499,16 +500,16 @@ static inline uint8_t tloraReadRotaryAB() {
 }
 
 #if defined(DEVICE_TDISPLAY_P4)
-// The first eleven entries are the F-row, F1..F10 then F11 at 61 below. F1-F6
-// follow the nav bar left to right: Home, Chat, Nodes, Tools, Config, Help.
-// Help is on F10 too. F7 switches the keyboard light on and off, F11 steps its level.
+// The first eleven entries are the F-row, F1..F10 then F11 at 61 below. F1-F5
+// follow the nav bar left to right: Home, Chat, Nodes, Tools, Config. F6 is
+// Quick settings and F10 Help. F7 switches the keyboard light on and off, F11 steps its level.
 const char kTloraTapMap[TLORA_KEY_COUNT][3] = {
     {KEY_OPEN_HOME, KEY_OPEN_HOME, KEY_OPEN_HOME},                   // F1
     {KEY_OPEN_CHAT_BTN, KEY_OPEN_CHAT_BTN, KEY_OPEN_CHAT_BTN},       // F2
     {KEY_OPEN_NODES, KEY_OPEN_NODES, KEY_OPEN_NODES},                // F3
     {KEY_OPEN_TOOLS, KEY_OPEN_TOOLS, KEY_OPEN_TOOLS},                // F4
     {KEY_OPEN_CONFIG, KEY_OPEN_CONFIG, KEY_OPEN_CONFIG},             // F5
-    {KEY_OPEN_HELP, KEY_OPEN_HELP, KEY_OPEN_HELP},                   // F6
+    {KEY_OPEN_QUICK, KEY_OPEN_QUICK, KEY_OPEN_QUICK},                // F6
     {KEY_TOGGLE_KB_BACKLIGHT, KEY_TOGGLE_KB_BACKLIGHT, KEY_TOGGLE_KB_BACKLIGHT},  // F7
     {KEY_NONE, KEY_NONE, KEY_NONE},                                  // F8
     {KEY_NONE, KEY_NONE, KEY_NONE},                                  // F9
@@ -892,6 +893,14 @@ char tloraTranslateKey(uint8_t keyNum) {
 #endif
 
     uint8_t mode = 0;
+#if defined(DEVICE_TLORA_PAGER_TFT)
+    // Symbol + Space is Quick settings: the Pager has no Alt, and the chord
+    // typed only a plain space.
+    if ((sTloraModifier & TLORA_MOD_SYM) && kTloraTapMap[idx][0] == ' ') {
+        sTloraModifier = 0;
+        return KEY_OPEN_QUICK;
+    }
+#endif
     if (sTloraModifier & TLORA_MOD_SYM) mode = 2;
     else if (sTloraModifier & TLORA_MOD_SHIFT) mode = 1;
 
@@ -1654,7 +1663,7 @@ const char kTmKeymap[TANMATSU_KEYBOARD_BYTES][8] = {
     {TM_MOD_SHIFT, 'z', 'x', 'c', TM_MOD_OTHER, TM_MOD_OTHER, TM_MOD_ALT, '\\'},
     {'4', '5', '6', '7', 'r', 't', 'y', 'u'},
     {'f', 'g', 'h', 'j', 'v', 'b', 'n', 'm'},
-    {KEY_OPEN_TOOLS, KEY_OPEN_CONFIG, KEY_OPEN_HELP, KEY_BACKSPACE, '9', '0', '-', '='},
+    {KEY_OPEN_TOOLS, KEY_OPEN_CONFIG, KEY_OPEN_QUICK, KEY_BACKSPACE, '9', '0', '-', '='},
     {'o', 'p', '[', ']', 'l', ';', '\'', KEY_ENTER},
     {'.', '/', KEY_SCROLL_UP, TM_MOD_SHIFT, TM_MOD_ALT, KEY_PREV_CHAN, KEY_SCROLL_DN, KEY_NEXT_CHAN},
     {'8', 'i', 'k', ',', ' ', ' ', ' ', KEY_NONE},
@@ -2476,10 +2485,9 @@ char TDeckKeyboard::mapKey(uint8_t raw) {
         case 0x83: return KEY_OPEN_NODES;    // function button below Home
 #endif
         case 0x84: return KEY_OPEN_TOOLS;    // GPS-area button below Back
-        // The Map button opens Nodes, the roster with each node's position --
-        // the nearest thing to a map this firmware has. It used to open
-        // Discovery, which is a tool like the rest and is reached through Tools.
-        case 0x85: return KEY_OPEN_NODES;    // dedicated Map button
+        // The Map button opens Quick settings, as on camillia-mt. It used to
+        // open Contacts, which N does from any screen that is not typing.
+        case 0x85: return KEY_OPEN_QUICK;    // dedicated Map button
         // Ctrl. Confirmed on hardware: with these mapped, Ctrl opens the emoji
         // tray; with them dropped it does nothing. Which of the two it is has
         // not been separated yet -- both are mapped, and whichever is not Ctrl

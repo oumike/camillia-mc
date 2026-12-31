@@ -86,6 +86,10 @@
 // reflexive escape hatch that must not open the list.
 #define KEY_OPEN_CHAT_BTN 0x99
 
+// Quick settings, a toggle: Alt+Q, F6 (P4, Tanmatsu), Symbol+Space (Pager), the
+// M9's Map button.
+#define KEY_OPEN_QUICK 0x9A
+
 // The key currently held down (mapped code), or KEY_NONE when nothing is held,
 // plus how long it has been down. Pager builds report this from real press/
 // release events; other keyboard builds infer hold from repeated key sightings,

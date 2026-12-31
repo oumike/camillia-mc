@@ -149,6 +149,7 @@ static inline void hapticService() { tdisplayP4HapticService(); }
 #include "ui/31_repeater_room.inc"
 #include "ui/32_tools.inc"
 #include "ui/33_onboarding.inc"
+#include "ui/28_quick_settings.inc"
 #include "ui/34_p4_keyboard.inc"
 #include "ui/30_build_ui.inc"
 
@@ -524,6 +525,7 @@ void setup() {
     lv_indev_add_event_cb(touchIndev, onTouchIndevEvent, LV_EVENT_LONG_PRESSED, nullptr);
 #endif
     channelDrawerAttachTouch(touchIndev);
+    quickSettingsAttachTouch(touchIndev);
 
 #if defined(DEVICE_MESH_DECK)
     // Which LoRa module is fitted decides whether a buzzer, motor and card slot
@@ -903,6 +905,7 @@ void loop() {
     LOOP_PHASE("webcfg", { webCfgLoop(); serviceWebApprovalPrompt(); });
     LOOP_PHASE("settings", serviceSettings(now));
     LOOP_PHASE("onboard", serviceOnboarding());
+    LOOP_PHASE("quick", serviceQuickSettings());
     LOOP_PHASE("power", powerMgrService(now));
     LOOP_PHASE("cfgflush", serviceConfigFlush(now));
     // The mesh runs on this task because the radio shares its SPI bus with the

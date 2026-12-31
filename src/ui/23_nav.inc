@@ -186,6 +186,12 @@ static bool handleGlobalNavigationKey(char key) {
         openNavHelpShortcut();
         return true;
     }
+    // A toggle, not a destination: it opens over whatever is on screen.
+    if (key == KEY_OPEN_QUICK) {
+        if (isQuickSettingsOpen()) closeQuickSettings();
+        else openQuickSettings();
+        return true;
+    }
     return false;
 }
 #endif  // HAS_GLOBAL_NAV_SHORTCUTS

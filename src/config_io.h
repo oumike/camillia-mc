@@ -206,7 +206,15 @@ struct McConfig {
 
     // Power
     bool     isPowerSaving;
+
+    // Added after v0.5.0. A blob saved before then ends where this starts, and
+    // loads with the defaults for what follows (loadConfigFromPrefs()), so new
+    // fields must not sit in what was padding: see kMcConfigSizeV050.
+    // Quick settings' tiles, one qtog::Id each; read through qtog::sanitizeSlots().
+    alignas(4) uint8_t quickToggles[5];
 };
+static constexpr size_t kMcConfigSizeV050 = 296;
+static_assert(offsetof(McConfig, quickToggles) == kMcConfigSizeV050, "older settings must still load");
 
 static constexpr uint8_t kChannelPanelUnlocked = 0xA5;
 inline bool cfgChannelPanelLocked(const McConfig &c) {

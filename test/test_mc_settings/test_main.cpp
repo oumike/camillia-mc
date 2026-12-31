@@ -381,6 +381,7 @@ static void test_every_field_round_trips() {
   s.ui_mode = s.clock_format = s.display_units = s.alert_sound = s.nav_align = s.ota_channel = 1;
   s.volume_pct = 40;
   s.kb_level = 160;
+  for (int i = 0; i < 5; i++) s.quick_tiles[i] = (uint8_t)(9 - i);
   s.kb_light_on = s.ext_antenna = true;
   s.kb_timeout_secs = 30;
   s.blink_timeout_secs = 300;
@@ -416,6 +417,7 @@ static void test_every_field_round_trips() {
   TEST_ASSERT_EQUAL_STRING(" spaced ", r.wifi_saved[1].pass);
   TEST_ASSERT_EQUAL(1, r.nav_align);
   TEST_ASSERT_EQUAL(160, r.kb_level);
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(s.quick_tiles, r.quick_tiles, 5);
   TEST_ASSERT_TRUE(r.kb_light_on);
   TEST_ASSERT_TRUE(r.ext_antenna);
   TEST_ASSERT_EQUAL(30, r.kb_timeout_secs);

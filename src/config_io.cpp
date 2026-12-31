@@ -3,6 +3,7 @@
 // YAML import/export and radio presets are gone; radio settings live in
 // mc/mc_prefs and the YAML round-trip is rewired in Task 9.
 #include "config_io.h"
+#include "quick_toggles.h"
 #include "utf8_utils.h"
 #include "i18n.h"
 #include "storage.h"
@@ -704,6 +705,8 @@ void cfgInitDefaults(McConfig &cfg) {
     cfg.notifyLedColorChannel = cfgCoerceNotifyLedColor(MY_NOTIFY_LED_COLOR_CHANNEL);
     cfg.notifyLedColorDm      = cfgCoerceNotifyLedColor(MY_NOTIFY_LED_COLOR_DM);
     cfgSetChannelPanelLocked(cfg, true);
+    static_assert(sizeof cfg.quickToggles == qtog::kSlots, "one byte per tile");
+    memcpy(cfg.quickToggles, qtog::kDefaultSlots, sizeof cfg.quickToggles);
 }
 
 // ── SD init ──────────────────────────────────────────────────

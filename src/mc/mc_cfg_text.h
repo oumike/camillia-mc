@@ -59,7 +59,8 @@ enum McCfgField : uint64_t {
   MC_CFG_BLINK_TIMEOUT = 1ull << 40,
   MC_CFG_KB_LIGHT_ON = 1ull << 41,   // Alt+B or F7
   MC_CFG_ANTENNA = 1ull << 42,       // T-Display P4: the external antenna
-  MC_CFG_ALL = (1ull << 43) - 1,
+  MC_CFG_QUICK = 1ull << 43,         // the Quick settings tiles
+  MC_CFG_ALL = (1ull << 44) - 1,
 };
 
 // alert_sound values, matching config.h's MSG_ALERT_SOUND_* styles.
@@ -148,6 +149,7 @@ struct McCfgSnapshot {
   uint8_t kb_level;             // keyboard light duty, 0=off
   uint16_t kb_timeout_secs;     // 0=never
   uint16_t blink_timeout_secs;  // 0=never
+  uint8_t quick_tiles[5];       // quick_toggles.h ids
   uint8_t chat_style;    // config.h's CHAT_STYLE_*
   uint8_t orientation;   // config_io.h's UI_ORIENT_*
   uint8_t vibration;     // config_io.h's HAPTIC_CFG_* styles, 0=off

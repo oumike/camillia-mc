@@ -519,15 +519,17 @@ static void pumpKeyboardInput() {
         // password and channel name/PSK fields.
         // The DM composer is s_composeModal too; Settings' text box (node name,
         // frequency, Wi-Fi password) is s_setTextBackdrop.
-        const bool typingContext = (s_composeModal && !s_emojiPickerModal) || s_chanTextModal
-                                   || s_setTextBackdrop;
+        // Quick settings covers what is being typed in, and has the keys.
+        const bool typingContext = !isQuickSettingsOpen()
+                                   && ((s_composeModal && !s_emojiPickerModal) || s_chanTextModal
+                                       || s_setTextBackdrop);
 #if defined(DEVICE_CARDPUTER_ZERO)
         // Outside text entry the number row is a function row in the nav bar's
-        // order: 1 Home, 2 Chat, 3 Nodes, 4 Tools, 5 Settings, and 0 Help.
+        // order: 1 Home, 2 Chat, 3 Nodes, 4 Tools, 5 Settings, 0 Help; 6 is Quick settings.
         if (!typingContext && k >= '0' && k <= '9') {
             static const char kNumberRow[10] = {KEY_OPEN_HELP, KEY_OPEN_HOME, KEY_OPEN_CHAT_BTN,
                                                 KEY_OPEN_NODES, KEY_OPEN_TOOLS, KEY_OPEN_CONFIG,
-                                                KEY_NONE, KEY_NONE, KEY_NONE, KEY_NONE};
+                                                KEY_OPEN_QUICK, KEY_NONE, KEY_NONE, KEY_NONE};
             const char dest = kNumberRow[k - '0'];
             if (dest != KEY_NONE && handleGlobalNavigationKey(dest)) continue;
         }
@@ -664,6 +666,9 @@ static void pumpKeyboardInput() {
 
 
 
+
+        // Over every screen, so ahead of all of them.
+        if (quickSettingsHandleKey(k, rawKey)) continue;
 
         // ── Hidden system-stats easter egg ───────────────────────────────────
         // Five (I) presses in a row while the Config screen is up reveal a live

@@ -562,9 +562,10 @@ std::string exportTo(const std::string &path, bool withKey) {
     s->alert_sound = cfgAlertStyle(s_cfg.msgAlertSound);
     s->alert_muted = cfgAlertMuted(s_cfg.msgAlertSound);
     s->startup_sound = s_cfg.splashMelodyEnabled;
+    memcpy(s->quick_tiles, s_cfg.quickToggles, sizeof s->quick_tiles);
     s->has = MC_CFG_NAME | MC_CFG_RADIO | MC_CFG_SHARE_LOC | MC_CFG_THEME | MC_CFG_UI_MODE | MC_CFG_CLOCK |
              MC_CFG_UNITS | MC_CFG_TEXT_SIZE | MC_CFG_GLOBAL | MC_CFG_CHAT_STYLE | MC_CFG_ALERT_SOUND |
-             MC_CFG_ALERT_MUTE | MC_CFG_STARTUP_SOUND;
+             MC_CFG_ALERT_MUTE | MC_CFG_STARTUP_SOUND | MC_CFG_QUICK;
     the_mesh.meshOpts(s->opts);
     s->opts_has = MC_OPT_MANUAL_ADD | MC_OPT_AUTOADD_TYPES | MC_OPT_OVERWRITE | MC_OPT_MAX_HOPS | MC_OPT_TELEM_BASE |
                   MC_OPT_TELEM_LOC | MC_OPT_TELEM_ENV | MC_OPT_MULTI_ACKS | MC_OPT_AIRTIME | MC_OPT_RX_DELAY |
@@ -701,6 +702,7 @@ std::string importFrom(const std::string &path) {
             (s.has & MC_CFG_ALERT_MUTE) ? s.alert_muted : cfgAlertMuted(s_cfg.msgAlertSound));
     }
     if (s.has & MC_CFG_STARTUP_SOUND) s_cfg.splashMelodyEnabled = s.startup_sound;
+    if (s.has & MC_CFG_QUICK) memcpy(s_cfg.quickToggles, s.quick_tiles, sizeof s_cfg.quickToggles);
     if ((s.has & MC_CFG_THEME) && uiThemeIdValid(s.ui_theme)) s_cfg.uiTheme = s.ui_theme;
     if ((s.has & MC_CFG_UI_MODE) && s.ui_mode <= UI_MODE_LIGHT) s_cfg.uiMode = s.ui_mode;
     if (s.has & MC_CFG_CLOCK) s_cfg.clockFormat = cfgCoerceClockFormat(s.clock_format);

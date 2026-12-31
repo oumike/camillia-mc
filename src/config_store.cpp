@@ -142,12 +142,12 @@ void loadConfigFromPrefs() {
         return;
     }
     s_firstBoot = false;
-    McConfig stored;
-    memset(&stored, 0, sizeof(stored));
+    // Defaults under the stored bytes: a blob from an older version is shorter.
+    McConfig stored = s_cfg;
     const size_t got = prefsGetBytesPrefix(prefs, kCfgBlobKey, &stored, sizeof(stored));
     prefs.end();
-    if (got == sizeof(McConfig) && stored.magic == MC_CONFIG_MAGIC
-        && stored.version == MC_CONFIG_VERSION && stored.size == sizeof(McConfig)) {
+    if (got >= kMcConfigSizeV050 && stored.magic == MC_CONFIG_MAGIC
+        && stored.version == MC_CONFIG_VERSION && stored.size >= got) {
         s_cfg = stored;
         snprintf(s_cfgLoadReport, sizeof(s_cfgLoadReport), "blob v%u, %u bytes",
                  (unsigned)stored.version, (unsigned)got);

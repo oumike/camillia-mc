@@ -62,7 +62,9 @@ static void toolsSampleTick() {
 }
 
 // ── Shared screen pieces ─────────────────────────────────────────────────────
-static lv_obj_t *s_toolsBtns[4] = {};
+// Quick settings is a tool on the boards with no swipe to open it by.
+#define TOOLS_HAS_QUICK (defined(DEVICE_TLORA_PAGER_TFT) || defined(DEVICE_M9))
+static lv_obj_t *s_toolsBtns[5] = {};
 static int s_toolsSel = 0;
 static lv_obj_t *s_signalInfoLabel = nullptr;
 static uint32_t s_signalInfoAt = 0;
@@ -693,7 +695,13 @@ static void openLiveFeedModal() {
 }
 
 // ── The grid ─────────────────────────────────────────────────────────────────
-enum : int { TOOL_CHUTIL = 0, TOOL_SIGNAL, TOOL_DISCOVERY, TOOL_LIVE, TOOL_COUNT };
+enum : int {
+    TOOL_CHUTIL = 0, TOOL_SIGNAL, TOOL_DISCOVERY, TOOL_LIVE,
+#if TOOLS_HAS_QUICK
+    TOOL_QUICK,
+#endif
+    TOOL_COUNT
+};
 
 static void toolsOpen(int tool) {
     switch (tool) {
@@ -701,6 +709,9 @@ static void toolsOpen(int tool) {
         case TOOL_SIGNAL:    openSnrRssiChartModal(); break;
         case TOOL_DISCOVERY: openDiscoveryModal(); break;
         case TOOL_LIVE:      openLiveFeedModal(); break;
+#if TOOLS_HAS_QUICK
+        case TOOL_QUICK:     openQuickSettings(); break;
+#endif
         default: break;
     }
 }
@@ -745,12 +756,15 @@ static void openToolsModal() {
         {LV_SYMBOL_WIFI, TR("(S) Signal")},
         {LV_SYMBOL_EYE_OPEN, TR("(D) Discovery")},
         {LV_SYMBOL_LIST, TR("(L) Live")},
+#if TOOLS_HAS_QUICK
+        {LV_SYMBOL_SETTINGS, TR("(Q) Quick settings")},
+#endif
     };
     const int btnW = (navContentW() - 8 - 8 - 8) / 2;
     for (int i = 0; i < TOOL_COUNT; i++) {
         lv_obj_t *b = lv_btn_create(grid);
         s_toolsBtns[i] = b;
-        lv_obj_set_size(b, btnW, 52);
+        lv_obj_set_size(b, btnW, TOOL_COUNT > 4 ? 44 : 52);
         lv_obj_set_style_radius(b, 6, 0);
         lv_obj_set_style_shadow_width(b, 0, 0);
         lv_obj_add_event_cb(b, onToolsBtnPressed, LV_EVENT_CLICKED, (void *)(intptr_t)i);
@@ -863,6 +877,10 @@ static bool handleToolsKey(int k) {
         toolsOpen(TOOL_DISCOVERY);
     } else if (k == 'l' || k == 'L') {
         toolsOpen(TOOL_LIVE);
+#if TOOLS_HAS_QUICK
+    } else if (k == 'q' || k == 'Q') {
+        toolsOpen(TOOL_QUICK);
+#endif
     }
     return true;
 }

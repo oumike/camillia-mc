@@ -2,6 +2,8 @@
 // Adapted from camillia-mt's config_io (same author, GPL-3.0).
 #include "mc/mc_cfg_text.h"
 
+#include "quick_toggles.h"
+
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -315,6 +317,11 @@ size_t mcCfgWrite(const McCfgSnapshot& s, bool withIdentity, char* out, size_t c
   if (s.has & MC_CFG_STARTUP_SOUND) put(o, "startup_sound: %s\n", boolStr(s.startup_sound));
   if (s.has & MC_CFG_KB_BLINK) put(o, "keyboard_blink: %s\n", boolStr(s.kb_blink));
   if (s.has & MC_CFG_BLINK_TIMEOUT) put(o, "keyboard_blink_timeout_secs: %u\n", (unsigned)s.blink_timeout_secs);
+  if (s.has & MC_CFG_QUICK) {
+    char tiles[128];
+    qtog::formatSlots(s.quick_tiles, tiles, sizeof tiles);
+    put(o, "quick_settings: %s\n", tiles);
+  }
   if (s.has & MC_CFG_KB_LIGHT_ON) put(o, "keyboard_light_on: %s\n", boolStr(s.kb_light_on));
   if (s.has & MC_CFG_ANTENNA) put(o, "external_antenna: %s\n", boolStr(s.ext_antenna));
   if (s.has & MC_CFG_KB_LEVEL) put(o, "keyboard_light: %u\n", (unsigned)s.kb_level);
@@ -510,6 +517,9 @@ bool mcCfgParse(const char* text, size_t len, McCfgSnapshot& s) {
         s.blink_timeout_secs = (uint16_t)n;
         s.has |= MC_CFG_BLINK_TIMEOUT;
       }
+    } else if (!strcmp(key, "quick_settings")) {
+      static_assert(sizeof s.quick_tiles == qtog::kSlots, "one byte per tile");
+      if (qtog::parseSlots(val, s.quick_tiles)) s.has |= MC_CFG_QUICK;
     } else if (!strcmp(key, "keyboard_light_on")) {
       if (parseBool(val, b)) {
         s.kb_light_on = b;
