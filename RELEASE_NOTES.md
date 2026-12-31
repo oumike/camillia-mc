@@ -1,16 +1,16 @@
 ### New
-- **LilyGo T-Deck Pro** support (V1.1 hardware only), with the screens redrawn for its black-and-white e-paper. Long lists have a scrollbar and up/down buttons, so nothing needs dragging. Flash it over USB the first time.
-- **LilyGo T-Display P4 AMOLED** support. There are two images, SX1262 and LR2021: pick the one for the radio in yours, and flash it over USB the first time. The LR2021 image has not been tested on hardware. Wi-Fi needs ESP-Hosted v2.12.13 on the board's ESP32-C6; the release includes that image and a script to write it.
-- T-Display P4: **switch between the internal and an external LoRa antenna** in Settings, Radio & Identity, or in the web config. Attach the external antenna before you switch: transmitting without one can damage the radio.
-- T-Display P4: works upright or in landscape. Attaching the clip-on keyboard while upright restarts it in landscape after ten seconds, unless you cancel. F1 to F5 and F10 open the screens, F7 switches the keyboard light and F11 sets its brightness.
+- **Quick settings, a pull-down panel on every board.** Swipe down from the top edge for your node name, the clock and date, and five tiles that switch settings from any screen. Tap a tile to switch it; hold it, or press R, to replace it with another. It starts with Wi-Fi, Bluetooth, GPS, Web config and Global channel, and a board without one of those gets a different tile.
+- Keys for Quick settings: Alt+Q on the T-Deck, Mesh Deck and Tanmatsu, the purple diamond key on the Tanmatsu, F6 on the T-Display P4 keyboard, Symbol+Space on the T-LoRa Pager, the Map button on the M9, and 6 on the CardputerZero. It is also in Tools on the Pager and M9.
+- **The keyboard light can turn itself off.** Settings has a new Keyboard section with Light timeout and Brightness, on the T-Deck, T-Deck Pro, T-LoRa Pager (timeout only) and T-Display P4 with its keyboard. It is in the web config too.
+- **The unread keyboard blink can stop by itself.** Blink timeout is in Sound & Alerts, on the T-Deck, T-Deck Pro and T-LoRa Pager. Both timeouts start at Never.
 
 ### Changed
-- **New lock screen on every board:** the node name, time and date are in the middle, with LOCKED and how to unlock that device below them. Unread messages are along the bottom; smaller screens show fewer of them than before.
-- **The contact info page shows every keyboard shortcut** that works on that contact: message, path, reset path, favourite, locate, telemetry, delete, and log in for repeaters and room servers. On boards without a touchscreen, the Actions and Back buttons are gone to make room; Enter still opens the actions menu.
+- **M9:** the Map button opens Quick settings instead of Contacts. Press N for Contacts.
+- **Tanmatsu and T-Display P4 keyboard:** the sixth function key opens Quick settings instead of Help. Press P for Help, or F10 on the P4.
+- Sound is now called Sound & Alerts.
+- **Going back to v0.5.0 or older resets your display, sound and Wi-Fi settings.** Export them first if you might. Updating keeps them.
 
 ### Fixed
-- **Exporting and importing settings now includes your channels and contacts.** They were never in the file, so an import could not restore them. **Export again after updating:** files from older versions hold neither. Contacts keep their favourite mark and telemetry permissions; messages are not in the file. v0.4.0 and older cannot read a file over 4 KB, which a contact list soon passes. The file now has your channel keys in plain text, as it already did your Wi-Fi password, so keep it private.
-- Exports also now include the nav bar and its alignment, the channel panel lock, the firmware update options, all your saved Wi-Fi networks and the AP choice.
-- **The map now works from the keyboard.** Its keys did nothing before: the arrows or i/j/k/l move it, m and n zoom, and Enter, Backspace or Esc closes it and takes you back to where you were.
-- CardputerZero: the emoji picker no longer shows empty boxes.
-- Long values in Settings stay on one line.
+- **Every setting is now in the settings export and import,** including the keyboard light switch and the T-Display P4's antenna. An import that would switch to the external antenna first asks whether one is attached. Your private key is still only included if you tick it.
+- **Chat history keeps saving when Camillia is installed with bmorcelli's Launcher.** Launcher leaves less room for it, so when it does not all fit, the oldest messages of the longest conversations are left out.
+- T-Deck Pro: the unread keyboard blink can be turned off, and a keyboard light turned off with Alt+B stays off after a restart or an unlock.
