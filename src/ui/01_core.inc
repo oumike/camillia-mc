@@ -52,13 +52,25 @@ static auto &displayDev() {
 // this adds to it. Children placed with lv_obj_align() or flex are positioned
 // inside the padding, so they all move; a centred title stays centred.
 static inline void cornerSafeHeader(lv_obj_t *header) {
+#if UI_CORNER_SAFE_X > 0
+    if (!header) return;
+    lv_obj_set_style_pad_left(
+        header, lv_obj_get_style_pad_left(header, LV_PART_MAIN) + UI_CORNER_SAFE_X, 0);
+    lv_obj_set_style_pad_right(
+        header, lv_obj_get_style_pad_right(header, LV_PART_MAIN) + UI_CORNER_SAFE_X, 0);
+#else
     (void)header;
+#endif
 }
 
 // The P4's portrait status strip under the nav bar; see statusStripInit(). Here
 // rather than with it because the nav bar and header, far above that, have to
 // know to leave its readings out.
+#if defined(DEVICE_TDISPLAY_P4) && (UI_BOTTOM_SAFE_H > 0) && (UI_PIXEL_SCALE > 1)
+#  define HAS_STATUS_STRIP 1
+#else
 #  define HAS_STATUS_STRIP 0
+#endif
 
 // In LVGL pixels, which is what the draw buffer holds: panel pixels divided by
 // UI_PIXEL_SCALE (see board.h).
@@ -296,10 +308,7 @@ static lv_obj_t *s_tdeckProSleepMsgRest[kTdeckProSleepMsgSlots] = {nullptr};
 // than the first line's body does -- one label cannot indent its second line
 // differently from its first.
 static lv_obj_t *s_tdeckProSleepMsgCont[kTdeckProSleepMsgSlots] = {nullptr};
-// The carousel page the message rows live on, when the lock screen managed to
-// build one. nullptr means they are children of the overlay itself and carry
-// kTdeckProMsgTop in their own y -- which is what the Pro always does, and what
-// a band too short for a carousel falls back to.
+// Holds the message rows, so lockPlaceBlock() can move them together.
 static lv_obj_t *s_lockMsgPage = nullptr;
 
 // Unread state the overlay is currently showing, plus the coalescing timer that
@@ -1171,6 +1180,13 @@ static constexpr bool kUseScrollKeysForMainNav = true;
 static constexpr bool kModalCloseUsesEscape = false;
 static const lv_font_t *kMainScreenFont = &lv_font_montserrat_12;
 static constexpr int kMainScreenChannelBtnHeight = 24;
+#elif defined(DEVICE_TDISPLAY_P4)
+// The keyboard expansion's arrows, when it is on; otherwise touch.
+static constexpr bool kPagerWheelChatNav = false;
+static constexpr bool kUseScrollKeysForMainNav = true;
+static constexpr bool kModalCloseUsesEscape = true;
+static const lv_font_t *kMainScreenFont = &lv_font_montserrat_12;
+static constexpr int kMainScreenChannelBtnHeight = 24;
 #elif defined(DEVICE_M9)
 // No trackball: j/k and the d-pad fold onto KEY_SCROLL_UP/DN, the only
 // pointer this hardware has.
@@ -1237,6 +1253,16 @@ static const lv_font_t *scaledChatFontBase(const lv_font_t *base) {
         case FONT_SIZE_MEDIUM:
         default:               return &lv_font_montserrat_24;
     }
+#elif defined(DEVICE_TDISPLAY_P4)
+    // Small leaves more lines on the panel; 20 px has an emoji face here.
+    (void)base;
+    switch (s_cfg.fontSize) {
+        case FONT_SIZE_SMALL:  return &lv_font_montserrat_12;
+        case FONT_SIZE_LARGE:  return &lv_font_montserrat_18;
+        case FONT_SIZE_XLARGE: return &lv_font_montserrat_20;
+        case FONT_SIZE_MEDIUM:
+        default:               return &lv_font_montserrat_16;
+    }
 #elif defined(DEVICE_CROWPANEL)
     // Fixed sizes from camillia-mt: Medium as elsewhere, Large/Extra Large
     // readable on the CrowPanels' bigger panels.
@@ -1281,6 +1307,47 @@ static const lv_font_t *scaledChatFontBase(const lv_font_t *base) {
 // account for emoji glyphs too.
 static const lv_font_t *scaledChatFont(const lv_font_t *base) {
     return emojiFont(scaledChatFontBase(base));
+}
+
+#if defined(DEVICE_TDECK_PRO)
+LV_FONT_DECLARE(lv_font_eink_bold_12);
+LV_FONT_DECLARE(lv_font_eink_bold_14);
+LV_FONT_DECLARE(lv_font_eink_bold_16);
+LV_FONT_DECLARE(lv_font_eink_bold_18);
+#endif
+
+// The face for a sender's name. On the 1-bit panel neither colour nor a lighter
+// grey can set the name apart from the text after it, so weight does: the bold
+// twin carries the chat face's line metrics (camillia-mt
+// tools/gen_eink_fonts.py), so the two share a baseline. The face passed in is
+// usually emojiFont()'s copy; both point at the same glyph data, which is what
+// identifies the size. The copy takes over the regular face's fallbacks, so an
+// emoji in a name still draws.
+static const lv_font_t *chatNameFont(const lv_font_t *regular) {
+#if defined(DEVICE_TDECK_PRO)
+    if (!regular) return regular;
+    static const struct { const lv_font_t *regular, *bold; } kTwins[] = {
+        { &lv_font_montserrat_12, &lv_font_eink_bold_12 },
+        { &lv_font_montserrat_14, &lv_font_eink_bold_14 },
+        { &lv_font_montserrat_16, &lv_font_eink_bold_16 },
+        { &lv_font_montserrat_18, &lv_font_eink_bold_18 },
+    };
+    static struct { const lv_font_t *regular; lv_font_t bold; } s_made[8];
+    static int s_madeCount = 0;
+    for (int i = 0; i < s_madeCount; i++) {
+        if (s_made[i].regular == regular) return &s_made[i].bold;
+    }
+    for (const auto &t : kTwins) {
+        if (t.regular->dsc != regular->dsc) continue;
+        if (s_madeCount >= (int)(sizeof(s_made) / sizeof(s_made[0]))) return t.bold;
+        auto &m = s_made[s_madeCount++];
+        m.regular = regular;
+        m.bold = *t.bold;
+        m.bold.fallback = regular->fallback;
+        return &m.bold;
+    }
+#endif
+    return regular;
 }
 
 
@@ -1471,6 +1538,10 @@ static void refreshHeaderStatus(bool force = false);
 static void refreshChatAlertIndicator();
 static bool chatPanelInFront();
 static void layoutHeaderInlineItems();
+#if defined(DEVICE_TDISPLAY_P4)
+static bool kbLandscapePromptHandleKey(char k);
+static bool kbLandscapePromptUp();
+#endif
 static lv_obj_t *buildScreenHeader(lv_obj_t *modal, const char *text);
 static void layoutScreenHeader(ScreenHeader &h);
 static void labelSingleLine(lv_obj_t *label);
@@ -1650,14 +1721,6 @@ static void refreshSnrRssiChart(bool force = false);
 // is built long before that and has to be able to name them.
 static void openHomeDashboard();
 static void closeHomeDashboard();
-// The lock screen's copy of the dashboard's carousel. Declared here for the
-// same reason: showTdeckProSleepClock() builds the overlay thousands of lines
-// before the page builders, the node collector and the card styling it needs
-// all exist. See the block below openHomeDashboard() for what these do.
-static lv_obj_t *buildLockCarousel(lv_obj_t *overlay, int top, int height);
-static void      resetLockCarousel();
-static void      refreshLockCarouselPage();
-static void      serviceLockCarousel(uint32_t nowMs);
 static void openServersModal();
 static void closeServersModal();
 static void openLiveFilterModal();
@@ -1865,6 +1928,9 @@ static void openComposePromptForDm(uint32_t nodeId);
 static void rebuildUiForThemeChange(bool reopenCfg);
 static void scheduleUiRebuild(bool reopenCfg);
 static void processPendingUiRebuild();
+#if defined(DEVICE_TDECK_PRO)
+static void hideScrollRail();
+#endif
 static void applyChannelButtonTheme();
 // The footer's key-hint line. Defined with the bar it belongs to, far below;
 // the home dashboard borrows that label and has to put the hints back.

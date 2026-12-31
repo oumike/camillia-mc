@@ -1547,6 +1547,28 @@ static void persistMessageAlertSetting() { markConfigDirty(); }
 static void persistSplashMelodySetting() { markConfigDirty(); }
 
 static void applyUiThemePalette() {
+#if !HAS_UI_THEMES
+    // The fields stay, so settings files carry over, but this board has one
+    // palette: ink on paper (camillia-mt's "Camillia Paper").
+    s_cfg.uiTheme = MY_UI_THEME;
+    s_cfg.uiMode = MY_UI_MODE;
+    s_cfg.chatStyle = cfgCoerceChatStyle(s_cfg.chatStyle);
+    s_cfg.chatColorsEnabled = false;
+    s_cfg.userMsgColor = MY_USER_MSG_COLOR;
+    constexpr uint16_t white = 0xFFFF;
+    constexpr uint16_t black = 0x0000;
+    s_ui = {
+        white, white, white, white, white, white,
+        black, black, white, black, black, white, black,
+        black, black, black, black, white, black,
+        black, black, black, black, black,
+        black, black, black,
+        white, white, white, black, black, black, black, black
+    };
+    s_appliedUiTheme = s_cfg.uiTheme;
+    s_appliedUiMode = s_cfg.uiMode;
+    return;
+#endif
 
     // A custom theme selected from a slot that has since been emptied — deleted
     // in web config while it was live, or a config restored without it — has no
@@ -1645,6 +1667,15 @@ static void applyUiThemePalette() {
 
     s_appliedUiTheme = s_cfg.uiTheme;
     s_appliedUiMode = s_cfg.uiMode;
+}
+
+// Draws what has changed before going on, for code about to block or restart.
+// LVGL's flush only fills the e-paper's frame, so the panel is updated here too.
+static inline void uiRefreshNow() {
+    lv_refr_now(NULL);
+#if defined(DEVICE_TDECK_PRO)
+    lcd.serviceRefresh(true);
+#endif
 }
 
 static inline lv_color_t lvColorFrom565(uint16_t c) {

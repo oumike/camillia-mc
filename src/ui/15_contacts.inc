@@ -691,7 +691,7 @@ static void openNodesModal() {
     lv_obj_set_style_bg_opa(s_contactsList, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(s_contactsList, 0, 0);
     lv_obj_set_style_pad_all(s_contactsList, 0, 0);
-    lv_obj_set_style_pad_right(s_contactsList, 6, 0);
+    lv_obj_set_style_pad_right(s_contactsList, kListPadRight, 0);
     lv_obj_set_style_pad_row(s_contactsList, 2, 0);
     lv_obj_set_style_width(s_contactsList, 2, LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_color(s_contactsList, lv_color_hex(0x8FB5E6), LV_PART_SCROLLBAR);
@@ -705,6 +705,7 @@ static void openNodesModal() {
     lv_obj_set_size(rule, 1, lv_pct(100));
     lv_obj_set_style_bg_color(rule, lv_color_hex(0x335D9D), 0);
     lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
+    uiInkFill(rule);
 
     lv_obj_t *right = lv_obj_create(content);
     lv_obj_set_size(right, rightW, lv_pct(100));

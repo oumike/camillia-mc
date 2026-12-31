@@ -64,11 +64,13 @@ Every shipping environment is listed, one per line, in `RELEASE_ENVS`:
 
 - `tdeck` (LilyGo T-Deck Plus)
 - `m9` (Elecrow ThinkNode M9)
+- `p4-amoled-sx1262`, `p4-amoled-lr2021` (LilyGo T-Display P4 AMOLED)
 - `tanmatsu` (Nicolai Electronics Tanmatsu)
 - `wio-tracker-l2` (Seeed Wio Tracker L2)
 - `mesh-deck` (Attaky Mesh Deck 1.0, also with the LoRa Pager / Pager 1W)
 - `crowpanel-35` (Elecrow CrowPanel Advance 3.5")
 - `tlora-pager-tft` (LilyGo T-LoRa Pager)
+- `tdeck-pro` (LilyGo T-Deck Pro V1.1, e-paper)
 
 `native` is the host-test environment.
 

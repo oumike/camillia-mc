@@ -489,6 +489,22 @@ static void appendConfigForm(String &out) {
         out += "<p class=hint>Off holds the 1W to the standard Pager's 22 dBm.</p>";
     }
 #endif
+#if defined(DEVICE_TDISPLAY_P4)
+    // Going to external asks, as on the device; Cancel puts the choice back.
+    // data-cur is the saved value, so picking it again asks nothing.
+    {
+        const bool ext = the_mesh.externalAntenna();
+        out += "<label>Antenna<select name=antenna data-cur=";
+        out += ext ? "1" : "0";
+        out += " onchange=\"if(this.value=='1'&&this.dataset.cur!='1'&&!confirm('Switching to "
+               "external can damage the radio if the antenna is not attached. Attach the external "
+               "antenna before pressing OK.'))this.value='0'\">";
+        appendOption(out, "0", "Internal", !ext);
+        appendOption(out, "1", "External", ext);
+        out += "</select></label><p class=hint>Transmitting with nothing in the external socket can "
+               "damage the radio.</p>";
+    }
+#endif
     out += "</section>";
 
     // Channels: listed and saved by the script (/api/channels), one at a time and
@@ -678,13 +694,17 @@ static void appendConfigForm(String &out) {
             appendOption(out, val, kNames[i], i == s_cfg.chatStyle);
         }
     }
+    out += "</select></label>";
+#if HAS_UI_THEMES
     char key[8];
     currentThemeKey(key, sizeof key);
-    out += "</select></label><h3>Theme</h3><input type=hidden id=theme-in name=theme value=";
+    out += "<h3>Theme</h3><input type=hidden id=theme-in name=theme value=";
     out += key;
     out += "><div class=theme-filter><input type=search id=theme-filter placeholder='Filter themes' "
            "autocomplete=off><span id=theme-count></span></div><div id=theme-grid class=theme-grid>"
-           "</div><p class=hint>A pick previews here; Save applies it to the device.</p></section>";
+           "</div><p class=hint>A pick previews here; Save applies it to the device.</p>";
+#endif
+    out += "</section>";
 
 #if HAS_AUDIO_ALERTS
     // Sound
@@ -1146,6 +1166,7 @@ static void handleSave() {
     }
     // The theme: "p<preset>" or "c<custom slot>"; anything else keeps the current one.
     uint8_t newTheme = s_cfg.uiTheme, newMode = s_cfg.uiMode;
+#if HAS_UI_THEMES
     {
         const String &t = sServer.arg("theme");
         char *e = nullptr;
@@ -1158,6 +1179,7 @@ static void handleSave() {
             newMode = uiCustomThemeGet((int)n)->mode;
         }
     }
+#endif
     long pin = mcCompanionPin();
     const String &pinText = sServer.arg("pin");
     if (pin != 0 && pinText.length() && (!argInt("pin", pin) || pinText.length() != 6 || pin < 100000)) {
@@ -1175,6 +1197,12 @@ static void handleSave() {
             ok = the_mesh.setPager(is1w, high) && ok;
             rp.tx_power = mcTxChipDbm(the_mesh.txStage(), rp.tx_power);
         }
+    }
+#endif
+#if defined(DEVICE_TDISPLAY_P4)
+    // A form without the field (an old page left open) changes nothing.
+    if (sServer.hasArg("antenna")) {
+        ok = the_mesh.setExternalAntenna(sServer.arg("antenna") == "1") && ok;
     }
 #endif
     McRadioParams cur;

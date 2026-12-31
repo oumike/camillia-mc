@@ -18,7 +18,7 @@ JUST_BUILD=false
 # it in Docker, and its .deb is installed over ssh.
 CARDPUTER_ZERO=false
 CZ_HOST="${CAMILLIA_CZ_HOST:-}"
-# The Tanmatsu (ESP32-P4) builds on pioarduino, in a PlatformIO core dir of its
+# The ESP32-P4 boards build on pioarduino, in a PlatformIO core dir of their
 # own (docs/BUILD.md); CAMILLIA_P4_PIO_CORE_DIR overrides it, as in release.sh.
 DEFAULT_PIO_CORE_DIR="${PLATFORMIO_CORE_DIR:-$HOME/.platformio}"
 P4_PIO_CORE_DIR="${CAMILLIA_P4_PIO_CORE_DIR:-${DEFAULT_PIO_CORE_DIR}-p4}"
@@ -41,6 +41,9 @@ env_label() {
 		mesh-deck)        echo "Attaky Mesh Deck / LoRa Pager / Pager 1W" ;;
 		crowpanel-35)     echo "Elecrow CrowPanel Advance 3.5\"" ;;
 		tlora-pager-tft)  echo "LilyGo T-LoRa Pager" ;;
+		tdeck-pro)        echo "LilyGo T-Deck Pro V1.1" ;;
+		p4-amoled-sx1262) echo "LilyGo T-Display P4 AMOLED (SX1262)" ;;
+		p4-amoled-lr2021) echo "LilyGo T-Display P4 AMOLED (LR2021)" ;;
 		tanmatsu)         echo "Nicolai Electronics Tanmatsu" ;;
 		*)                echo "$1" ;;
 	esac
@@ -51,7 +54,7 @@ run_pio_for_env() {
 	local env_name="$1"
 	shift
 	case "$env_name" in
-		tanmatsu) PLATFORMIO_CORE_DIR="$P4_PIO_CORE_DIR" pio "$@" ;;
+		p4-amoled-*|tanmatsu) PLATFORMIO_CORE_DIR="$P4_PIO_CORE_DIR" pio "$@" ;;
 		*)                    pio "$@" ;;
 	esac
 }
@@ -105,6 +108,9 @@ show_usage() {
 	echo "  --mesh-deck, -M         Attaky Mesh Deck / LoRa Pager / Pager 1W (mesh-deck)"
 	echo "  --crowpanel-35          Elecrow CrowPanel Advance 3.5\" (crowpanel-35)"
 	echo "  --pager, -P             LilyGo T-LoRa Pager (tlora-pager-tft)"
+	echo "  --tdeck-pro, -p         LilyGo T-Deck Pro V1.1 (tdeck-pro)"
+	echo "  --p4-amoled-sx1262      LilyGo T-Display P4 AMOLED, SX1262"
+	echo "  --p4-amoled-lr2021      LilyGo T-Display P4 AMOLED, LR2021"
 	echo "  --tanmatsu              Nicolai Electronics Tanmatsu (tanmatsu)"
 	echo "  --cardputer-zero, -Z    M5Stack CardputerZero app (.deb, built in Docker)"
 	echo "  --env=NAME              Any environment in platformio.ini"
@@ -226,6 +232,9 @@ for arg in "$@"; do
 		--mesh-deck|--attaky|-M) select_env_or_exit "mesh-deck" ;;
 		--crowpanel-35)         select_env_or_exit "crowpanel-35" ;;
 		--pager|-P)             select_env_or_exit "tlora-pager-tft" ;;
+		--tdeck-pro|-p)         select_env_or_exit "tdeck-pro" ;;
+		--p4-amoled-sx1262)     select_env_or_exit "p4-amoled-sx1262" ;;
+		--p4-amoled-lr2021)     select_env_or_exit "p4-amoled-lr2021" ;;
 		--tanmatsu)             select_env_or_exit "tanmatsu" ;;
 		--cardputer-zero|-Z)    CARDPUTER_ZERO=true ;;
 		--cz-host=*)            CZ_HOST="${arg#--cz-host=}" ;;

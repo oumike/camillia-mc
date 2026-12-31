@@ -425,6 +425,147 @@ static bool meshDeckReadTouch(int32_t *outX, int32_t *outY) {
 }
 #endif
 
+// ── P4 portrait status strip ─────────────────────────────────────────────────
+// GPS, Wi-Fi and battery, in the blank strip under the nav bar that keeps the
+// UI clear of the panel's rounded bottom corners (UI_BOTTOM_SAFE_H, board.h).
+// Portrait only: that is the shape with height to spare, and the header gives
+// the room the battery leaves to the clock (layoutHeaderInlineItems()).
+//
+// The strip is outside the display LVGL lays the UI out on -- that is what
+// keeps every screen above the curve -- so it gets a small display of its own
+// rather than a row inside the main one. Every layout keeps the screen height it
+// already had, and the strip still draws with LVGL's fonts and symbols. Its
+// flush writes below the main display, scaled exactly like lvglFlush(). Nothing
+// on it is interactive, so no input device is attached.
+//
+// Centred, so its ends stay clear of the corners the strip exists to avoid.
+// Painted from refreshHeaderStatus() with the same readings as the header.
+#if HAS_STATUS_STRIP
+static lv_display_t *s_stripDisplay = nullptr;
+static uint8_t      *s_stripBuf = nullptr;
+static int32_t       s_stripTopY = 0;        // UI pixels: where the strip starts
+static lv_obj_t     *s_stripGps = nullptr;
+static lv_obj_t     *s_stripWifi = nullptr;
+static lv_obj_t     *s_stripBattIcon = nullptr;
+static lv_obj_t     *s_stripBatt = nullptr;
+
+static void lvglStripFlush(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map) {
+    const int32_t w = area->x2 - area->x1 + 1;
+    const int32_t h = area->y2 - area->y1 + 1;
+    pushPixelScaled(area->x1, s_stripTopY + area->y1, w, h,
+                    (const lgfx::rgb565_t *)px_map, w);
+    lv_display_flush_ready(disp);
+}
+
+// `uiW` and `topY` in UI pixels: the main display's width and height.
+static void statusStripInit(int32_t uiW, int32_t topY) {
+    if (s_stripDisplay || !uiPortrait()) return;
+    const size_t bufBytes = (size_t)uiW * UI_BOTTOM_SAFE_H * 2u;   // RGB565
+    s_stripBuf = (uint8_t *)heap_caps_malloc(bufBytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!s_stripBuf) {
+        s_stripBuf = (uint8_t *)heap_caps_malloc(bufBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    }
+    if (!s_stripBuf) {
+        Serial.println("[strip] buffer allocation failed; no status strip");
+        return;
+    }
+    // lv_display_create() leaves the default display alone once there is one,
+    // so every lv_disp_get_*_res(NULL) in the UI still answers for the main one.
+    s_stripDisplay = lv_display_create(uiW, UI_BOTTOM_SAFE_H);
+    if (!s_stripDisplay) {
+        heap_caps_free(s_stripBuf);
+        s_stripBuf = nullptr;
+        Serial.println("[strip] display allocation failed; no status strip");
+        return;
+    }
+    s_stripTopY = topY;
+    lv_display_set_color_format(s_stripDisplay, LV_COLOR_FORMAT_RGB565);
+    lv_display_set_flush_cb(s_stripDisplay, lvglStripFlush);
+    lv_display_set_buffers(s_stripDisplay, s_stripBuf, nullptr, (uint32_t)bufBytes,
+                           LV_DISPLAY_RENDER_MODE_PARTIAL);
+
+    lv_obj_t *scr = lv_display_get_screen_active(s_stripDisplay);
+    lv_obj_remove_style_all(scr);
+    // Black like the rest of the strip: on this AMOLED that is pixels off, so
+    // the corners the strip sits between stay invisible.
+    lv_obj_set_style_bg_color(scr, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+    lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *row = lv_obj_create(scr);
+    lv_obj_remove_style_all(row);
+    lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_center(row);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, 12, 0);
+
+    // The nav bar's status size on this board (buildNavStatusCluster()).
+    const lv_font_t *font = &lv_font_montserrat_14;
+    s_stripGps = lv_label_create(row);
+    lv_obj_set_style_text_font(s_stripGps, font, 0);
+    s_stripWifi = lv_label_create(row);
+    lv_obj_set_style_text_font(s_stripWifi, font, 0);
+
+    // Icon and reading as one item, so the column gap does not open between them.
+    lv_obj_t *batt = lv_obj_create(row);
+    lv_obj_remove_style_all(batt);
+    lv_obj_set_size(batt, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(batt, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(batt, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(batt, 4, 0);
+    // Reading first, then the icon: "100%" to the left of the battery.
+    s_stripBatt = lv_label_create(batt);
+    lv_obj_set_style_text_font(s_stripBatt, font, 0);
+    // Coloured in statusStripPaint(), not here: see there.
+    lv_label_set_text(s_stripBatt, "");
+    s_stripBattIcon = lv_label_create(batt);
+    lv_obj_set_style_text_font(s_stripBattIcon, font, 0);
+    lv_label_set_text(s_stripBattIcon, LV_SYMBOL_BATTERY_EMPTY);
+
+    Serial.printf("[strip] status strip %ldx%d at UI y=%ld\n",
+                  (long)uiW, UI_BOTTOM_SAFE_H, (long)topY);
+}
+
+static void statusStripPaint(bool gpsEnabled, bool gpsFix, uint8_t gpsSats,
+                             bool wifiApMode, bool wifiConnected,
+                             uint8_t battPct, float battV, lv_color_t battInk) {
+    if (!s_stripDisplay) return;
+    // The lock screen's ink, not the header's: it is chosen for a black ground,
+    // which this always is, where the header's follows the UI theme.
+    paintStatusIcons(s_stripGps, s_stripWifi, gpsEnabled, gpsFix, gpsSats,
+                     wifiApMode, wifiConnected, glanceStatusInk());
+    // A battery rather than the header's dot: with room for a real icon it can
+    // show the level as well as the colour. Same five steps LVGL's symbol set
+    // has, and the header's charge colour on it.
+    const char *icon = (battPct >= 90) ? LV_SYMBOL_BATTERY_FULL
+                     : (battPct >= 65) ? LV_SYMBOL_BATTERY_3
+                     : (battPct >= 40) ? LV_SYMBOL_BATTERY_2
+                     : (battPct >= 15) ? LV_SYMBOL_BATTERY_1
+                                       : LV_SYMBOL_BATTERY_EMPTY;
+    lv_label_set_text(s_stripBattIcon, icon);
+    lv_obj_set_style_text_color(s_stripBattIcon, battInk, 0);
+    // Formatted here rather than copied from the header's label, so the strip
+    // does not depend on another widget's state to have a reading. The same
+    // choice of units the header makes (Config -> battery display).
+    char battText[12];
+    if (s_cfg.battDisplayMode == BATT_DISPLAY_VOLTAGE) {
+        snprintf(battText, sizeof(battText), "%.2fV", (double)battV);
+    } else {
+        snprintf(battText, sizeof(battText), "%u%%", (unsigned)battPct);
+    }
+    lv_label_set_text(s_stripBatt, battText);
+    // A fixed ink, set on every paint. lv_color_hex() is the theme remap in this
+    // file (themedColorHex()), and the strip is built with the display -- before
+    // the theme table is filled -- so 0xBFD6FF resolved to an all-zero
+    // statusText and the reading was drawn black on the strip's black. The
+    // strip is black on every theme, so it wants the plain colour anyway.
+    lv_obj_set_style_text_color(s_stripBatt, lv_color_make(0xBF, 0xD6, 0xFF), 0);
+}
+#endif
+
 static void lvglTouchRead(lv_indev_t *indev, lv_indev_data_t *data) {
     LV_UNUSED(indev);
 #if TOUCH_POLL_ENABLED
@@ -695,8 +836,16 @@ static void drawBootSplash() {
     // A card sized to what it holds, centred on a background with faint
     // camellias in its corners, rather than one filling the panel: the boards
     // whose screens are far bigger than the card's contents.
+#if defined(DEVICE_TDISPLAY_P4)
+#define SPLASH_FLOATING_CARD 1
+    // The portrait card's width in both orientations, centred.
+    const int cardW = min(screenW - cardMargin * 2,
+                          DEVICE_LCD_PORTRAIT_W / UI_PIXEL_SCALE - cardMargin * 2);
+    const int cardX = (screenW - cardW) / 2;
+#else
 #define SPLASH_FLOATING_CARD 0
     const int cardX = cardMargin;
+#endif
 #if SPLASH_FLOATING_CARD
     // Sized to what it holds rather than to the canvas, and centred in it: on
     // the 596-tall canvas any fixed card left dead space above and below the
@@ -738,7 +887,9 @@ static void drawBootSplash() {
     const int cardW = screenW - cardMargin * 2;
 #endif
 
-#if !UI_CARDPUTER_COMPACT
+#if SPLASH_FLOATING_CARD
+    const float flowerScale = 1.0f;   // what the card is sized for
+#elif !UI_CARDPUTER_COMPACT
     const float flowerScale = 1.15f;
 #endif
 

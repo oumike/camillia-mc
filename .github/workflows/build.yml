@@ -124,14 +124,14 @@ jobs:
       # One board per line in RELEASE_ENVS. --disable-auto-clean: the first
       # build generates headers under src/, which changes PlatformIO's source
       # hash, and without it the next `pio run` would wipe every env's output
-      # before the headroom check below. The Tanmatsu builds on the
+      # before the headroom check below. The ESP32-P4 boards build on the
       # pioarduino platform in a core dir of its own (docs/BUILD.md).
       - name: Build firmware
         run: |
           for env in $(grep -v '^\s*\(#\|$\)' RELEASE_ENVS); do
             echo "::group::pio run -e $env"
             case "$env" in
-              tanmatsu)
+              p4-amoled-*|tanmatsu)
                 PLATFORMIO_CORE_DIR="$HOME/.platformio-p4" pio run -e "$env" --disable-auto-clean ;;
               *)
                 pio run -e "$env" --disable-auto-clean ;;

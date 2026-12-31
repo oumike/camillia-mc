@@ -218,7 +218,8 @@ static void openSetTextModal(const char *title, const char *initial, uint32_t ma
     const int w = lv_disp_get_hor_res(NULL);
     const int h = lv_disp_get_ver_res(NULL);
     lv_obj_set_size(modal, UI_EDGE_TO_EDGE_TEXT_ENTRY ? w : w - 8,
-                    keyboardAttached() ? LV_SIZE_CONTENT : h - 18);
+                    keyboardAttached() ? LV_SIZE_CONTENT : textBoxHeight(h));
+    if (textBoxIsTight()) lv_obj_set_style_max_height(modal, h, 0);   // past the dialog's own cap
     lv_obj_clear_flag(modal, LV_OBJ_FLAG_SCROLLABLE);
 #if UI_EDGE_TO_EDGE_TEXT_ENTRY
     lv_obj_set_style_pad_left(modal, 2, 0);
@@ -271,6 +272,7 @@ enum SetRowId : int8_t {
     SET_TX,
     SET_LORA_MODULE,
     SET_HIGH_POWER,
+    SET_ANTENNA,
     SET_ADVERT,
     SET_CHANNELS,
     SET_WIFI,
@@ -351,6 +353,9 @@ static const SetRowSpec kSetRows[] = {
     {SET_LORA_MODULE, TR_NOOP("LoRa module")},
     {SET_HIGH_POWER,  TR_NOOP("High power")},
 #endif
+#if defined(DEVICE_TDISPLAY_P4)
+    {SET_ANTENNA,     TR_NOOP("Antenna")},
+#endif
     {SET_ADVERT,      TR_NOOP("Send advert")},
     // Its button opens the channel list itself (cfgOpenSection()).
     {SET_HEADER,      TR_NOOP("Channels"), "#"},
@@ -388,7 +393,9 @@ static const SetRowSpec kSetRows[] = {
     {SET_PATH_HASH,   TR_NOOP("Path hash size")},
     {SET_SCOPE,       TR_NOOP("Flood scope")},
     {SET_HEADER,      TR_NOOP("Display"), LV_SYMBOL_IMAGE},
+#if HAS_UI_THEMES
     {SET_THEME,       TR_NOOP("Theme")},
+#endif
 #if HAS_RUNTIME_ORIENTATION
     {SET_ORIENT,      TR_NOOP("Screen orientation")},
 #endif
@@ -603,6 +610,9 @@ static void setRowValueText(SetRowId id, char *out, size_t cap) {
             break;
         case SET_HIGH_POWER:
             snprintf(out, cap, "%s", onOff(the_mesh.pagerHighPower()));
+            break;
+        case SET_ANTENNA:
+            snprintf(out, cap, "%s", the_mesh.externalAntenna() ? TR("External") : TR("Internal"));
             break;
         case SET_WIFI:
             snprintf(out, cap, "%s", onOff(s_cfg.wifiEnabled));
@@ -922,6 +932,35 @@ static void setTogglePagerModule() {
 
 static void setTogglePagerHighPower() {
     the_mesh.setPager(the_mesh.pager1w(), !the_mesh.pagerHighPower());
+}
+#endif
+
+#if defined(DEVICE_TDISPLAY_P4)
+// ── Antenna ──────────────────────────────────────────────────────────────────
+// The on-board antenna or the external socket (from camillia-mt). Going to
+// external asks first; coming back never does.
+static void setApplyAntenna(bool external) {
+    if (!the_mesh.setExternalAntenna(external)) {
+        openCfgActionMessageModal(TR("The antenna could not be switched."), TR("Antenna"));
+    }
+    refreshCfgRows();
+}
+
+static void onAntennaConfirmed(int idx) {
+    if (idx == 0) setApplyAntenna(true);
+}
+
+static void setToggleAntenna() {
+    if (the_mesh.externalAntenna()) {
+        setApplyAntenna(false);
+        return;
+    }
+    static const char *labels[2];
+    labels[0] = TR("Yes, the antenna is attached");
+    labels[1] = TR("No");
+    openPickMenu(TR("Switching to external can damage the radio if the antenna is not attached. "
+                    "Attach the external antenna first."),
+                 labels, 2, "yn", onAntennaConfirmed, 1);
 }
 #endif
 
@@ -1470,7 +1509,7 @@ static void onThemeConfirmed(int idx) {
     UiThemeChoice c;
     if (idx != 0 || !uiThemeChoiceAt(s_setThemePick, c)) return;
     openCfgActionMessageModal(TR("Changing theme - rebooting..."), TR("Theme"));
-    lv_refr_now(NULL);   // before the change: no screen is drawn half in each
+    uiRefreshNow();   // before the change: no screen is drawn half in each
     s_cfg.uiTheme = c.theme;
     s_cfg.uiMode = c.mode;
     persistConfigToPrefs();   // not debounced: the restart would beat it
@@ -1512,17 +1551,20 @@ static void openThemeMenu() {
 // The panel is turned once, before anything is drawn, so this restarts too.
 static uint8_t s_setOrientPick = UI_ORIENT_LANDSCAPE;
 
-static void onOrientConfirmed(int idx) {
-    if (idx != 0) return;
+static void orientSaveAndRestart(uint8_t orient) {
     openCfgActionMessageModal(TR("Rebooting..."), TR("Screen orientation"));
-    lv_refr_now(NULL);
-    s_cfg.uiOrientation = s_setOrientPick;
+    uiRefreshNow();
+    s_cfg.uiOrientation = orient;
     persistConfigToPrefs();
     flushPersistentState();
     the_mesh.saveNow();
     gcSaveNow();
     delay(900);
     ESP.restart();
+}
+
+static void onOrientConfirmed(int idx) {
+    if (idx == 0) orientSaveAndRestart(s_setOrientPick);
 }
 
 static void onOrientPicked(int idx) {
@@ -1747,12 +1789,22 @@ static void onChatStylePicked(int idx) {
     refreshCfgRows();
 }
 
+static uint8_t s_chatStyleMenu[CHAT_STYLE_MAX + 1];   // the style of each menu row
+
+static void onChatStyleRowPicked(int row) {
+    if (row >= 0 && row <= CHAT_STYLE_MAX) onChatStylePicked(s_chatStyleMenu[row]);
+}
+
 static void openChatStyleMenu() {
-    // A row's index is its style, so no style may be missing.
-    static_assert(HAS_CHAT_BUBBLE_STYLE_OPTION && HAS_CHAT_IRC_STYLE_OPTION, "map rows to styles");
     static const char *labels[CHAT_STYLE_MAX + 1];
-    for (int i = 0; i <= CHAT_STYLE_MAX; i++) labels[i] = chatStyleName((uint8_t)i);
-    openPickMenu(TR("Chat style"), labels, CHAT_STYLE_MAX + 1, "", onChatStylePicked, s_cfg.chatStyle);
+    int n = 0, current = 0;
+    for (int i = 0; i <= CHAT_STYLE_MAX; i++) {
+        if (!cfgChatStyleAllowed(i)) continue;   // no filled bubbles on e-paper
+        if (i == s_cfg.chatStyle) current = n;
+        s_chatStyleMenu[n] = (uint8_t)i;
+        labels[n++] = chatStyleName((uint8_t)i);
+    }
+    openPickMenu(TR("Chat style"), labels, n, "", onChatStyleRowPicked, current);
 }
 
 // ── Export / import ──────────────────────────────────────────────────────────
@@ -2129,8 +2181,10 @@ static void applyImport() {
     if (s.has & MC_CFG_VIBRATION) cfgSetHapticStyle(s_cfg, s.vibration);
 #endif
     if (s.has & MC_CFG_VOLUME) s_cfg.volumePct = cfgCoerceVolume(s.volume_pct);
+#if HAS_UI_THEMES
     if ((s.has & MC_CFG_THEME) && uiThemeIdValid(s.ui_theme)) s_cfg.uiTheme = s.ui_theme;
     if ((s.has & MC_CFG_UI_MODE) && s.ui_mode <= UI_MODE_LIGHT) s_cfg.uiMode = s.ui_mode;
+#endif
 #if HAS_RUNTIME_ORIENTATION
     if ((s.has & MC_CFG_ORIENT) && s.orientation < UI_ORIENT_COUNT) s_cfg.uiOrientation = s.orientation;
 #endif
@@ -2163,7 +2217,7 @@ static void applyImport() {
             gcSaveNow();
             openCfgActionMessageModal(TR("Settings and private key imported. Restarting..."),
                                       TR("Import settings"));
-            lv_refr_now(NULL);
+            uiRefreshNow();
             delay(1500);
             ESP.restart();
             return;
@@ -2183,7 +2237,7 @@ static void applyImport() {
     used = strlen(msg);
     snprintf(msg + used, sizeof msg - used, "\n%s", TR("Rebooting..."));
     openCfgActionMessageModal(msg, TR("Import settings"));
-    lv_refr_now(NULL);
+    uiRefreshNow();
     onboardingMarkDone();
     persistConfigToPrefs();
     flushPersistentState();
@@ -2414,7 +2468,7 @@ static void onFactoryResetPicked(int idx) {
     the_mesh.factoryErase();
     cfgFactoryEraseNvs();
     openCfgActionMessageModal(TR("Factory reset - rebooting..."), TR("Factory Reset"));
-    lv_refr_now(NULL);
+    uiRefreshNow();
     delay(1200);
     ESP.restart();
 }
@@ -2455,7 +2509,7 @@ static void otaCloseProgress() {
 static void otaSetProgressText(const char *text) {
     if (!lvObjValid(s_otaProgressLabel)) return;
     lv_label_set_text(s_otaProgressLabel, text);
-    lv_refr_now(NULL);
+    uiRefreshNow();
 }
 
 static void otaOpenProgress(const char *text) {
@@ -2490,7 +2544,9 @@ static void otaOpenProgress(const char *text) {
 // Called from inside the download, a few times a second at most.
 static void otaOnInstallProgress(size_t written, size_t total) {
     const uint32_t now = millis();
-    if (written < total && (uint32_t)(now - s_otaProgressDrawnMs) < 250UL) return;
+    // The download waits out each e-paper update (about 0.7 s).
+    constexpr uint32_t kStepMs = HAS_UI_THEMES ? 250 : 8000;
+    if (written < total && (uint32_t)(now - s_otaProgressDrawnMs) < kStepMs) return;
     s_otaProgressDrawnMs = now;
     char text[96];
     if (total > 0) {
@@ -2506,7 +2562,8 @@ static void otaOnInstallProgress(size_t written, size_t total) {
 static void otaRunInstall() {
     webCfgStop();
     flushPersistentState();
-    s_otaProgressDrawnMs = 0;
+    uiRefreshNow();
+    s_otaProgressDrawnMs = HAS_UI_THEMES ? 0 : millis();
     char err[160] = "";
     const bool ok = otaInstallLatestRelease(s_otaAutoCheckTag, err, sizeof err,
                                             otaOnInstallProgress);
@@ -2864,6 +2921,9 @@ static void setActivateRow(int rowIdx) {
         case SET_LORA_MODULE: setTogglePagerModule(); break;
         case SET_HIGH_POWER:  setTogglePagerHighPower(); break;
 #endif
+#if defined(DEVICE_TDISPLAY_P4)
+        case SET_ANTENNA:   setToggleAntenna(); break;
+#endif
         case SET_ADVERT:    openSendAdvertMenu(); break;
         case SET_WIFI:      setWifiEnabled(!s_cfg.wifiEnabled); break;
         case SET_WIFI_NET:  openWifiNetMenu(); break;
@@ -2992,7 +3052,7 @@ static void setAdjustRow(int rowIdx, int dir) {
         case SET_REPEAT:    setToggleRepeat(); break;
         case SET_WIFI: case SET_GLOBAL: case SET_GPS: case SET_SHARE: case SET_CLOCK: case SET_UNITS:
         case SET_BLE: case SET_USB_COMP: case SET_OTA_BOOT:
-        case SET_LORA_MODULE: case SET_HIGH_POWER:
+        case SET_LORA_MODULE: case SET_HIGH_POWER: case SET_ANTENNA:
             setActivateRow(rowIdx);
             break;
         default:
@@ -3145,7 +3205,7 @@ static void buildCfgRows() {
     const bool lightUi = (s_cfg.uiMode == UI_MODE_LIGHT);
     const lv_color_t valueColor = lightUi ? lv_color_hex(0x35567E) : lv_color_hex(0xA7C7FF);
 
-#if defined(DEVICE_CROWPANEL)
+#if defined(DEVICE_CROWPANEL) || defined(DEVICE_TDISPLAY_P4)
     // camillia-mt's sizes: 24 px is under 4 mm on these panels, too small to tap.
     const lv_font_t *font = &lv_font_montserrat_16;
     const int rowH = 47;
@@ -3192,6 +3252,7 @@ static void buildCfgRows() {
         lv_obj_set_style_text_color(value, valueColor, 0);
         lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);
         lv_label_set_long_mode(value, LV_LABEL_LONG_DOT);
+        labelSingleLine(value);
         lv_label_set_text(value, "");
         lv_obj_align(value, LV_ALIGN_RIGHT_MID, 0, 0);
     }
@@ -3320,7 +3381,7 @@ static void openCfgFrame() {
     lv_obj_set_style_bg_opa(s_cfgActionList, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(s_cfgActionList, 0, 0);
     lv_obj_set_style_pad_all(s_cfgActionList, 0, 0);
-    lv_obj_set_style_pad_right(s_cfgActionList, 6, 0);
+    lv_obj_set_style_pad_right(s_cfgActionList, kListPadRight, 0);
     lv_obj_set_style_width(s_cfgActionList, 2, LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_color(s_cfgActionList, lv_color_hex(0x8FB5E6), LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_opa(s_cfgActionList, LV_OPA_70, LV_PART_SCROLLBAR);
@@ -3472,7 +3533,7 @@ static bool openLegendFrame(const char *title) {
     lv_obj_add_flag(s_legendScroll, LV_OBJ_FLAG_SCROLLABLE);
     setupVScroll(s_legendScroll);
     lv_obj_set_scrollbar_mode(s_legendScroll, LV_SCROLLBAR_MODE_AUTO);
-    lv_obj_set_style_pad_right(s_legendScroll, 6, 0);
+    lv_obj_set_style_pad_right(s_legendScroll, kListPadRight, 0);
     lv_obj_set_style_width(s_legendScroll, 2, LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_color(s_legendScroll, lv_color_hex(0x8FB5E6), LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_opa(s_legendScroll, LV_OPA_70, LV_PART_SCROLLBAR);
@@ -3510,6 +3571,21 @@ static void openLegendModal() {
                      "1 Home  2 Chat  3 Contacts\n"
                      "4 Tools  5 Settings  0 Help\n"
                      "Esc  Back; twice, Home; held, quit"),
+                  font, bodyColor);
+#endif
+#if defined(DEVICE_TDISPLAY_P4)
+    legendAddText(TR("With the clip-on keyboard:\n"
+                     "F1 Home  F2 Chat  F3 Contacts\n"
+                     "F4 Tools  F5 Settings  F10 Help\n"
+                     "F7 Keyboard light  F11 Its brightness"),
+                  font, bodyColor);
+    legendAddText(TR("BOOT  Tap: screen off. Hold: unlock"), font, bodyColor);
+#endif
+#if defined(DEVICE_TDECK_PRO)
+    legendAddText(TR("J / K or Alt+E / Alt+X  Up / down\n"
+                     "Alt+S / Alt+F  Left / right\n"
+                     "Alt+Q  Esc   Alt+B  Keyboard light\n"
+                     "Hold Space or BOOT  Screen off / on"),
                   font, bodyColor);
 #endif
     legendAddText(TR("In Contacts"), &lv_font_montserrat_14, headColor);

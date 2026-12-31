@@ -10,12 +10,32 @@ static void paintStatusIcons(lv_obj_t *gpsLabel, lv_obj_t *wifiLabel,
                              bool wifiApMode, bool wifiConnected,
                              const StatusIconInk &ink);
 
-// GPS as the status icons show it, read live (camillia-mt holds it a minute
-// only on the P4).
+// GPS as the status icons show it. Held for a minute on the P4, whose always-lit
+// strip would otherwise redraw with every satellite; live everywhere else.
+#if defined(DEVICE_TDISPLAY_P4)
+static constexpr uint32_t kGpsUiHoldMs = 60000UL;
+#else
+static constexpr uint32_t kGpsUiHoldMs = 0;
+#endif
 static void gpsUiReading(bool &enabled, bool &fix, uint8_t &sats) {
-    enabled = gpsIsEnabled();
-    fix = enabled && gpsHasFix();
-    sats = enabled ? gpsSats() : 0;
+    static bool sHave = false;
+    static bool sEnabled = false;
+    static bool sFix = false;
+    static uint8_t sSats = 0;
+    static uint32_t sAtMs = 0;
+    const bool liveEnabled = gpsIsEnabled();
+    const uint32_t now = millis();
+    if (!sHave || kGpsUiHoldMs == 0 || liveEnabled != sEnabled
+        || (uint32_t)(now - sAtMs) >= kGpsUiHoldMs) {
+        sEnabled = liveEnabled;
+        sFix = liveEnabled && gpsHasFix();
+        sSats = liveEnabled ? gpsSats() : 0;
+        sAtMs = now;
+        sHave = true;
+    }
+    enabled = sEnabled;
+    fix = sFix;
+    sats = sSats;
 }
 
 static uint32_t tdeckProSleepClockMinuteKey() {
@@ -196,8 +216,13 @@ static const lv_font_t *tdeckProBoldRowFont() {
 // Deliberately not the theme palette. This screen is not part of the themed UI
 // — it is what the device looks like when the UI is put away — and a light
 // theme would otherwise light the whole panel to show a clock.
+#if HAS_UI_THEMES
 static inline lv_color_t sleepOverlayInk() { return lv_color_make(255, 255, 255); }
 static inline lv_color_t sleepOverlayBg()  { return lv_color_make(0, 0, 0); }
+#else
+static inline lv_color_t sleepOverlayInk() { return paperInk(); }
+static inline lv_color_t sleepOverlayBg()  { return paperWhite(); }
+#endif
 static inline lv_color_t sleepOverlayTimeChannelInk() { return lv_color_make(32, 160, 255); }
 static inline lv_color_t sleepOverlayNodeInk() { return lv_color_make(64, 220, 112); }
 // The clock gets its own ink rather than sharing the time/channel blue. It is
@@ -268,8 +293,7 @@ static GlancePalette glancePalette(bool themed) {
     return p;
 }
 
-// Geometry of the notification area, in absolute panel coordinates. It sits in
-// the band between the date and the battery.
+// Geometry of the notification area, which runs along the bottom of the panel.
 static constexpr int kTdeckProMsgRowLeft   = 8;
 static int sleepOverlayMsgRowWidth() {
     const int panelW = lv_disp_get_hor_res(NULL);
@@ -281,23 +305,16 @@ static int sleepOverlayMsgRowWidth() {
 // pitch -- that is what keeps a two-line message from drawing over the one
 // below it.
 //
-// The budget is eight lines of text, however many messages that turns out to be:
-// four if every one of them wraps, eight if none does. The tallest the block can
-// therefore get is eight single-line messages, which is also the case with the
-// most gaps in it: 8*15 + 7*6 = 162 px, which on the T-Deck Pro runs 134..296
-// and leaves 24 px at the bottom.
-// Standard 320x240 lock screens fit six single-line messages: 6*15 + 5*6 =
-// 120 px, running 116..236 with four pixels left at the bottom.
+// How many fit is what the lock screen's block leaves under it: see
+// lockPlaceBlock().
 #if HAS_RUNTIME_ORIENTATION
 // Set at boot for portrait (orientationApplyOverlayGeometry()).
 #define OVERLAY_GEOM static int
 #else
 #define OVERLAY_GEOM static constexpr int
 #endif
-OVERLAY_GEOM kTdeckProMsgTop                = 116;
 static constexpr int kTdeckProMsgLineH      = 15;   // montserrat_12 line box
 static constexpr int kTdeckProMsgMaxLines   = 2;    // per message
-OVERLAY_GEOM kTdeckProMsgTotalLines = 6;    // across the whole block
 static constexpr int kTdeckProMsgGapY       = 6;    // between messages, not lines
 // Space between the bold half of a row and the rest, as real pixels rather than
 // a trailing space character: whether LVGL counts a trailing space in a text's
@@ -328,8 +345,6 @@ OVERLAY_GEOM kTdeckProTimeTop      = 72;   // 32 px face, 35 px line box
 // camillia-mt's portrait values. Landscape is what they start as.
 static void orientationApplyOverlayGeometry() {
     if (!uiPortrait()) return;
-    kTdeckProMsgTop        = 150;
-    kTdeckProMsgTotalLines = 8;
     kTdeckProBandTop       = 8;
     kTdeckProTitleTop      = 30;
     kTdeckProNodeTop       = 58;
@@ -521,20 +536,50 @@ static uint32_t s_lockMsgRowSender[kTdeckProSleepMsgSlots] = {};
 static int8_t   s_lockMsgRowChan[kTdeckProSleepMsgSlots] = {};
 #endif
 
+// The lock screen's middle: node name, clock, date, LOCKED and how to unlock, in
+// one block that lockPlaceBlock() moves as a whole.
+static lv_obj_t *s_lockBlock = nullptr;
+static int s_lockBlockH = 0;      // all of it
+static int s_lockBlockMid = 0;    // from its top to the middle of name and clock
+static constexpr int kLockEdgeGap = 4;    // under the last line on the panel
+static constexpr int kLockMsgGap  = 8;    // between the block and the messages
+
+// The most the messages can be given: the block as high as it goes.
+static int lockMsgRoom() {
+    return (int)lv_disp_get_ver_res(NULL) - kTdeckProNodeTop - s_lockBlockH
+           - kLockMsgGap - kLockEdgeGap;
+}
+
+// The name and clock sit at the middle of the panel. Messages go along the
+// bottom, and push the block up by no more than they need.
+static void lockPlaceBlock(int msgH) {
+    if (!lvObjValid(s_lockBlock)) return;
+    const int panelH = (int)lv_disp_get_ver_res(NULL);
+    const int under = (msgH > 0) ? msgH + kLockMsgGap : 0;
+    int top = panelH / 2 - s_lockBlockMid;
+    const int lowest = panelH - kLockEdgeGap - under - s_lockBlockH;
+    if (top > lowest) top = lowest;
+    if (top < kTdeckProNodeTop) top = kTdeckProNodeTop;
+    lv_obj_set_y(s_lockBlock, top);
+    if (lvObjValid(s_lockMsgPage)) {
+        lv_obj_set_y(s_lockMsgPage, top + s_lockBlockH + kLockMsgGap);
+    }
+}
+
 static void tdeckProRefreshSleepMsgRows() {
     const TdeckProRecentMsg *picked[kTdeckProSleepMsgSlots] = {nullptr};
     const int n = tdeckProSleepHasUnread() ? tdeckProCollectSleepMsgs(picked) : 0;
 
-    // Rows on a carousel page are placed from the top of that page, and the
-    // page already sits at kTdeckProMsgTop. Rows straight on the overlay carry
-    // the offset themselves, as they always have.
-    int y = s_lockMsgPage ? 0 : kTdeckProMsgTop;
-    int linesLeft = kTdeckProMsgTotalLines;
+    // Rows are placed from the top of s_lockMsgPage, which lockPlaceBlock() then
+    // puts under the block.
+    int y = 0;
+    const int room = lockMsgRoom();
     for (int i = 0; i < kTdeckProSleepMsgSlots; i++) {
-        if (i < n && picked[i] && linesLeft > 0) {
-            // Offer the message what is left of the budget, never more than a
+        if (i < n && picked[i] && y + kTdeckProMsgLineH <= room) {
+            // Offer the message what is left of the room, never more than a
             // message may take. With one line left a long body still gets shown,
             // ellipsised, rather than dropped for not fitting in two.
+            const int linesLeft = (room - y) / kTdeckProMsgLineH;
             const int allow = (linesLeft < kTdeckProMsgMaxLines) ? linesLeft
                                                                  : kTdeckProMsgMaxLines;
             // Advance by what the message actually drew. A fixed pitch would
@@ -542,7 +587,6 @@ static void tdeckProRefreshSleepMsgRows() {
             // line under each short one -- or overlap whenever one wrapped.
             const int drew = tdeckProFillSleepMsgRow(i, y, allow, *picked[i]);
             y += drew + kTdeckProMsgGapY;
-            linesLeft -= drew / kTdeckProMsgLineH;
 #if FEATURE_LOCK_SCREEN && HAS_TOUCH && HAS_MESSAGE_ACTIONS
             s_lockMsgRowPid[i]    = picked[i]->packetId;
             s_lockMsgRowSender[i] = picked[i]->senderNodeId;
@@ -561,6 +605,7 @@ static void tdeckProRefreshSleepMsgRows() {
             }
         }
     }
+    lockPlaceBlock(y > 0 ? y - kTdeckProMsgGapY : 0);
 }
 
 // Everything the glance header's two status icons show, folded into one value
@@ -844,7 +889,7 @@ static void buildGlanceHeader(lv_obj_t *parent, GlanceHeader &w,
 #if defined(DEVICE_TDECK_PRO)
         // Full strength on the 1-bit e-paper, where partial opacity thresholds
         // to solid or to nothing.
-        lv_obj_set_style_bg_opa(sleepRule, LV_OPA_COVER, 0);
+        uiInkFill(sleepRule);
 #else
         // Dimmer than the type it separates — a divider should organise the
         // screen, not compete with it for attention.
@@ -925,18 +970,80 @@ static void buildGlanceHeader(lv_obj_t *parent, GlanceHeader &w,
     paintGlanceStatusIcons(w);
 }
 
-// The header's shape, shared by Home and the lock screen so a landscape touch
-// panel draws one header on both: weather beside the clock, never under it, and
-// on the P4 in landscape the two-cell wide hero (alignGlanceWide()).
-static void glanceSetHomeShape(GlanceHeader &w) {
-    LV_UNUSED(w);
-}
-
 // The first free row under the header's clock, which is where Home's widget
 // band starts. Read after buildGlanceHeader(): the P4 settles the clock's face
 // there (glanceFitHeroFonts()).
 static int glanceBandTop() {
     return kTdeckProTimeTop + (int)lv_font_get_line_height(kSleepOverlayTimeFont) + 6;
+}
+
+// How this board leaves the lock screen, for the line under LOCKED. It has to
+// match what tryExitLockScreenFromInput()'s callers and wakeButtonHold() accept.
+static const char *lockUnlockHint() {
+#if defined(DEVICE_TDECK_PRO)
+    return TR("Hold Space or BOOT to unlock");
+#elif defined(DEVICE_TDECK)
+    return TR("Click the trackball to unlock");
+#elif defined(DEVICE_TLORA_PAGER_TFT)
+    return TR("Click the wheel or press a key to unlock");
+#elif defined(DEVICE_M9)
+    return TR("Hold the D-pad center to unlock");
+#elif defined(DEVICE_MESH_DECK)
+    return TR("Hold the right shoulder button to unlock");
+#elif defined(DEVICE_WIO_TRACKER_L2)
+    return TR("Hold the Wake button to unlock");
+#elif defined(DEVICE_TANMATSU)
+    return TR("Hold the lowest button on the right side to unlock");
+#elif HAS_TOUCH && SCREEN_WAKE_FROM_TOUCH
+    return TR("Tap the screen to unlock");
+#else
+    return TR("Press any key to unlock");
+#endif
+}
+
+// Moves the header's name, clock and date into the lock screen's own block and
+// adds LOCKED and the hint under them. Home keeps them where the header put them.
+static void buildLockBlock(lv_obj_t *overlay, GlanceHeader &w) {
+    s_lockBlock = lv_obj_create(overlay);
+    lv_obj_remove_style_all(s_lockBlock);
+    lv_obj_clear_flag(s_lockBlock, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_clear_flag(s_lockBlock, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_width(s_lockBlock, lv_pct(100));
+
+    int y = 0;
+    auto place = [&y](lv_obj_t *o, const lv_font_t *font, int gap) {
+        y += gap;
+        lv_obj_set_parent(o, s_lockBlock);
+        lv_obj_set_style_text_font(o, font, 0);
+        lv_obj_set_style_text_align(o, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_align(o, LV_ALIGN_TOP_MID, 0, y);
+        y += (int)lv_font_get_line_height(font);
+    };
+    place(w.node, kSleepOverlayNodeFont, 0);
+    place(w.time, kSleepOverlayTimeFont, 2);
+    s_lockBlockMid = y / 2;
+    place(w.date, &lv_font_montserrat_12, 2);
+
+    lv_obj_t *locked = lv_label_create(overlay);
+    lv_obj_set_style_text_color(locked, sleepOverlayInk(), 0);
+    lv_obj_set_style_text_letter_space(locked, 2, 0);
+    lv_label_set_text(locked, TR("LOCKED"));
+    place(locked, kSleepOverlayNodeFont, 8);
+
+    lv_obj_t *hint = lv_label_create(overlay);
+    lv_obj_set_style_text_color(hint, sleepOverlayInk(), 0);
+#if !defined(HAS_EINK)
+    lv_obj_set_style_text_opa(hint, LV_OPA_70, 0);
+#endif
+    lv_obj_set_width(hint, lv_pct(94));
+    lv_label_set_text(hint, lockUnlockHint());
+    place(hint, &lv_font_montserrat_12, 2);
+    // A translation may need a second line on a narrow panel.
+    lv_obj_update_layout(overlay);
+    const int extra = (int)lv_obj_get_height(hint)
+                      - (int)lv_font_get_line_height(&lv_font_montserrat_12);
+    s_lockBlockH = y + (extra > 0 ? extra : 0);
+    lv_obj_set_height(s_lockBlock, s_lockBlockH);
 }
 
 static void showTdeckProSleepClock() {
@@ -945,6 +1052,9 @@ static void showTdeckProSleepClock() {
         lv_obj_del(s_tdeckProSleepOverlay);
     }
 
+#if defined(DEVICE_TDECK_PRO)
+    hideScrollRail();   // on the layer above; nothing redraws after this to do it
+#endif
     s_tdeckProSleepOverlay = lv_obj_create(s_rootScreen);
     lv_obj_remove_style_all(s_tdeckProSleepOverlay);
     lv_obj_set_size(s_tdeckProSleepOverlay, lv_pct(100), lv_pct(100));
@@ -959,12 +1069,11 @@ static void showTdeckProSleepClock() {
     // touch controller with it.
     lv_obj_add_flag(s_tdeckProSleepOverlay, LV_OBJ_FLAG_CLICKABLE);
 
-    // Landscape touch panels: the same header Home draws (glanceSetHomeShape()).
-    if (!uiPortrait()) glanceSetHomeShape(s_sleepGlance);
     buildGlanceHeader(s_tdeckProSleepOverlay, s_sleepGlance,
                       /*withStatusIcons=*/true, /*themed=*/false);
+    buildLockBlock(s_tdeckProSleepOverlay, s_sleepGlance);
 
-    // Under the date: message previews, newest first. Separate first-line labels
+    // Along the bottom: message previews, newest first. Separate first-line labels
     // keep time/channel blue, sender green and message white on Wio. Plain text
     // has no border or background, for the reason the single count line had none --
     // the rows exist even when there is nothing to say, and any persistent
@@ -974,34 +1083,12 @@ static void showTdeckProSleepClock() {
     // Left-aligned, unlike everything above them: this is a list of messages,
     // and centring each row would leave the names in a different place on every
     // line for no gain.
-    lv_obj_t *msgParent = s_tdeckProSleepOverlay;
-    // On the lock screen this band is a carousel and the messages are its first
-    // face, so the rows are built onto that page instead of onto the overlay.
-    // Everything below is unchanged by it: the page is full width and sits at
-    // the band top (kTdeckProMsgTop, or Home's band top on landscape touch
-    // panels), so the x offsets and the row width still mean what they
-    // did, and only the y origin moves -- see tdeckProRefreshSleepMsgRows().
-    //
-    // The Pro never gets here: FEATURE_LOCK_SCREEN excludes it, and its band
-    // stays the fixed message list it has always been.
-    //
-    // The band runs down to the bottom edge, with nothing taken off for a
-    // margin. The message
-    // budget is sized to exactly this: kTdeckProMsgTotalLines and the gaps
-    // between them are chosen per board to run from kTdeckProMsgTop to within a
-    // few pixels of the bottom, so a band any shorter would clip the last row
-    // against the page it now lives in -- where before it was a child of a
-    // full-height overlay and had the whole panel to overhang into. The cards
-    // on the other faces keep their inset regardless: the page inside this
-    // carries kTdeckProBandInset/2 of padding of its own.
-    int bandTop = kTdeckProMsgTop;
-    // Landscape touch panels start the band where Home starts its widgets, so
-    // the cards sit in the same place on both screens. Every such panel still
-    // fits the full message budget under it (kTdeckProMsgTotalLines).
-    if (!uiPortrait()) bandTop = glanceBandTop();
-    const int bandH = lv_disp_get_ver_res(NULL) - bandTop;
-    s_lockMsgPage = buildLockCarousel(s_tdeckProSleepOverlay, bandTop, bandH);
-    if (s_lockMsgPage) msgParent = s_lockMsgPage;
+    s_lockMsgPage = lv_obj_create(s_tdeckProSleepOverlay);
+    lv_obj_remove_style_all(s_lockMsgPage);
+    lv_obj_clear_flag(s_lockMsgPage, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_clear_flag(s_lockMsgPage, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(s_lockMsgPage, lv_pct(100), LV_MAX(lockMsgRoom(), 0));
+    lv_obj_t *msgParent = s_lockMsgPage;
     for (int i = 0; i < kTdeckProSleepMsgSlots; i++) {
         s_tdeckProSleepMsgBold[i] = lv_label_create(msgParent);
         lv_obj_set_style_text_font(s_tdeckProSleepMsgBold[i], tdeckProBoldRowFont(), 0);
@@ -1081,7 +1168,7 @@ static void hideTdeckProSleepClock() {
         s_tdeckProSleepMsgCont[i] = nullptr;
     }
     s_lockMsgPage = nullptr;
-    resetLockCarousel();
+    s_lockBlock = nullptr;
     s_tdeckProSleepMinuteKey = UINT32_MAX;
     s_tdeckProSleepUnreadKey = UINT64_MAX;
     s_tdeckProSleepUnreadPendingKey = UINT64_MAX;
@@ -1147,13 +1234,6 @@ static void serviceTdeckProSleepClock() {
     // Panel is already on and LVGL is already running: mark it dirty and let
     // the normal refresh timer pick it up.
     updateTdeckProSleepClock();
-    // Whatever face the band is showing rides the same minute the clock does:
-    // a chart's newest sample, and a node page's ages, which creep with the
-    // clock rather than with traffic. The messages face is repainted twice on
-    // this tick -- updateTdeckProSleepClock() owns it and this does not know
-    // which face is up -- which is two label writes a minute for a much simpler
-    // rule about who repaints what.
-    refreshLockCarouselPage();
     lv_obj_invalidate(s_tdeckProSleepOverlay);
 }
 
@@ -1287,10 +1367,6 @@ static void serviceLockScreen(uint32_t nowMs) {
         return;
     }
 
-    // Ahead of the timeout below, and deliberately: on the "stay on" setting
-    // that return is the end of this function, and a lock screen left up
-    // forever is exactly the one that should not sit on one face forever.
-    serviceLockCarousel(nowMs);
 
     if (s_cfg.lockScreenOffSecs == LOCK_SCREEN_OFF_NEVER) return;
 
@@ -1528,6 +1604,8 @@ static void kbLightApplyResting() {
     // Lit while awake, if Alt+B has it on; setPagerKeyboardBacklight() applies
     // the idle timeout.
     setPagerKeyboardBacklight(!s_screenAsleep && tdeckProKeyboardBacklightEnabled());
+#elif defined(DEVICE_TDISPLAY_P4)
+    setPagerKeyboardBacklight(!s_screenAsleep);
 #else
     // Rests at its level whether or not the screen is on; see applyKbBacklightSetting().
     keyboardSetKeypadBacklight(kbLightIdleDark() ? 0 : s_cfg.kbBacklightLevel);
@@ -2128,8 +2206,8 @@ static bool chatScreenIsForeground() {
 
 static bool pollUserButton(uint32_t nowMs) {
 #if defined(USER_BUTTON_PIN) && (USER_BUTTON_PIN >= 0)
-#if !UI_TOUCH_ONLY_PROFILE
-    // Off the touch-only boards this button *is* the screen button, so it gets
+#if !UI_TOUCH_ONLY_PROFILE || defined(DEVICE_TDISPLAY_P4)
+    // Off the touch-only boards, and on the P4, this button *is* the screen button, so it gets
     // the shared tap/hold rule rather than acting on a bare press edge. Its one
     // extra job -- standing in for Enter on the Config screen -- is checked
     // first and only while the UI is actually in front of the user, which is
@@ -2141,7 +2219,7 @@ static bool pollUserButton(uint32_t nowMs) {
         const bool uiIsUp = !s_screenAsleep
             && !s_lockScreenActive
             ;
-        if (uiIsUp && s_cfgModal) {
+        if (!UI_TOUCH_ONLY_PROFILE && uiIsUp && s_cfgModal) {
             // Edge-triggered, as it always was: Config's Enter is a press, not
             // a hold. Fed through the same debounce so the two cannot disagree
             // about when the button went down.

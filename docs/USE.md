@@ -222,7 +222,58 @@ There is no touch screen: the wheel and the keyboard do everything.
 - **Symbol+Backspace** goes to Home from anywhere. The Pager has no Alt key, so
   use the plain letters in [Global shortcuts](#global-shortcuts).
 - **BOOT** is the screen button: tap it to put the screen away or show the lock
-  screen, and hold it to unlock.
+  screen. Click the wheel or press any key to unlock, or hold BOOT.
+
+### On the T-Deck Pro
+
+The screen is black-and-white e-paper, so Camillia draws it differently: no
+themes, colours or animation. The selected item has a thick border, unread
+messages show as a thick ring round the Chat button, and maps are shaded with
+dots. Touch and the keyboard both work, with the keys in
+[Global shortcuts](#global-shortcuts); there is no trackball.
+
+- **Moving:** **J** and **K** go up and down. **Alt+E** and **Alt+X** do the same
+  while typing too, and **Alt+S** and **Alt+F** go left and right. Alt+F is
+  therefore not Settings here: press **F** by itself. **Alt+Q** is Esc.
+- **Screen off:** hold **BOOT**, or hold **Space** when you are not typing. The
+  panel keeps showing the lock screen, updated once a minute and when messages
+  arrive.
+  Hold either again to come back; other keys and touch do nothing until then.
+- **Keyboard light:** **Alt+B**.
+- **Scrolling:** a list too long for the screen has a scrollbar and two arrow
+  buttons at its right edge. Tap an arrow to move a screenful; dragging works too,
+  but is slow on e-paper.
+- **Emoji:** use **Page Up** and **Page Down** under the list rather than
+  dragging it.
+- **Tools:** the graphs use a solid and a dashed line where other boards use two
+  colours.
+
+### On the T-Display P4
+
+It is used by touch, held upright, with the same on-screen keyboard and buttons
+as the Wio Tracker L2. Upright, GPS, Wi-Fi and the battery are in a strip under
+the nav bar. **Settings → Display → Screen orientation** turns it.
+
+- **BOOT button:** tap it to turn the screen off, or, when it is dark, to show
+  the lock screen. Hold it to wake or unlock. Touching the screen also wakes and
+  unlocks it.
+- **Antenna:** choose the internal antenna or the external socket in **Settings →
+  Radio & Identity → Antenna**. See [below](#t-display-p4-antenna).
+
+**The clip-on keyboard** can go on or come off at any time:
+
+- Attached while upright, it counts down ten seconds and restarts in landscape.
+  **Reboot now** or Enter skips the wait; **Cancel** or Esc stays upright. It asks
+  once each time the keyboard is attached. Taking it off changes nothing.
+- The on-screen keyboard stays away while it is on.
+- **F1** Home, **F2** Chat, **F3** Contacts, **F4** Tools, **F5** Settings, **F10**
+  Help. In landscape the nav bar shows them beside the icons.
+- **F7** turns the keyboard light on or off; **F11** steps its brightness.
+
+### On the Tanmatsu
+
+The lowest button on the right side is the screen button: tap it to put the
+screen away or show the lock screen, and hold it to unlock.
 
 ### On the CardputerZero
 
@@ -256,8 +307,9 @@ Only one of the two runs at a time.
 ### Screen timeout and the lock screen
 
 After the screen timeout (**Settings → Display → Screen timeout**, default 30 s) the
-backlight dims, then the lock screen appears. It shows the clock, date and
-battery, plus previews of up to six unread messages. After five more minutes
+backlight dims, then the lock screen appears. It shows your node name, the clock and
+date, **LOCKED** and how to unlock this device, with the battery in the corner. Unread
+messages are previewed along the bottom, as many as fit. After five more minutes
 the panel turns off.
 
 - **Wake the screen** or leave the lock screen with a **trackball click**. Keys,
@@ -633,6 +685,7 @@ immediately.
 | **TX power** | dBm, -9 to 22. Not part of the preset. On a LoRa Pager 1W, -1 to 30. | 22 |
 | **LoRa module** | Mesh Deck with a LoRa Pager only. See [below](#mesh-deck-with-a-lora-pager). | LoRa Pager |
 | **High power** | LoRa Pager 1W only. | On |
+| **Antenna** | T-Display P4 only: **Internal** or **External**. See [below](#t-display-p4-antenna). | Internal |
 | **Send advert** | **(Z)ero-hop** or **(F)lood**. | |
 
 Presets:
@@ -681,6 +734,15 @@ again. Check what your region allows before using 30 dBm.
 
 The MeshCore phone app and exported settings carry the radio's own setting,
 without the 8 dB.
+
+#### T-Display P4 antenna
+
+**External** uses the antenna socket. Attach an antenna first: transmitting with
+nothing in the socket can damage the radio, so the device asks before switching.
+Going back to **Internal** never asks. The change is immediate and is kept across
+restarts. The web config has the same choice under **Radio & identity**. It is
+left out of exported settings, so a restored backup can never select an empty
+socket.
 
 ### Channels
 
@@ -753,7 +815,7 @@ Leave these alone unless your mesh asks you to change them.
 | Row | What it does | Default |
 | --- | --- | --- |
 | **Theme** | Pick a color theme; the squares show its background, panel and accent colors. The device asks first, then restarts to apply it. Each comes in Dark and Light: Camillia, Evergreen, Earthy, Solarized, Crimson Blue, Scarlet Pop, Ink Wash, Lavendar Fields, Wild Flowers, Quiet Luxury, Morning Dew, Winter Chill. | Camillia Dark |
-| **Screen orientation** | Wio Tracker L2 and CrowPanel 3.5" only. **Landscape**, **Portrait**, **Portrait 180** or **Landscape 180**; the 180 choices are the same shape upside down. The device asks first, then restarts to apply it. | Landscape |
+| **Screen orientation** | Wio Tracker L2, CrowPanel 3.5" and T-Display P4 only. **Landscape**, **Portrait**, **Portrait 180** or **Landscape 180**; the 180 choices are the same shape upside down. The device asks first, then restarts to apply it. | Landscape; Portrait on the P4 |
 | **Brightness** | 10 to 100%, in steps of 10. | 50% |
 | **Screen timeout** | **Never**, 15 s, 30 s, 1, 2, 5, 10 or 30 min. | 30 s |
 | **Clock** | 24-hour or 12-hour. | 24-hour |

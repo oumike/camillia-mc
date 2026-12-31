@@ -26,6 +26,12 @@ static void kbLightDrive(bool on) {
                                   : 0);
 #elif defined(DEVICE_TLORA_PAGER_TFT) && defined(KB_BL) && (KB_BL >= 0)
     digitalWrite(KB_BL, on ? HIGH : LOW);
+#elif defined(DEVICE_TDISPLAY_P4)
+    // The keyboard expansion's: F7 decides lit or dark, F11 how bright. The
+    // driver holds the level and applies it when an expansion arrives.
+    keyboardSetKeypadBacklight(
+        (on && s_cfg.kbBacklightEnabled)
+            ? cfgCoerceKbBacklightLevel((int)s_cfg.kbBacklightLevel) : 0);
 #else
     LV_UNUSED(on);
 #endif
@@ -42,6 +48,8 @@ static void applyKbBacklightSetting() {
     // Through Alt+B's gate, so a level change never lights a keyboard the user
     // turned off.
     setPagerKeyboardBacklight(tdeckProKeyboardBacklightEnabled());
+#elif defined(DEVICE_TDISPLAY_P4)
+    setPagerKeyboardBacklight(!s_screenAsleep);   // F7's gate is in kbLightDrive()
 #else
     keyboardSetKeypadBacklight(kbLightIdleDark() ? 0 : s_cfg.kbBacklightLevel);
 #endif
@@ -55,8 +63,15 @@ static void applyKbBacklightSetting() {
 // peripheral clock — UART, SPI, I2C, LEDC, esp_timer — is untouched, and
 // setCpuFrequencyMhz() doesn't even enter its APB-change path. It is also the
 // minimum Wi-Fi will run at.
+#if defined(DEVICE_TDISPLAY_P4)
+// The ESP32-P4 runs at 360 MHz and offers no 240 or 80, and what dropping it
+// does to the MIPI panel, the SDIO link to the C6 and PSRAM is not measured.
+static constexpr uint32_t kCpuMhzActive = 360;
+static constexpr uint32_t kCpuMhzIdle   = 360;
+#else
 static constexpr uint32_t kCpuMhzActive = 240;
 static constexpr uint32_t kCpuMhzIdle   = 80;
+#endif
 static uint32_t s_cpuMhz = kCpuMhzActive;
 // A frequency the chip has refused once is not asked for again: this runs every
 // loop pass, and a refused one would otherwise log an error from the core on
@@ -522,6 +537,8 @@ static inline void loadBootOrientation() {}
 // Wider than the bottom bar is tall (56), unlike the other boards' column, so
 // its 24 px icons (navIconFont) have padding either side.
 static constexpr int kSideNavW = 72;
+#elif defined(DEVICE_TDISPLAY_P4)
+static constexpr int kSideNavW = 34;
 #else
 // The bottom bar's height on these boards (kBottomNavHeight): the same 28 px
 // cell edge, turned on its side.
@@ -531,7 +548,11 @@ static constexpr int kSideNavW = 28;
 // clipped the top cell when the column ran from y = 0 with only
 // UI_CORNER_SAFE_X of padding; square panels start at the top. The bottom
 // needs nothing: the P4's display stops short of that curve (UI_BOTTOM_SAFE_H).
+#if defined(DEVICE_TDISPLAY_P4)
+static constexpr int kSideNavTopY = 22;
+#else
 static constexpr int kSideNavTopY = 0;
+#endif
 
 static inline bool navIsSideColumn() {
     return bottomNavEnabled() && cfgNavAlign(s_cfg) != NAV_ALIGN_CENTER;
@@ -625,7 +646,11 @@ static void setChannelPanelDockedFromKeys(bool docked, int focusSel = -1) {
 // The drawers' slide (the channel list's, and the DM screen's conversation
 // list). Instant on the Pro, for the reason the dashboard carousel is
 // (HAS_HOME_CAROUSEL_ANIM): every animated frame there is an e-paper refresh.
+#if defined(DEVICE_TDECK_PRO)
+#define HAS_CHANNEL_DRAWER_ANIM 0
+#else
 #define HAS_CHANNEL_DRAWER_ANIM 1
+#endif
 static constexpr uint32_t kChannelDrawerSlideMs = 180;
 
 // The DM screen's conversations slide in the same way wherever the channels do:

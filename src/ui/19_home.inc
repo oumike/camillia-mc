@@ -363,14 +363,3 @@ static bool homeDashCursorKey(char k) {
     homeDashSetCursor(HOME_CURSOR_NONE);
     return back;
 }
-
-// The lock screen's carousel is not part of this shell: its message band is
-// laid out straight onto the overlay (buildLockCarousel() returning nullptr is
-// the documented fallback).
-static lv_obj_t *buildLockCarousel(lv_obj_t *overlay, int top, int height) {
-    (void)overlay; (void)top; (void)height;
-    return nullptr;
-}
-static void resetLockCarousel() {}
-static void refreshLockCarouselPage() {}
-static void serviceLockCarousel(uint32_t nowMs) { (void)nowMs; }

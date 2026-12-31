@@ -26,6 +26,7 @@ void mcPrefsLoad(McPrefs& out, const char* default_name) {
   out.ble_pin = 0;
   out.pager_1w = false;
   out.pager_high_power = true;
+  out.ext_antenna = false;
   out.global_on = true;
   mcOptsDefaults(out.opts);
 
@@ -45,6 +46,7 @@ void mcPrefsLoad(McPrefs& out, const char* default_name) {
   if (out.ble_pin != 0 && (out.ble_pin < 100000 || out.ble_pin > 999999)) out.ble_pin = 0;
   out.pager_1w = p.getBool("pgr_1w", out.pager_1w);
   out.pager_high_power = p.getBool("pgr_hp", out.pager_high_power);
+  out.ext_antenna = p.getBool("ant_ext", out.ext_antenna);
   out.global_on = p.getBool("global_on", out.global_on);
   McMeshOpts& o = out.opts;
   o.manual_add = p.getUChar("man_add", o.manual_add);
@@ -84,6 +86,7 @@ bool mcPrefsSave(const McPrefs& in) {
   ok = p.putUInt("ble_pin", in.ble_pin) > 0 && ok;
   ok = p.putBool("pgr_1w", in.pager_1w) > 0 && ok;
   ok = p.putBool("pgr_hp", in.pager_high_power) > 0 && ok;
+  ok = p.putBool("ant_ext", in.ext_antenna) > 0 && ok;
   ok = p.putBool("global_on", in.global_on) > 0 && ok;
   const McMeshOpts& o = in.opts;
   ok = p.putUChar("man_add", o.manual_add) > 0 && ok;
@@ -104,4 +107,12 @@ bool mcPrefsSave(const McPrefs& in) {
   ok = p.putInt("m_lon", o.manual_lon) > 0 && ok;
   p.end();
   return ok;
+}
+
+bool mcPrefsExtAntenna() {
+  Preferences p;
+  if (!p.begin("cmc", true)) return false;
+  const bool external = p.getBool("ant_ext", false);
+  p.end();
+  return external;
 }

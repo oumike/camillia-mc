@@ -16,6 +16,9 @@
 #include "mc/mc_channel_util.h"
 #include "mc/mc_contact_util.h"
 #include "mc/mc_events.h"
+#if defined(DEVICE_TDISPLAY_P4)
+#include "hal/tdisplay_p4_io.h"
+#endif
 #include "mc_target.h"
 
 static constexpr uint32_t kSendTimeoutBaseMs = 500;
@@ -551,6 +554,36 @@ bool McMesh::setPager(bool is_1w, bool high_power) {
                 is_1w ? "1W" : "standard", high_power ? "on" : "off", (int)prefs_.tx_power,
                 (int)prefs_.tx_power + st.gain_db);
   return saved;
+}
+
+bool McMesh::externalAntenna() {
+  Lock lock(mu_);
+  return prefs_.ext_antenna;
+}
+
+bool McMesh::setExternalAntenna(bool external) {
+#if defined(DEVICE_TDISPLAY_P4)
+  Lock lock(mu_);
+  if (!prefs_loaded_) return false;
+  if (external == prefs_.ext_antenna) return true;
+  // Not under a packet on the air: the switch would open the transmitter onto
+  // nothing for a moment. A send is over within a few seconds at most.
+  for (const uint32_t start = millis(); !radio_driver.isInRecvMode();) {
+    if (millis() - start > 8000) return false;
+    BaseChatMesh::loop();
+    delay(2);
+  }
+  if (!tdisplayP4IoSelectInternalAntenna(!external)) {
+    Serial.println("[radio] T-Display P4 antenna select failed");
+    return false;
+  }
+  prefs_.ext_antenna = external;
+  Serial.printf("[radio] antenna: %s\n", external ? "external" : "internal");
+  return mcPrefsSave(prefs_);
+#else
+  (void)external;
+  return false;
+#endif
 }
 
 bool McMesh::setNodeName(const char* name) {
