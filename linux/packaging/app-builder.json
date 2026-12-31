@@ -10,7 +10,8 @@
       "Radio & Comms"
     ],
     "screenshots": [
-      "store/screenshots/1-home.png"
+      "store/screenshots/1-home.png",
+      "store/screenshots/2-chat.png"
     ],
     "icon": "store/icon.png",
     "license": "GPL-3.0-or-later",
