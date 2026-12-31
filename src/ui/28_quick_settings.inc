@@ -292,8 +292,15 @@ static void serviceQuickSettings() {
     for (int i = 0; i < qtog::kSlots; i++) quickStyleTile(i, false);
 }
 
+// With nothing to say it names the keys on the boards with no touch screen,
+// where nothing else on the panel shows how it is worked.
 static void quickSetStatus(const char *text) {
-    if (lvObjValid(s_qsStatus)) lv_label_set_text(s_qsStatus, text ? text : "");
+    if (!lvObjValid(s_qsStatus)) return;
+    if (!text) text = "";
+#if !HAS_TOUCH
+    if (!text[0]) text = TR("Enter=Switch  R=Replace  Bksp=Close");
+#endif
+    lv_label_set_text(s_qsStatus, text);
 }
 
 static void closeQuickPicker() {
@@ -446,7 +453,11 @@ static void openQuickPicker(int slot) {
     lv_obj_t *title = lv_label_create(modal);
     lv_obj_set_style_text_font(title, &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(title, lvColorFrom565(s_ui.textMain), 0);
+#if HAS_TOUCH
     lv_label_set_text(title, TR("Replace with..."));
+#else
+    lv_label_set_text(title, TR("Replace with...  Enter=Pick  Bksp=Back"));
+#endif
 
     s_qsPickerList = lv_obj_create(modal);
     lv_obj_remove_style_all(s_qsPickerList);
@@ -637,7 +648,7 @@ static void openQuickSettings() {
     lv_obj_set_style_text_color(s_qsStatus, lvColorFrom565(s_ui.textDim), 0);
     lv_obj_set_style_text_align(s_qsStatus, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(s_qsStatus, LV_LABEL_LONG_DOT);
-    lv_label_set_text(s_qsStatus, "");
+    quickSetStatus("");
 
     if (s_qsFocus < 0 || s_qsFocus >= qtog::kSlots) s_qsFocus = 0;
     for (int i = 0; i < qtog::kSlots; i++) quickStyleTile(i, true);
