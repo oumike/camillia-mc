@@ -60,6 +60,11 @@ the SD card and install it from Launcher. A firmware installed by Launcher
 cannot update itself over the air, because the other app slot belongs to
 Launcher. Install new versions through Launcher the same way.
 
+Use the full image: it is the one that makes Launcher create the storage
+Camillia keeps channels, contacts and messages in. With the `-ota.bin` they are
+lost at every restart. Launcher's storage is smaller than a USB install's, so
+after a restart long conversations keep fewer of their older messages.
+
 ### flash.sh over USB
 
 With `esptool.py` installed and the full image in the same directory:

@@ -88,7 +88,10 @@ class McStore {
   void forgetThread(const McThreadKey& key);
   void forgetContact(const uint8_t pub_prefix[6]);         // drops that DM thread
   bool dirty() const { return dirty_; }                    // changed since last save
-  size_t serialize(uint8_t* out, size_t cap);              // 0 if cap too small; clears dirty
+  // Writes the store to out and clears dirty. When it does not fit in cap, the
+  // oldest messages of the longest threads are left out of the blob (the store
+  // itself keeps them). 0 when not even the threads fit.
+  size_t serialize(uint8_t* out, size_t cap);
   bool deserialize(const uint8_t* in, size_t len);         // false on a bad blob, store left empty
 
  private:
@@ -106,6 +109,11 @@ class McStore {
   uint32_t next_seq_ = 1;
   bool dirty_ = false;
 };
+
+// Largest history blob to save on a filesystem of fs_total bytes. A save writes
+// a second copy before replacing the first, and contacts, channels and the
+// Global channel need room too. Launcher gives a 16 MB board only 448 KB.
+size_t mcHistoryBudget(size_t fs_total);
 
 // Byte length of `in`, cut to at most max_bytes at a whole UTF-8 code point.
 size_t mcUtf8Cap(const char* in, size_t max_bytes);

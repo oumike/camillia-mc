@@ -226,7 +226,7 @@ void McMesh::loop() {
 void McMesh::saveHistory(bool force) {
   history_saved_at_ = nowMs();
   if (!history_buf_ || !ds_.mounted() || (!force && !store_.dirty())) return;
-  size_t n = store_.serialize(history_buf_, McStore::kMaxBlob);
+  size_t n = store_.serialize(history_buf_, mcHistoryBudget(ds_.totalBytes()));
   if (n) ds_.writeFileAtomic(kHistoryFile, history_buf_, n);
 }
 
