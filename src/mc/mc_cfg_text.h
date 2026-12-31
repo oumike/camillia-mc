@@ -57,7 +57,9 @@ enum McCfgField : uint64_t {
   MC_CFG_KB_LEVEL = 1ull << 38,
   MC_CFG_KB_TIMEOUT = 1ull << 39,
   MC_CFG_BLINK_TIMEOUT = 1ull << 40,
-  MC_CFG_ALL = (1ull << 41) - 1,
+  MC_CFG_KB_LIGHT_ON = 1ull << 41,   // Alt+B or F7
+  MC_CFG_ANTENNA = 1ull << 42,       // T-Display P4: the external antenna
+  MC_CFG_ALL = (1ull << 43) - 1,
 };
 
 // alert_sound values, matching config.h's MSG_ALERT_SOUND_* styles.
@@ -141,6 +143,8 @@ struct McCfgSnapshot {
   bool pager_high_power;
   bool global_on;
   bool kb_blink;
+  bool kb_light_on;
+  bool ext_antenna;
   uint8_t kb_level;             // keyboard light duty, 0=off
   uint16_t kb_timeout_secs;     // 0=never
   uint16_t blink_timeout_secs;  // 0=never

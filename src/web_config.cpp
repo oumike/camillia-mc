@@ -707,10 +707,11 @@ static void appendConfigForm(String &out) {
 #endif
     out += "</section>";
 
-#if HAS_AUDIO_ALERTS
-    // Sound
-    if (boardAudioPresent()) {
+#if HAS_AUDIO_ALERTS || HAS_KB_BLINK
+    // Sound & Alerts. The T-Deck Pro has no speaker, only the keyboard blink.
+    if (HAS_KB_BLINK || boardAudioPresent()) {
     sectionOpen(out, "sound", "Sound &amp; Alerts", nullptr);
+#if HAS_AUDIO_ALERTS
     appendCheckbox(out, "amute", "Mute alerts", cfgAlertMuted(s_cfg.msgAlertSound));
     appendCheckbox(out, "ssnd", "Startup sound", s_cfg.splashMelodyEnabled);
     out += "<label>Alert sound<select name=asound>";
@@ -746,13 +747,30 @@ static void appendConfigForm(String &out) {
     }
     out += "</select></label>";
 #endif
+#endif
+#if HAS_KB_BLINK
+    appendCheckbox(out, "kblink",
+#if defined(DEVICE_TDECK_PRO)
+                   "Blink the keyboard for unread messages",
+#else
+                   "Blink the keyboard for unread messages while the screen is off",
+#endif
+                   s_cfg.kbBlinkEnabled);
+    out += "<label>Blink timeout<select name=blto>";
+    for (int i = 0; i < kNotifyLightTimeoutCount; i++) {
+        char val[8];
+        snprintf(val, sizeof val, "%u", (unsigned)kNotifyLightTimeouts[i].secs);
+        appendOption(out, val, kNotifyLightTimeouts[i].label,
+                     kNotifyLightTimeouts[i].secs == s_cfg.notifyLightTimeoutS);
+    }
+    out += "</select></label>";
+#endif
     out += "</section>";
     }
 #endif
 
 #if HAS_KB_LIGHT_TIMEOUT
-    // Keyboard light: its own section, as the T-Deck Pro has no Sound one. The
-    // T-Display P4's keyboard is an attachment.
+    // The T-Display P4's keyboard is an attachment.
     if (keyboardAttached()) {
     sectionOpen(out, "kblight", "Keyboard light", nullptr);
 #if HAS_KB_BACKLIGHT_LEVEL
@@ -780,23 +798,6 @@ static void appendConfigForm(String &out) {
         appendOption(out, val, kKbLightTimeouts[i].label, kKbLightTimeouts[i].secs == s_cfg.kbLightTimeoutS);
     }
     out += "</select></label>";
-#if HAS_KB_BLINK
-    appendCheckbox(out, "kblink",
-#if defined(DEVICE_TDECK_PRO)
-                   "Blink the keyboard for unread messages",
-#else
-                   "Blink the keyboard for unread messages while the screen is off",
-#endif
-                   s_cfg.kbBlinkEnabled);
-    out += "<label>Blink timeout<select name=blto>";
-    for (int i = 0; i < kNotifyLightTimeoutCount; i++) {
-        char val[8];
-        snprintf(val, sizeof val, "%u", (unsigned)kNotifyLightTimeouts[i].secs);
-        appendOption(out, val, kNotifyLightTimeouts[i].label,
-                     kNotifyLightTimeouts[i].secs == s_cfg.notifyLightTimeoutS);
-    }
-    out += "</select></label>";
-#endif
     out += "</section>";
     }
 #endif

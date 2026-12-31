@@ -420,8 +420,11 @@ static const SetRowSpec kSetRows[] = {
 #if HAS_CHANNEL_PANEL_LOCK
     {SET_CHAN_PANEL,  TR_NOOP("Channel panel")},
 #endif
-#if HAS_AUDIO_ALERTS
+    // The T-Deck Pro has no speaker, only the keyboard blink.
+#if HAS_AUDIO_ALERTS || HAS_KB_BLINK
     {SET_HEADER,      TR_NOOP("Sound & Alerts"), LV_SYMBOL_BELL},
+#endif
+#if HAS_AUDIO_ALERTS
     {SET_ALERT_MUTE,  TR_NOOP("Mute alerts")},
     {SET_ALERT_SOUND, TR_NOOP("Alert sound")},
     {SET_STARTUP_SOUND, TR_NOOP("Startup sound")},
@@ -432,17 +435,16 @@ static const SetRowSpec kSetRows[] = {
     {SET_VIBRATION,   TR_NOOP("Vibration")},
 #endif
 #endif
-    // Not under Sound: the T-Deck Pro has the light and no speaker.
+#if HAS_KB_BLINK
+    {SET_KB_BLINK,    TR_NOOP("Keyboard blink")},
+    {SET_BLINK_TIMEOUT, TR_NOOP("Blink timeout")},
+#endif
 #if HAS_KB_LIGHT_TIMEOUT
     {SET_HEADER,      TR_NOOP("Keyboard light"), LV_SYMBOL_KEYBOARD},
 #if HAS_KB_BACKLIGHT_LEVEL
     {SET_KB_LEVEL,    TR_NOOP("Brightness")},
 #endif
     {SET_KB_TIMEOUT,  TR_NOOP("Light timeout")},
-#if HAS_KB_BLINK
-    {SET_KB_BLINK,    TR_NOOP("Keyboard blink")},
-    {SET_BLINK_TIMEOUT, TR_NOOP("Blink timeout")},
-#endif
 #endif
     {SET_HEADER,      TR_NOOP("Firmware Update"), LV_SYMBOL_DOWNLOAD},
     {SET_OTA_CHECK,   TR_NOOP("Check for updates")},
@@ -973,17 +975,18 @@ static void onAntennaConfirmed(int idx) {
     if (idx == 0) setApplyAntenna(true);
 }
 
-static void setToggleAntenna() {
-    if (the_mesh.externalAntenna()) {
-        setApplyAntenna(false);
-        return;
-    }
+static void openAntennaAttachedMenu(void (*onPicked)(int)) {
     static const char *labels[2];
     labels[0] = TR("Yes, the antenna is attached");
     labels[1] = TR("No");
     openPickMenu(TR("Switching to external can damage the radio if the antenna is not attached. "
                     "Attach the external antenna first."),
-                 labels, 2, "yn", onAntennaConfirmed, 1);
+                 labels, 2, "yn", onPicked, 1);
+}
+
+static void setToggleAntenna() {
+    if (the_mesh.externalAntenna()) setApplyAntenna(false);
+    else openAntennaAttachedMenu(onAntennaConfirmed);
 }
 #endif
 
@@ -1978,6 +1981,10 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
     s.kb_level = s_cfg.kbBacklightLevel;
     s.has |= MC_CFG_KB_LEVEL;
 #endif
+#if defined(DEVICE_TDECK_PRO) || defined(DEVICE_TDISPLAY_P4)
+    s.kb_light_on = s_cfg.kbBacklightEnabled;
+    s.has |= MC_CFG_KB_LIGHT_ON;
+#endif
 #endif
 #if HAS_RUNTIME_ORIENTATION
     s.orientation = s_cfg.uiOrientation;
@@ -2000,6 +2007,10 @@ static void setFillSnapshot(McCfgSnapshot &s, bool withKey) {
         s.vibration = cfgHapticStyle(s_cfg);
         s.has |= MC_CFG_VIBRATION;
     }
+#endif
+#if defined(DEVICE_TDISPLAY_P4)
+    s.ext_antenna = the_mesh.externalAntenna();
+    s.has |= MC_CFG_ANTENNA;
 #endif
 #if defined(DEVICE_MESH_DECK)
     if (meshDeckPagerPresent()) {
@@ -2223,6 +2234,10 @@ static void applyImport() {
             (s.has & MC_CFG_PAGER_HP) ? s.pager_high_power : the_mesh.pagerHighPower());
     }
 #endif
+#if defined(DEVICE_TDISPLAY_P4)
+    // To external only once importAfterAntenna() has asked.
+    if (s.has & MC_CFG_ANTENNA) failed += !the_mesh.setExternalAntenna(s.ext_antenna);
+#endif
     if (s.has & MC_CFG_RADIO) failed += !the_mesh.setRadio(s.radio);
     if (s.has & MC_CFG_GLOBAL) {
         failed += !the_mesh.setGlobalEnabled(s.global_on);
@@ -2291,6 +2306,9 @@ static void applyImport() {
 #if HAS_KB_LIGHT_TIMEOUT
     if (s.has & MC_CFG_KB_TIMEOUT) s_cfg.kbLightTimeoutS = cfgCoerceKbLightTimeout(s.kb_timeout_secs);
 #if HAS_KB_BACKLIGHT_LEVEL
+#if defined(DEVICE_TDECK_PRO) || defined(DEVICE_TDISPLAY_P4)
+    if (s.has & MC_CFG_KB_LIGHT_ON) s_cfg.kbBacklightEnabled = s.kb_light_on;
+#endif
     if (s.has & MC_CFG_KB_LEVEL) s_cfg.kbBacklightLevel = cfgCoerceKbBacklightLevel(s.kb_level);
 #endif
     kbLightApplyResting();
@@ -2365,6 +2383,26 @@ static void applyImport() {
     ESP.restart();
 }
 
+#if defined(DEVICE_TDISPLAY_P4)
+static void onImportAntennaPicked(int idx) {
+    if (!s_setImport) return;
+    if (idx != 0) s_setImport->has &= ~MC_CFG_ANTENNA;   // stays on the internal one
+    applyImport();
+}
+#endif
+
+// Applies the import, first asking whether an external antenna the file calls
+// for is attached: transmitting without one can damage the radio.
+static void importAfterAntenna() {
+#if defined(DEVICE_TDISPLAY_P4)
+    if ((s_setImport->has & MC_CFG_ANTENNA) && s_setImport->ext_antenna && !the_mesh.externalAntenna()) {
+        openAntennaAttachedMenu(onImportAntennaPicked);
+        return;
+    }
+#endif
+    applyImport();
+}
+
 // What each row of the import confirm menu does.
 enum : uint8_t { kImpApply, kImpApplyNoKey, kImpCancel };
 static uint8_t s_setImportActs[3];
@@ -2380,7 +2418,7 @@ static void onImportConfirmPicked(int idx) {
         memset(s_setImport->identity, 0, sizeof s_setImport->identity);
         s_setImport->identity_len = 0;
     }
-    applyImport();
+    importAfterAntenna();
 }
 
 // Settings files on the card: our own under /camillia, and the JSON backups

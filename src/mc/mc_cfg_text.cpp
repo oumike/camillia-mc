@@ -315,6 +315,8 @@ size_t mcCfgWrite(const McCfgSnapshot& s, bool withIdentity, char* out, size_t c
   if (s.has & MC_CFG_STARTUP_SOUND) put(o, "startup_sound: %s\n", boolStr(s.startup_sound));
   if (s.has & MC_CFG_KB_BLINK) put(o, "keyboard_blink: %s\n", boolStr(s.kb_blink));
   if (s.has & MC_CFG_BLINK_TIMEOUT) put(o, "keyboard_blink_timeout_secs: %u\n", (unsigned)s.blink_timeout_secs);
+  if (s.has & MC_CFG_KB_LIGHT_ON) put(o, "keyboard_light_on: %s\n", boolStr(s.kb_light_on));
+  if (s.has & MC_CFG_ANTENNA) put(o, "external_antenna: %s\n", boolStr(s.ext_antenna));
   if (s.has & MC_CFG_KB_LEVEL) put(o, "keyboard_light: %u\n", (unsigned)s.kb_level);
   if (s.has & MC_CFG_KB_TIMEOUT) put(o, "keyboard_light_timeout_secs: %u\n", (unsigned)s.kb_timeout_secs);
   if (s.has & MC_CFG_VOLUME) put(o, "volume: %u\n", (unsigned)s.volume_pct);
@@ -507,6 +509,16 @@ bool mcCfgParse(const char* text, size_t len, McCfgSnapshot& s) {
       if (parseLong(val, 0, 3600, n)) {
         s.blink_timeout_secs = (uint16_t)n;
         s.has |= MC_CFG_BLINK_TIMEOUT;
+      }
+    } else if (!strcmp(key, "keyboard_light_on")) {
+      if (parseBool(val, b)) {
+        s.kb_light_on = b;
+        s.has |= MC_CFG_KB_LIGHT_ON;
+      }
+    } else if (!strcmp(key, "external_antenna")) {
+      if (parseBool(val, b)) {
+        s.ext_antenna = b;
+        s.has |= MC_CFG_ANTENNA;
       }
     } else if (!strcmp(key, "keyboard_light")) {
       if (parseLong(val, 0, 255, n)) {
